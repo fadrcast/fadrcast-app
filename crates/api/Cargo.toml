@@ -1,0 +1,20 @@
+[package]
+name = "fadrcast-api"
+description = "HTTP API of Fadrcast (axum + SQLite)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fadrcast-core.workspace = true
+fadrcast-engine.workspace = true
+fadrcast-stats.workspace = true
+axum.workspace = true
+tokio.workspace = true
+sqlx.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

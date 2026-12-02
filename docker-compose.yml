@@ -1,0 +1,22 @@
+# Liquidsoap + Icecast for local development.
+# The Fadrcast control plane generates the Liquidsoap script into ./data/radio.liq.
+services:
+  icecast:
+    image: libretime/icecast:2.4.4
+    environment:
+      ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:-changeme}
+      ICECAST_ADMIN_PASSWORD: ${ICECAST_ADMIN_PASSWORD:-changeme}
+      ICECAST_RELAY_PASSWORD: ${ICECAST_RELAY_PASSWORD:-changeme}
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  liquidsoap:
+    image: savonet/liquidsoap:v2.3.0
+    command: ["/data/radio.liq"]
+    depends_on:
+      - icecast
+    volumes:
+      - ./data:/data:ro
+      - ./media:/media:ro
+    restart: unless-stopped

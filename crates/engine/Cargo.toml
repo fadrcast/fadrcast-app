@@ -1,0 +1,11 @@
+[package]
+name = "fadrcast-engine"
+description = "Drives the audio engine (Liquidsoap + Icecast) behind a replaceable trait"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fadrcast-core.workspace = true
+tokio.workspace = true
+tracing.workspace = true

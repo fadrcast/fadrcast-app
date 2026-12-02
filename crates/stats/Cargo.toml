@@ -1,0 +1,9 @@
+[package]
+name = "fadrcast-stats"
+description = "Listener statistics: raw events to audience aggregates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fadrcast-core.workspace = true
