@@ -18,5 +18,5 @@ pub use playlist::{Playlist, PlaylistMode, PlaylistTrack};
 pub use slot::Slot;
 pub use station::{JingleUnit, Station};
 pub use team::{Invitation, Member, Role, Team};
-pub use track::{Category, Track};
+pub use track::{Category, Point, Track, merge};
 pub use user::User;

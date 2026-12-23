@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+use super::Station;
 use fadrcast_engine::Kind;
+use fadrcast_library::{Loudness, Points};
 use fadrcast_schedule::Period;
 use laravel::db::{self, Condition, Json};
 use laravel::model::model;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
+
+/// Loudness every track is brought to, in LUFS: usual for web radio, and it leaves room for peaks.
+const LOUDNESS: f64 = -16.;
 
 /// A file of the music folder.
 #[model]
@@ -32,6 +37,22 @@ pub struct Track {
     pub loudness: Option<f64>,
     /// In dBTP.
     pub peak: Option<f64>,
+    /// Where it starts, lets the next one start and ends.
+    #[default]
+    #[cfg_attr(test, ts(as = "Points"))]
+    pub points: Json<Points>,
+    /// Those the last scan suggested.
+    #[default]
+    #[cfg_attr(test, ts(as = "Points"))]
+    pub points_found: Json<Points>,
+    /// Those chosen by hand: a scan leaves them alone, even the empty ones.
+    #[default]
+    #[cfg_attr(test, ts(as = "Vec<Point>"))]
+    pub points_by_hand: Json<Vec<Point>>,
+    /// Whether a scan looked for its points.
+    #[default]
+    #[serde(skip)]
+    pub analysed: bool,
     pub size: i64,
     pub modified_at: i64,
     #[serde(skip)]
@@ -68,6 +89,53 @@ impl Track {
 
     pub fn is_upcoming(day: Date) -> Condition {
         db::raw!("EXISTS (SELECT 1 FROM json_each(periods) WHERE value ->> 'starts_on' > {day})").into()
+    }
+}
+
+impl Track {
+    /// Correction of its volume on this station, in decibels.
+    pub fn gain(&self, station: &Station) -> f64 {
+        match self.peak {
+            Some(peak) if station.normalize => {
+                Loudness { integrated: self.loudness, peak, duration_ms: self.duration_ms }.gain(LOUDNESS)
+            }
+            _ => 0.,
+        }
+    }
+
+    /// Duration of what goes on air, between its start and its end.
+    pub fn played_ms(&self) -> i64 {
+        let points = self.points.within(self.duration_ms);
+        points.end.unwrap_or(self.duration_ms) - points.start.unwrap_or(0)
+    }
+}
+
+/// One of the points of a track.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
+pub enum Point {
+    Start,
+    Intro,
+    Next,
+    End,
+}
+
+/// The points in use: those chosen by hand, and those suggested where they agree with them.
+pub fn merge(chosen: Points, by_hand: &[Point], found: Points, duration_ms: i64) -> Points {
+    let pick = |point, chosen, found| if by_hand.contains(&point) { chosen } else { found };
+    let merged = Points {
+        start: pick(Point::Start, chosen.start, found.start),
+        intro: pick(Point::Intro, chosen.intro, found.intro),
+        next: pick(Point::Next, chosen.next, found.next),
+        end: pick(Point::End, chosen.end, found.end),
+    };
+    let sound = merged.within(duration_ms);
+    Points {
+        start: pick(Point::Start, chosen.start, sound.start),
+        intro: pick(Point::Intro, chosen.intro, sound.intro),
+        next: pick(Point::Next, chosen.next, sound.next),
+        end: pick(Point::End, chosen.end, sound.end),
     }
 }
 

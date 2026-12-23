@@ -21,6 +21,7 @@ mod routes;
 mod statistics;
 pub mod testing;
 mod tokens;
+mod waveforms;
 
 use laravel::Application;
 use laravel::config::mail::MailerConfig;
@@ -72,6 +73,7 @@ pub fn configure() -> ApplicationBuilder {
                 .when(|host| host.is_server());
             ticks.every(1.hour(), backup::daily).name("backup").immediately().when(|host| host.is_server());
             ticks.every(1.hour(), covers::sweep).name("covers").immediately().when(|host| host.is_server());
+            ticks.every(1.hour(), waveforms::sweep).name("waveforms").when(|host| host.is_server());
             ticks
                 .every(1.hour(), statistics::consolidate)
                 .name("statistics")

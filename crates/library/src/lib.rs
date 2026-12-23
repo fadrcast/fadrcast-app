@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Reads audio files: tags, duration, loudness, and what changed in a folder.
 
+mod analysis;
 mod cover;
-mod loudness;
 mod tags;
 
+pub use analysis::{Analysis, BLOCKS, LONGEST_MIX_MS, Loudness, Points, analyse, excerpt};
 pub use cover::{Cover, read_cover, render_cover};
-pub use loudness::{Loudness, measure};
 pub use tags::{Tags, read_tags, title_from_path};
 
 use fadrcast_core::{Error, Result};

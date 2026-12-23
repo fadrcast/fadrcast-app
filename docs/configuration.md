@@ -26,7 +26,7 @@ L'image Docker fixe `APP_ENV`, `APP_KEY`, `SERVER_HOST`, `SERVER_PORT` et `DATAB
 | `STATION_NAME`, `STATION_TIMEZONE` | `Fadrcast`, `UTC` | valeurs de départ de la première station, changées ensuite dans l'interface |
 | `STATIONS_ON_AIR` | `5` | [stations à l'antenne](stations.md#combien-de-stations-à-la-fois) en même temps |
 | `MEDIA_PATH` | `media` | dossier de musique de la première station ; les autres y ont un sous-dossier |
-| `DATA_PATH` | `data` | dossier des fichiers créés pour Liquidsoap et Icecast, et des pochettes |
+| `DATA_PATH` | `data` | dossier des fichiers créés pour Liquidsoap et Icecast, des pochettes et des formes d'onde |
 | `SILENCE_SECONDS` | `15` | silence toléré avant de passer au morceau suivant ; `0` pour ne rien faire |
 | `ALERT_WEBHOOK_URL` | aucune | [qui prévenir](exploitation.md#être-prévenu) d'une panne |
 | `BACKUP_KEEP` | `7` | copies quotidiennes de la base à garder ; `0` pour n'en faire aucune |

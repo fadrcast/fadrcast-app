@@ -3,8 +3,8 @@ use crate::guard;
 use crate::http::auth::{self, admins_only};
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
-    covers, djs, engine, events, history, interface, invitations, library, now, playlists, registration, server, slots,
-    stations, statistics, teams, tracks, users,
+    covers, djs, engine, events, history, interface, invitations, library, now, playlists, points, registration,
+    server, slots, stations, statistics, teams, tracks, users,
 };
 use crate::models::Role;
 use laravel::auth::Authenticate;
@@ -103,6 +103,9 @@ fn editors(route: &mut Router) {
     route.post("/stations/{station}/tracks/{track}/cover", covers::set_track).middleware(LimitUploads::megabytes(11));
     route.delete("/stations/{station}/tracks/{track}/cover", covers::clear_track);
     route.put("/stations/{station}/tracks/{track}/periods", tracks::set_periods);
+    route.put("/stations/{station}/tracks/{track}/points", points::set);
+    route.get("/stations/{station}/tracks/{track}/waveform", points::waveform);
+    route.get("/stations/{station}/tracks/{track}/excerpt", points::listen);
     route.delete("/stations/{station}/tracks/{track}", tracks::destroy);
 
     route.get("/stations/{station}/playlists", playlists::index);

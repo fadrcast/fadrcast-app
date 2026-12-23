@@ -918,8 +918,10 @@ dependencies = [
  "fadrcast-core",
  "image",
  "lofty",
+ "serde",
  "sha2",
  "symphonia",
+ "ts-rs",
 ]
 
 [[package]]

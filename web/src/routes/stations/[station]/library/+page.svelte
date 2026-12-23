@@ -417,6 +417,9 @@
 				</p>
 			{/snippet}
 			{#snippet extra()}
+				{#if playable(track)}
+					<a class="button" href={own(`/library/${track.id}`)}>Points de mixage</a>
+				{/if}
 				{#if track.missing}
 					<button class="button button--danger" type="button" onclick={() => forget(track)}>
 						Oublier ce fichier

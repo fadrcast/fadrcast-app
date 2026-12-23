@@ -160,6 +160,37 @@ async fn an_ad_has_periods(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test(app = create)]
+async fn the_points_of_a_track_are_chosen(app: Application) -> laravel::Result<()> {
+    let editor = editor().await?;
+    tracks(&["a"]).await?;
+    db::table("tracks").update(values! { points: r#"{"end":58000}"#, points_found: r#"{"end":58000}"# }).await?;
+    let set = |points| app.put("/api/stations/1/tracks/1/points").acting_as(&editor).json(points);
+    set(json!({ "start": 1000, "next": 50_000 })).await.assert_ok().assert_json(json!({
+        "points": { "start": 1000, "intro": null, "next": 50_000, "end": 58_000 },
+        "points_by_hand": ["start", "next"],
+    }));
+    let none = json!({ "points": { "start": null, "intro": null, "next": null, "end": null } });
+    set(json!({ "end": null })).await.assert_ok().assert_json(none);
+    // The suggestion gives way to a choice it does not go with.
+    set(json!({ "start": 59_000 })).await.assert_ok().assert_json(json!({ "points": { "end": null } }));
+    for wrong in [
+        json!({ "start": -1 }),
+        json!({ "end": 60_001 }),
+        json!({ "start": 20_000, "end": 10_000 }),
+        json!({ "next": 10_000 }),
+        json!({ "intro": 59_000 }),
+    ] {
+        set(wrong).await.assert_invalid(&["points"]);
+    }
+    set(json!({})).await.assert_ok().assert_json(json!({ "points": { "end": 58_000 }, "points_by_hand": [] }));
+    for sound in ["waveform", "excerpt?from=0&length=1000"] {
+        let answer = app.get(format!("/api/stations/1/tracks/1/{sound}")).acting_as(&editor).await;
+        answer.assert_status(409);
+    }
+    Ok(())
+}
+
+#[laravel::test(app = create)]
 async fn the_cover_on_air_has_a_public_address(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
     tracks(&["a"]).await?;

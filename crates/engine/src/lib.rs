@@ -18,7 +18,7 @@ use tokio::sync::{broadcast, watch};
 pub use icecast::{IcecastClient, IcecastConfig};
 pub use liquidsoap::{LiquidsoapConfig, LiquidsoapEngine};
 pub use live::LiveDoor;
-pub use program::{Item, Kind, Program};
+pub use program::{Item, Kind, Mix, Program};
 
 /// Anything able to play a playlist continuously to a stream.
 #[async_trait]

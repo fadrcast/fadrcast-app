@@ -82,6 +82,9 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `GET /tracks` | bibliothèque : `category`, `search`, `state`, `outside`, `sort`, `descending`, `page`, `per_page` |
 | `GET`, `PATCH`, `DELETE /tracks/{id}` | un morceau : `title`, `artist`, `album`, `genre` |
 | `POST`, `DELETE /tracks/{id}/cover` | choisir une pochette (`image`), la retirer |
+| `PUT /tracks/{id}/points` | points de mixage, en millisecondes : `start`, `intro`, `next`, `end`. `null` efface un point ; un point absent reprend la suggestion (`points_found`) |
+| `GET /tracks/{id}/waveform` | forme d'onde : un octet par tranche de 20 ms |
+| `GET /tracks/{id}/excerpt` | un extrait en WAV, au volume de l'antenne : `from` et `length` en millisecondes, 90 s au plus |
 | `PUT /tracks/{id}/periods` | quand une publicité peut passer : `periods`, liste de `starts_on`, `ends_on`, `days`, `hours` (`starts_at`, `ends_at`) |
 | `GET`, `POST /library/scan` | état de l'analyse du dossier, ou en lancer une |
 | `POST /library/files` | envoyer des fichiers audio (`files[]`, `category`), 500 Mo au plus par requête |

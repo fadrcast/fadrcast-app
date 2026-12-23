@@ -23,6 +23,25 @@ Dans **Réglages**, l'image de la station s'affiche pour les fichiers sans poche
 
 La pochette du titre en cours a une adresse publique, donnée dans **Réglages** : `https://radio.example.com/stations/1/cover`. Elle renvoie vers une image dont l'adresse change avec le titre. Demandez-la à chaque nouveau titre.
 
+## Points de mixage
+
+Quatre points règlent la lecture d'un fichier : **Modifier** > **Points de mixage** dans la bibliothèque.
+
+| Point | Effet |
+|---|---|
+| Début | la lecture commence ici : le blanc d'avant est sauté |
+| Fin d'intro | aucun à l'antenne : un repère, donné par l'API |
+| Départ du titre suivant | le titre suivant démarre ici, à plein volume, pendant que la fin s'efface |
+| Fin | la lecture s'arrête ici |
+
+L'analyse propose le début, le départ du titre suivant et la fin d'après le volume. Un point réglé à la main n'est plus jamais recalculé, même s'il est effacé ; **Suggestion** le rend à l'analyse.
+
+- Déplacez les points sur la forme d'onde, à la souris ou au clavier (flèches : 10 ms, avec Maj : 200 ms), ou saisissez leur valeur.
+- **Écouter l'enchaînement** joue le mélange avec le titre choisi, comme à l'antenne, avant même d'enregistrer.
+- Sans départ réglé, deux morceaux s'enchaînent avec le fondu de la station.
+- Un départ proposé ne sert qu'entre deux morceaux de musique. Réglé à la main, il vaut pour tout ce qui suit, jingle compris.
+- Deux titres se superposent 30 s au plus, et jamais plus longtemps que ne dure le second.
+
 ## Limiter une publicité dans le temps
 
 Dans l'onglet **Publicités**, cliquez sur la colonne **Diffusion** d'un fichier. Une période peut réunir des dates (premier et dernier jour inclus), des jours de la semaine et des plages horaires. Ce qui reste vide ne limite rien.

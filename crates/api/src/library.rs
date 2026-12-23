@@ -3,12 +3,13 @@
 
 use crate::audience::now;
 use crate::covers;
-use crate::models::{Category, Station, Track};
+use crate::models::{Category, Station, Track, merge};
 use crate::radio::stopping;
+use crate::waveforms;
 use fadrcast_core::{Error, Result};
 use fadrcast_engine::files::audio_files;
 use fadrcast_library::{
-    FoundFile, KnownFile, Loudness, Tags, compare, fingerprint, measure, read_cover, read_tags, title_from_path,
+    FoundFile, KnownFile, Loudness, Points, Tags, analyse, compare, fingerprint, read_cover, read_tags, title_from_path,
 };
 use laravel::db;
 use laravel::model::{create, update};
@@ -56,20 +57,36 @@ enum Job {
         may_have_moved: bool,
     },
     Changed(i64, FoundFile),
-    /// Imported before Fadrcast looked for images.
-    Cover(i64, String),
+    /// Imported before Fadrcast looked for images and points.
+    Complete(Incomplete),
+}
+
+struct Incomplete {
+    id: i64,
+    path: String,
+    fingerprint: String,
+    cover: bool,
+    points: bool,
+}
+
+/// Where the scan keeps what it takes from files.
+struct Folders {
+    media: PathBuf,
+    covers: PathBuf,
+    waveforms: PathBuf,
 }
 
 enum Outcome {
     Moved { file: FoundFile, fingerprint: String },
     Read { job: Job, content: Content },
-    Cover(i64, Option<String>),
+    Completed { job: Incomplete, cover: Option<String>, points: Points },
 }
 
 struct Content {
     fingerprint: String,
     tags: Tags,
     loudness: Option<Loudness>,
+    points: Points,
     cover: Option<String>,
     error: Option<String>,
 }
@@ -173,33 +190,39 @@ impl Library {
         self.status.send_modify(|status| status.total += jobs.len());
         let changed: HashSet<_> =
             jobs.iter().filter_map(|job| if let Job::Changed(id, _) = job { Some(*id) } else { None }).collect();
-        // Quick, and nobody waits for them: not in the figures of the scan.
+        // Nobody waits for them: not in the figures of the scan.
         jobs.extend(
             tracks
                 .iter()
-                .filter(|track| track.cover_source.is_none() && track.error.is_none())
+                .filter(|track| (track.cover_source.is_none() || !track.analysed) && track.error.is_none())
                 .filter(|track| !changes.gone.contains(&track.id) && !changed.contains(&track.id))
-                .map(|track| Job::Cover(track.id, track.path.clone())),
+                .map(|track| {
+                    Job::Complete(Incomplete {
+                        id: track.id,
+                        path: track.path.clone(),
+                        fingerprint: track.fingerprint.clone(),
+                        cover: track.cover_source.is_none(),
+                        points: !track.analysed,
+                    })
+                }),
         );
         let moved = Arc::new(moved);
         // Half of the processor at most: the stream needs the rest.
         let limit = std::thread::available_parallelism().map_or(1, |cores| cores.get() / 2).clamp(1, 4);
-        let covers = covers::folder();
+        let folders = Folders { media: self.media.clone(), covers: covers::folder(), waveforms: waveforms::folder() };
+        let folders = Arc::new(folders);
         let mut running = JoinSet::new();
         loop {
             while running.len() < limit
                 && let Some(job) = jobs.pop_front()
             {
-                let (media, covers, moved) = (self.media.clone(), covers.clone(), moved.clone());
-                running.spawn_blocking(move || read(&media, &covers, job, &moved));
+                let (folders, moved) = (folders.clone(), moved.clone());
+                running.spawn_blocking(move || read(&folders, job, &moved));
             }
             let Some(outcome) = running.join_next().await else { break };
             match outcome? {
-                Outcome::Cover(id, cover) => {
-                    // Someone may have chosen one since the scan started.
-                    db::query!("UPDATE tracks SET cover = {cover}, cover_source = 'file' WHERE id = {id} AND cover_source IS NULL")
-                        .update()
-                        .await?;
+                Outcome::Completed { job, cover, points } => {
+                    complete(job, cover, points).await?;
                     continue;
                 }
                 Outcome::Moved { file, fingerprint } => match moved.get(&fingerprint) {
@@ -293,10 +316,15 @@ fn find(media: &Path, except: &[PathBuf]) -> Result<Vec<FoundFile>> {
     Ok(found)
 }
 
-fn read(media: &Path, covers: &Path, job: Job, moved: &HashMap<String, i64>) -> Outcome {
-    let file = match &job {
-        Job::New { file, .. } | Job::Changed(_, file) => media.join(&file.path),
-        Job::Cover(id, path) => return Outcome::Cover(*id, find_cover(&media.join(path), covers)),
+fn read(folders: &Folders, job: Job, moved: &HashMap<String, i64>) -> Outcome {
+    let file = match job {
+        Job::New { ref file, .. } | Job::Changed(_, ref file) => folders.media.join(&file.path),
+        Job::Complete(job) => {
+            let file = folders.media.join(&job.path);
+            let cover = if job.cover { find_cover(&file, &folders.covers) } else { None };
+            let points = job.points.then(|| listen(&file, &job.fingerprint, folders).ok()).flatten();
+            return Outcome::Completed { job, cover, points: points.map_or(Points::default(), |(_, points)| points) };
+        }
     };
     let print = fingerprint(&file);
     if let (Job::New { file, may_have_moved: true }, Ok(print)) = (&job, &print)
@@ -304,29 +332,61 @@ fn read(media: &Path, covers: &Path, job: Job, moved: &HashMap<String, i64>) -> 
     {
         return Outcome::Moved { file: file.clone(), fingerprint: print.clone() };
     }
-    // Files come from anywhere: a decoder that gives up on one must not end the scan.
-    let content = std::panic::catch_unwind(|| {
-        let tags = read_tags(&file)?;
-        let loudness = measure(&file);
+    let content = print.and_then(|print| {
+        let tags = guarded(|| read_tags(&file))?;
+        let heard = listen(&file, &print, folders);
         if tags.duration_ms == 0
-            && let Err(error) = &loudness
+            && let Err(error) = heard
         {
-            return Err(Error::Storage(error.to_string()));
+            return Err(error);
         }
-        Ok((tags, loudness.ok()))
+        let (loudness, points) = heard.ok().unzip();
+        let cover = find_cover(&file, &folders.covers);
+        let points = points.unwrap_or_default();
+        Ok(Content { fingerprint: print, tags, loudness, points, cover, error: None })
     });
-    let content = content.unwrap_or_else(|_| Err(Error::Storage("the content of the file is broken".into())));
-    let (fingerprint, content) = match (print, content) {
-        (Ok(print), content) => (print, content),
-        (Err(error), _) => (String::new(), Err(error)),
-    };
-    let content = match content {
-        Ok((tags, loudness)) => Content { fingerprint, tags, loudness, cover: find_cover(&file, covers), error: None },
-        Err(error) => {
-            Content { fingerprint, tags: Tags::default(), loudness: None, cover: None, error: Some(error.to_string()) }
-        }
-    };
+    let content = content.unwrap_or_else(|error| Content {
+        fingerprint: fingerprint(&file).unwrap_or_default(),
+        tags: Tags::default(),
+        loudness: None,
+        points: Points::default(),
+        cover: None,
+        error: Some(error.to_string()),
+    });
     Outcome::Read { job, content }
+}
+
+/// Files come from anywhere: a decoder that gives up on one must not end the scan.
+fn guarded<T>(read: impl FnOnce() -> Result<T>) -> Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(read))
+        .unwrap_or_else(|_| Err(Error::Storage("the content of the file is broken".into())))
+}
+
+/// Decode a file: how loud it is and where it starts and ends. What it looks like is kept.
+fn listen(file: &Path, fingerprint: &str, folders: &Folders) -> Result<(Loudness, Points)> {
+    let analysis = guarded(|| analyse(file))?;
+    if let Err(error) = waveforms::keep(&folders.waveforms, fingerprint, &analysis.waveform) {
+        tracing::warn!(file = %file.display(), %error, "waveform not kept");
+    }
+    Ok((analysis.loudness, analysis.points))
+}
+
+/// Add what was not looked for when a track was imported.
+async fn complete(job: Incomplete, cover: Option<String>, points: Points) -> laravel::Result<()> {
+    let id = job.id;
+    if job.cover {
+        // Someone may have chosen one since the scan started.
+        db::query!("UPDATE tracks SET cover = {cover}, cover_source = 'file' WHERE id = {id} AND cover_source IS NULL")
+            .update()
+            .await?;
+    }
+    if job.points
+        && let Some(mut track) = Track::find(id).await?
+    {
+        let merged = merge(*track.points, &track.points_by_hand, points, track.duration_ms);
+        update!(track { points: merged, points_found: points, analysed: true }).await?;
+    }
+    Ok(())
 }
 
 /// Keep the image inside an audio file, if there is one. A broken one does not prevent it from playing.
@@ -339,7 +399,7 @@ fn find_cover(file: &Path, covers: &Path) -> Option<String> {
 }
 
 async fn store(station_id: i64, job: Job, content: Content) -> laravel::Result<()> {
-    let Content { fingerprint, tags, loudness, cover, error } = content;
+    let Content { fingerprint, tags, loudness, points, cover, error } = content;
     let duration_ms = loudness.map_or(tags.duration_ms, |loudness| loudness.duration_ms);
     let peak = loudness.map(|loudness| loudness.peak);
     let loudness = loudness.and_then(|loudness| loudness.integrated);
@@ -357,6 +417,9 @@ async fn store(station_id: i64, job: Job, content: Content) -> laravel::Result<(
                 duration_ms,
                 loudness,
                 peak,
+                points,
+                points_found: points,
+                analysed: true,
                 size: file.size,
                 modified_at: file.modified,
                 fingerprint,
@@ -369,7 +432,7 @@ async fn store(station_id: i64, job: Job, content: Content) -> laravel::Result<(
             return Ok(());
         }
         Job::Changed(id, file) => (id, file),
-        Job::Cover(..) => return Ok(()),
+        Job::Complete(_) => return Ok(()),
     };
     // Someone may have edited it since the scan started.
     let Some(mut track) = Track::find(id).await? else { return Ok(()) };
@@ -380,10 +443,14 @@ async fn store(station_id: i64, job: Job, content: Content) -> laravel::Result<(
     if track.cover_source.as_deref() != Some("hand") {
         update!(track { cover, cover_source: "file" }).await?;
     }
+    let merged = merge(*track.points, &track.points_by_hand, points, duration_ms);
     update!(track {
         duration_ms,
         loudness,
         peak,
+        points: merged,
+        points_found: points,
+        analysed: true,
         size: file.size,
         modified_at: file.modified,
         fingerprint,
@@ -448,7 +515,7 @@ async fn set_missing(ids: Vec<i64>, missing: bool) -> laravel::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{Playlist, PlaylistTrack};
+    use crate::models::{Playlist, PlaylistTrack, Point};
     use crate::testing::station;
     use laravel::testing::prelude::*;
 
@@ -569,6 +636,42 @@ mod tests {
         std::fs::File::options().write(true).open(&file)?.set_modified(std::time::UNIX_EPOCH)?;
         assert_eq!(library.scan().await?.updated, 1);
         assert_eq!(track("song.wav").await?.cover, None);
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn points_chosen_by_hand_stay(_app: Application) -> laravel::Result<()> {
+        let station = station().await?;
+        let folder = Folder::new("points");
+        folder.sound("song.wav", 80_000);
+        // Two seconds of noise in the middle of the silence.
+        let file = folder.0.join("song.wav");
+        let mut wav = std::fs::read(&file)?;
+        for sample in 32_000..48_000 {
+            wav[44 + sample * 2 + 1] = if sample % 8 < 4 { 0x20 } else { 0xe0 };
+        }
+        std::fs::write(&file, &wav)?;
+        let library = Library::new(station.id, folder.0.clone());
+        library.scan().await?;
+        let mut song = track("song.wav").await?;
+        let found = *song.points;
+        assert!((3900..=4000).contains(&found.start.unwrap()), "{found:?}");
+        assert!((6000..=6100).contains(&found.end.unwrap()), "{found:?}");
+        assert!(waveforms::folder().join(&song.fingerprint).is_file());
+
+        // Imported by a version without points.
+        update!(song { points: Points::default(), points_found: Points::default(), analysed: false }).await?;
+        assert_eq!(library.scan().await?.total, 0);
+        let mut song = track("song.wav").await?;
+        assert_eq!(*song.points, found);
+
+        // The start is chosen, the end removed, then the file changes.
+        let chosen = Points { start: Some(1500), end: None, ..found };
+        update!(song { points: chosen, points_by_hand: vec![Point::Start, Point::End] }).await?;
+        std::fs::File::options().write(true).open(&file)?.set_modified(std::time::UNIX_EPOCH)?;
+        assert_eq!(library.scan().await?.updated, 1);
+        let song = track("song.wav").await?;
+        assert_eq!((*song.points, *song.points_found), (chosen, found));
         Ok(())
     }
 

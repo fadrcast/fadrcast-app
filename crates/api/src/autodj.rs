@@ -3,9 +3,8 @@
 
 use crate::audience::now;
 use crate::http::now::Next;
-use crate::models::{Category, Dj, Playlist, PlaylistMode, Slot, Station, Track};
-use fadrcast_engine::{Item, Program};
-use fadrcast_library::Loudness;
+use crate::models::{Category, Dj, Playlist, PlaylistMode, Point, Slot, Station, Track};
+use fadrcast_engine::{Item, Mix, Program};
 use fadrcast_schedule::{Candidate, Period, is_open, shuffle};
 use laravel::db;
 use laravel::model::update;
@@ -13,8 +12,6 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use tokio::sync::{mpsc, oneshot};
 
-/// Loudness every track is brought to, in LUFS: usual for web radio, and it leaves room for peaks.
-const LOUDNESS: f64 = -16.;
 /// Files that vanished to skip before giving up.
 const MAX_MISSING: usize = 50;
 
@@ -88,6 +85,50 @@ struct Progress {
     last_artist: Option<String>,
     tracks_since_jingle: i64,
     last_jingle_at: Option<i64>,
+    /// How the last one ends. Unknown at first, and after a silence.
+    ending: Option<Ending>,
+}
+
+/// What the end of an item asks to the one that follows, in seconds.
+#[derive(Debug, Clone)]
+struct Ending {
+    is_music: bool,
+    /// From the point where the next track starts to the end.
+    overlap: Option<f64>,
+    by_hand: bool,
+    crossfade: f64,
+}
+
+impl Ending {
+    fn of(track: &Track, station: &Station) -> Self {
+        let points = track.points.within(track.duration_ms);
+        let end = points.end.unwrap_or(track.duration_ms);
+        Self {
+            is_music: track.category == Category::Music,
+            overlap: points.next.map(|next| (end - next) as f64 / 1000.),
+            by_hand: track.points_by_hand.contains(&Point::Next),
+            // A short track is not made of transitions only.
+            crossfade: station.crossfade.min(track.played_ms() as f64 / 3000.),
+        }
+    }
+
+    /// The longest time something may play over it.
+    fn tail(&self) -> f64 {
+        self.overlap.unwrap_or(if self.is_music { self.crossfade } else { 0. })
+    }
+
+    /// How an item that ends like `next`, `seconds` long, starts over this one.
+    fn mix(&self, next: &Self, seconds: f64) -> Mix {
+        let both_music = self.is_music && next.is_music;
+        let mix = match self.overlap {
+            // A suggestion is made for music. Someone who chose the point heard what they wanted.
+            Some(seconds) if self.by_hand || both_music => Mix { seconds, fade_in: false },
+            _ if both_music => Mix { seconds: self.crossfade.min(next.crossfade), fade_in: true },
+            _ => Mix::default(),
+        };
+        // Three tracks never play together.
+        Mix { seconds: mix.seconds.min(seconds - next.tail()).max(0.), ..mix }
+    }
 }
 
 /// The track prepared in advance, and what is needed to change our mind.
@@ -143,7 +184,11 @@ impl Planner {
         }
         match self.choose(&station, None, starts_at).await? {
             Some(track) => self.plan(&station, track, None, scheduled, starts_at, false).await.map(Some),
-            None => Ok(None),
+            None => {
+                // Any file plays meanwhile.
+                self.progress.ending = None;
+                Ok(None)
+            }
         }
     }
 
@@ -164,6 +209,7 @@ impl Planner {
     pub async fn reset(&mut self) -> laravel::Result<()> {
         self.forget_planned().await?;
         self.progress.ends_at = 0;
+        self.progress.ending = None;
         Ok(())
     }
 
@@ -240,10 +286,15 @@ impl Planner {
             self.progress.tracks_since_jingle += 1;
             self.progress.last_artist = track.artist.clone();
         }
-        let seconds = track.duration_ms as f64 / 1000.;
-        self.planned =
-            Some(Planned { track_id, seconds: seconds.round() as i64, chosen_before, playlist, scheduled, before });
-        let measured = track.peak.map(|peak| Loudness { integrated: track.loudness, peak, duration_ms: 0 });
+        let points = track.points.within(track.duration_ms);
+        let seconds = track.played_ms() as f64 / 1000.;
+        let ending = Ending::of(&track, station);
+        let mix = before.ending.as_ref().map_or_else(Mix::default, |last| last.mix(&ending, seconds));
+        let tail = ending.tail();
+        self.progress.ending = Some(ending);
+        // The next one starts before the end of this one.
+        let lasts = (seconds - tail).round() as i64;
+        self.planned = Some(Planned { track_id, seconds: lasts, chosen_before, playlist, scheduled, before });
         Ok(Item {
             path: self.media.join(&track.path),
             track_id,
@@ -251,9 +302,11 @@ impl Planner {
             kind: track.category.kind(),
             title: track.title.clone(),
             artist: track.artist.clone(),
-            gain: measured.filter(|_| station.normalize).map_or(0., |loudness| loudness.gain(LOUDNESS)),
-            // A short track is not made of transitions only.
-            crossfade: station.crossfade.min(seconds / 3.),
+            gain: track.gain(station),
+            starts_at: points.start.unwrap_or(0) as f64 / 1000.,
+            ends_at: points.end.map(|end| end as f64 / 1000.),
+            tail,
+            mix,
         })
     }
 }
@@ -310,6 +363,7 @@ mod tests {
     use crate::models::{JingleUnit, PlaylistTrack};
     use crate::testing::station;
     use fadrcast_engine::Kind;
+    use fadrcast_library::Points;
     use fadrcast_schedule::Hours;
     use laravel::model::create;
     use laravel::testing::prelude::*;
@@ -406,7 +460,7 @@ mod tests {
         let usual = playlist("Usual", PlaylistMode::Shuffle, &tracks[..1]).await?;
         let morning = playlist("Morning", PlaylistMode::Shuffle, &tracks[1..]).await?;
         let mut station = station().await?;
-        update!(station { playlist_id: usual }).await?;
+        update!(station { playlist_id: usual, crossfade: 0. }).await?;
         // The slot starts a minute from now: during the first track, which lasts a minute.
         let minute = i64::from(station.local_minute(now() + 60));
         create!(Slot {
@@ -439,6 +493,47 @@ mod tests {
         }
         use Kind::{Jingle, Music as Song};
         assert_eq!(played, [Song, Song, Jingle, Song, Song, Jingle]);
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn tracks_start_where_the_previous_one_lets_them(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("points");
+        let tracks = music.tracks(&["plain", "suggested", "chosen", "jingle", "last"]).await?;
+        let set = async |index: usize, points: Points, by_hand: Vec<Point>| -> laravel::Result<()> {
+            let mut track = Track::find_or_fail(tracks[index]).await?;
+            update!(track { points, points_by_hand: by_hand }).await?;
+            Ok(())
+        };
+        let points = |start, next, end| Points { start, intro: None, next, end };
+        set(1, points(Some(1000), Some(50_000), Some(58_000)), vec![]).await?;
+        set(2, points(None, Some(57_500), None), vec![Point::Next]).await?;
+        crate::library::sort(vec![tracks[3]], Category::Jingle).await?;
+        let mut jingle = Track::find_or_fail(tracks[3]).await?;
+        update!(jingle { duration_ms: 2000 }).await?;
+        let id = playlist("In order", PlaylistMode::Sequential, &tracks[..3]).await?;
+        create!(PlaylistTrack { playlist_id: id, track_id: tracks[3], position: 3 }).await?;
+        create!(PlaylistTrack { playlist_id: id, track_id: tracks[4], position: 4 }).await?;
+        let mut station = station().await?;
+        update!(station { playlist_id: id, crossfade: 4. }).await?;
+        let mut planner = Planner::new(station.id, music.0.clone());
+        let mut played = Vec::new();
+        for _ in 0..6 {
+            let item = planner.next().await?.expect("something to play");
+            played.push((item.starts_at, item.ends_at, item.tail, item.mix.seconds, item.mix.fade_in));
+        }
+        assert_eq!(
+            played,
+            [
+                (0., None, 4., 0., false),
+                (1., Some(58.), 8., 4., true),
+                (0., None, 2.5, 8., false),
+                (0., None, 0., 2., false),
+                (0., None, 4., 0., false),
+                (0., None, 4., 4., true),
+            ],
+            "the point chosen by hand holds for a jingle too, but not longer than it"
+        );
         Ok(())
     }
 

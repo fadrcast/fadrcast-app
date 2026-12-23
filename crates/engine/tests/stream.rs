@@ -5,7 +5,9 @@
 use async_trait::async_trait;
 use fadrcast_engine::files::audio_files;
 use fadrcast_engine::icecast::{FeedEvent, MountState};
-use fadrcast_engine::{Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, Item, Kind, LiquidsoapConfig};
+use fadrcast_engine::{
+    Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, Item, Kind, LiquidsoapConfig, Mix,
+};
 use fadrcast_engine::{LiquidsoapEngine, LiveDoor, Program, Stream, TrackStarted};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -46,7 +48,9 @@ impl Program for Numbered {
             title: self.title.lock().unwrap().clone(),
             artist: Some("A \"quoted\" artist".into()),
             gain: -6.,
-            crossfade: 1.,
+            tail: 1.,
+            mix: Mix { seconds: if track_id > 3 { 1. } else { 0. }, fade_in: true },
+            ..Item::default()
         })
     }
     async fn authorize_live(&self, user: &str, password: &str) -> bool {
@@ -62,16 +66,7 @@ impl Program for Listed {
     async fn next(&self) -> Option<Item> {
         let mut files = self.0.lock().unwrap();
         let path = (!files.is_empty()).then(|| files.remove(0))?;
-        Some(Item {
-            path,
-            track_id: 1,
-            playlist_id: None,
-            kind: Kind::Music,
-            title: "Listed".into(),
-            artist: None,
-            gain: 0.,
-            crossfade: 0.,
-        })
+        Some(Item { path, track_id: 1, title: "Listed".into(), ..Item::default() })
     }
     async fn authorize_live(&self, _: &str, _: &str) -> bool {
         false

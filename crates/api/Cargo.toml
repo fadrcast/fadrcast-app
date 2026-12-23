@@ -33,5 +33,6 @@ path = "src/main.rs"
 [dev-dependencies]
 lofty.workspace = true
 fadrcast-engine = { workspace = true, features = ["typescript"] }
+fadrcast-library = { workspace = true, features = ["typescript"] }
 fadrcast-schedule = { workspace = true, features = ["typescript"] }
 ts-rs.workspace = true

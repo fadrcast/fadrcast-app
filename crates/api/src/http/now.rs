@@ -69,7 +69,7 @@ impl Now {
                     None => None,
                 };
                 Some(OnAir {
-                    duration_ms: track.as_ref().map(|track| track.duration_ms),
+                    duration_ms: track.as_ref().map(|track| track.played_ms()),
                     cover: track.and_then(|track| track.cover).or_else(|| station.cover.clone()),
                     playlist: playlist.map(|playlist| playlist.name),
                     play,

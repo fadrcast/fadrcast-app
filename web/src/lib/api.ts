@@ -208,6 +208,28 @@ category: Category, mode: PlaylistMode, created_at: string | null, updated_at: s
 export type PlaylistMode = "shuffle" | "sequential";
 
 /**
+ * One of the points of a track.
+ */
+export type Point = "start" | "intro" | "next" | "end";
+
+/**
+ * Where a file starts, lets the next one start and ends, in milliseconds. Empty: nothing special there.
+ */
+export type Points = { 
+/**
+ * Skips the silence of the beginning.
+ */
+start: number | null, 
+/**
+ * End of the introduction: until there, someone may speak over the track.
+ */
+intro: number | null, 
+/**
+ * The next track starts there, over the end of this one.
+ */
+next: number | null, end: number | null, };
+
+/**
  * A playlist, or a slot of the schedule.
  */
 export type ProgramNumbers = { 
@@ -446,7 +468,19 @@ loudness: number | null,
 /**
  * In dBTP.
  */
-peak: number | null, size: number, modified_at: number, 
+peak: number | null, 
+/**
+ * Where it starts, lets the next one start and ends.
+ */
+points: Points, 
+/**
+ * Those the last scan suggested.
+ */
+points_found: Points, 
+/**
+ * Those chosen by hand: a scan leaves them alone, even the empty ones.
+ */
+points_by_hand: Array<Point>, size: number, modified_at: number, 
 /**
  * Name of its image.
  */
