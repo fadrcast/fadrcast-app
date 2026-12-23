@@ -2,13 +2,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { Details, Track } from '#lib/api.ts';
+	import type { ClockDetails, Details, Track } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
 	import Cover from '#lib/components/Cover.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
-	import Mode from '#lib/components/Mode.svelte';
 	import { CATEGORIES, clock, count, length, named, playable } from '#lib/format.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import { own } from '#lib/station.svelte.ts';
@@ -20,6 +19,8 @@
 	let search = $state('');
 	let found = $state<Page<Track>>();
 	let dragged = $state<number | null>(null);
+	/** The clocks that play it. */
+	let users = $state<ClockDetails[]>([]);
 
 	const load = async () => (playlist = await get<Details>(url));
 	$effect(() => {
@@ -67,6 +68,13 @@
 	const add = (ids: number[]) =>
 		attempt(async () => (playlist = await call<Details>('POST', `${url}/tracks`, { track_ids: ids })));
 
+	const askRemoval = () =>
+		attempt(async () => {
+			const clocks = await get<ClockDetails[]>(own('/clocks'));
+			users = clocks.filter(({ steps }) => steps.some((step) => step.playlist_id === playlist!.id));
+			dialog = 'delete';
+		});
+
 	async function rename() {
 		await call('PATCH', url, { name });
 		dialog = null;
@@ -100,15 +108,9 @@
 				>
 					Renommer
 				</button>
-				<button class="button button--danger" onclick={() => (dialog = 'delete')}>Supprimer</button>
+				<button class="button button--danger" onclick={askRemoval}>Supprimer</button>
 			</div>
 		</header>
-
-		<Mode
-			bind:value={playlist.mode}
-			onchange={() =>
-				attempt(() => call('PATCH', url, { mode: playlist!.mode }), 'Ordre de lecture modifié.')}
-		/>
 
 		<div class="columns">
 			<section class="card">
@@ -171,9 +173,7 @@
 						{/each}
 					</ol>
 				{:else}
-					<p class="empty">
-						Playlist vide. Tant qu’elle l’est, la programmation par défaut passe à sa place.
-					</p>
+					<p class="empty">Playlist vide. Tant qu’elle l’est, les clocks passent à l’étape suivante.</p>
 				{/if}
 			</section>
 
@@ -231,7 +231,14 @@
 	</Dialog>
 {:else if dialog === 'delete'}
 	<Dialog title="Supprimer « {playlist?.name} » ?" onclose={() => (dialog = null)}>
-		<p>Ses créneaux du planning disparaissent aussi. Les fichiers restent dans la bibliothèque.</p>
+		{#if users.length}
+			<p>
+				Elle disparaît aussi de {users.length > 1 ? 'ces clocks' : 'cette clock'} : {users
+					.map(({ name }) => `« ${name} »`)
+					.join(', ')}.
+			</p>
+		{/if}
+		<p>Les fichiers restent dans la bibliothèque.</p>
 		<div class="row end">
 			<button class="button" onclick={() => (dialog = null)}>Annuler</button>
 			<button class="button button--primary" onclick={remove}>Supprimer la playlist</button>

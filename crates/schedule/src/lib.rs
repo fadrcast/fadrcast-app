@@ -11,7 +11,7 @@ use std::collections::HashSet;
 const DAY: u32 = 24 * 60;
 const WEEK: u32 = 7 * DAY;
 
-/// A playlist at a time of the week, in the local time of the station.
+/// A program at a time of the week, in the local time of the station.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Slot {
     /// Days it starts on, from 0 (Monday) to 6 (Sunday).
@@ -33,12 +33,14 @@ impl Slot {
         minutes_between(self.starts_at, self.ends_at)
     }
 
-    /// Whether the slot is on air at this minute of the week, counted from Monday midnight.
+    /// Minutes since it started, when the slot is on air at this minute of the week, counted from Monday midnight.
+    pub fn since(&self, minute: u32) -> Option<u32> {
+        let since = |day: &u8| (minute % WEEK + WEEK - u32::from(*day) * DAY - self.starts_at) % WEEK;
+        self.days.iter().map(since).find(|since| *since < self.duration())
+    }
+
     pub fn covers(&self, minute: u32) -> bool {
-        self.days.iter().any(|day| {
-            let start = u32::from(*day) * DAY + self.starts_at;
-            (minute % WEEK + WEEK - start) % WEEK < self.duration()
-        })
+        self.since(minute).is_some()
     }
 
     pub fn overlaps(&self, other: &Self) -> bool {
@@ -86,26 +88,6 @@ pub fn shuffle(mut candidates: Vec<Candidate>, last_artist: Option<&str>, random
     Some(candidates[index as usize].track_id)
 }
 
-/// Whether it is time for a jingle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JingleRule {
-    Never,
-    EveryTracks(i64),
-    EveryMinutes(i64),
-}
-
-impl JingleRule {
-    /// `tracks` and `seconds` went by since the last jingle.
-    pub fn is_due(self, tracks: i64, seconds: i64) -> bool {
-        match self {
-            Self::Never => false,
-            Self::EveryTracks(every) => tracks >= every.max(1),
-            // Two jingles in a row make no sense, even when the music between them is short.
-            Self::EveryMinutes(every) => tracks > 0 && seconds >= every.max(1) * 60,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,7 +109,7 @@ mod tests {
     fn a_slot_goes_past_midnight_even_at_the_end_of_the_week() {
         let night = slot(&[6], 22 * 60, 2 * 60);
         assert!(night.covers(minute_of_week(6, 23, 0)));
-        assert!(night.covers(minute_of_week(0, 1, 59)));
+        assert_eq!(night.since(minute_of_week(0, 1, 59)), Some(239));
         assert!(!night.covers(minute_of_week(0, 2, 0)));
         assert_eq!(slot(&[0], 0, 24 * 60).duration(), 24 * 60);
         assert_eq!(slot(&[0], 60, 0).duration(), 23 * 60);
@@ -167,14 +149,5 @@ mod tests {
         assert!((0..9).all(|random| shuffle(candidates.clone(), Some("a"), random) == Some(2)));
         assert_eq!(shuffle(vec![candidate(1, "a", Some(1))], Some("a"), 5), Some(1), "better the same than nothing");
         assert_eq!(shuffle(Vec::new(), None, 5), None);
-    }
-
-    #[test]
-    fn jingles_come_at_their_rate() {
-        assert!(!JingleRule::Never.is_due(100, 100_000));
-        assert!(!JingleRule::EveryTracks(3).is_due(2, 0));
-        assert!(JingleRule::EveryTracks(3).is_due(3, 0));
-        assert!(!JingleRule::EveryMinutes(10).is_due(0, 900));
-        assert!(JingleRule::EveryMinutes(10).is_due(1, 600));
     }
 }

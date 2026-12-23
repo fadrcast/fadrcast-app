@@ -53,13 +53,13 @@ async fn a_playlist_is_filled_and_reordered(app: Application) -> laravel::Result
     tracks(&["a", "b", "c"]).await?;
     app.post("/api/stations/1/playlists")
         .acting_as(&admin)
-        .json(json!({ "name": "Night", "mode": "sequential" }))
+        .json(json!({ "name": "Night" }))
         .await
         .assert_status(201)
-        .assert_json(json!({ "id": 1, "name": "Night", "mode": "sequential" }));
+        .assert_json(json!({ "id": 1, "name": "Night" }));
     app.post("/api/stations/1/playlists")
         .acting_as(&admin)
-        .json(json!({ "name": "Night", "mode": "shuffle" }))
+        .json(json!({ "name": "Night" }))
         .await
         .assert_invalid(&["name"]);
     app.patch("/api/stations/1/playlists/1").acting_as(&admin).json(json!({ "name": "Night" })).await.assert_ok();
@@ -77,6 +77,15 @@ async fn a_playlist_is_filled_and_reordered(app: Application) -> laravel::Result
         .assert_ok()
         .assert_json_count_at("tracks", 3)
         .assert_json_path("tracks.2.title", "b");
+    // A clock was at the last track, b: it goes on from there wherever b goes.
+    db::table("clocks").insert(values! { station_id: 1, name: "Day" }).await?;
+    db::table("clock_cursors").insert(values! { clock_id: 1, playlist_id: 1, position: 2 }).await?;
+    app.put("/api/stations/1/playlists/1/tracks")
+        .acting_as(&admin)
+        .json(json!({ "track_ids": [2, 3, 1] }))
+        .await
+        .assert_ok();
+    assert_eq!(db::table("clock_cursors").value::<i64>("position").await?, Some(0));
     for wrong in [json!([1, 1]), json!([9])] {
         app.put("/api/stations/1/playlists/1/tracks")
             .acting_as(&admin)
@@ -101,9 +110,9 @@ async fn a_playlist_is_filled_and_reordered(app: Application) -> laravel::Result
 async fn a_file_belongs_to_one_category(app: Application) -> laravel::Result<()> {
     let editor = editor().await?;
     tracks(&["a", "b", "c"]).await?;
-    let create = json!({ "name": "Night", "mode": "shuffle" });
+    let create = json!({ "name": "Night" });
     app.post("/api/stations/1/playlists").acting_as(&editor).json(create).await.assert_status(201);
-    let create = json!({ "name": "Shops", "mode": "shuffle", "category": "ad" });
+    let create = json!({ "name": "Shops", "category": "ad" });
     app.post("/api/stations/1/playlists").acting_as(&editor).json(create).await.assert_status(201);
     let fill = json!({ "track_ids": [1, 2, 3] });
     app.put("/api/stations/1/playlists/2/tracks")
@@ -223,14 +232,59 @@ async fn the_cover_on_air_has_a_public_address(app: Application) -> laravel::Res
 }
 
 #[laravel::test(app = create)]
+async fn a_clock_is_made_of_steps(app: Application) -> laravel::Result<()> {
+    let editor = editor().await?;
+    tracks(&["a", "b"]).await?;
+    db::table("tracks").filter(db::raw!("id = 2")).update(values! { points: r#"{"start":10000,"end":30000}"# }).await?;
+    for (name, tracks) in [("Songs", json!([1, 2])), ("Nothing", json!([]))] {
+        app.post("/api/stations/1/playlists").acting_as(&editor).json(json!({ "name": name })).await.assert_status(201);
+        let path = format!("/api/stations/1/playlists/{}/tracks", if name == "Songs" { 1 } else { 2 });
+        app.put(path).acting_as(&editor).json(json!({ "track_ids": tracks })).await.assert_ok();
+    }
+    let step = |playlist, count| json!({ "playlist_id": playlist, "count": count });
+    let day = json!({ "name": "Day", "color": 2, "steps": [step(1, 3), step(2, 1)] });
+    app.post("/api/stations/1/clocks").acting_as(&editor).json(day.clone()).await.assert_status(201).assert_json(
+        json!({
+            "duration_ms": 120_000,
+            "steps": [
+                { "playlist": "Songs", "count": 3, "mode": "shuffle", "average_ms": 40_000 },
+                { "playlist": "Nothing", "count": 1, "average_ms": null },
+            ],
+        }),
+    );
+    app.post("/api/stations/1/clocks").acting_as(&editor).json(day).await.assert_invalid(&["name"]);
+    for (field, steps, color) in [
+        ("steps.0.count", json!([step(1, 0)]), 1),
+        ("steps.1.playlist_id", json!([step(1, 1), step(9, 1)]), 1),
+        ("color", json!([]), 9),
+    ] {
+        let body = json!({ "name": "Day", "color": color, "steps": steps });
+        app.put("/api/stations/1/clocks/1").acting_as(&editor).json(body).await.assert_invalid(&[field]);
+    }
+    let turned = json!({ "name": "Day", "color": 2, "steps": [step(2, 1), step(1, 1)] });
+    app.put("/api/stations/1/clocks/1")
+        .acting_as(&editor)
+        .json(turned)
+        .await
+        .assert_ok()
+        .assert_json_path("steps.1.playlist", "Songs");
+    // Steps go with their playlist.
+    app.delete("/api/stations/1/playlists/2").acting_as(&editor).await.assert_status(204);
+    app.get("/api/stations/1/clocks").acting_as(&editor).await.assert_json_count_at("0.steps", 1);
+    app.delete("/api/stations/1/clocks/1").acting_as(&editor).await.assert_status(204);
+    app.get("/api/stations/1/clocks").acting_as(&editor).await.assert_json_count(0);
+    Ok(())
+}
+
+#[laravel::test(app = create)]
 async fn slots_never_overlap(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
-    app.post("/api/stations/1/playlists")
+    app.post("/api/stations/1/clocks")
         .acting_as(&admin)
-        .json(json!({ "name": "Night", "mode": "shuffle" }))
+        .json(json!({ "name": "Night", "color": 3 }))
         .await
         .assert_status(201);
-    let slot = |days: &[u8], starts_at: u32, ends_at: u32| json!({ "playlist_id": 1, "days": days, "starts_at": starts_at, "ends_at": ends_at });
+    let slot = |days: &[u8], starts_at: u32, ends_at: u32| json!({ "clock_id": 1, "days": days, "starts_at": starts_at, "ends_at": ends_at });
     app.post("/api/stations/1/slots")
         .acting_as(&admin)
         .json(slot(&[6], 1320, 120))
@@ -256,24 +310,18 @@ async fn slots_never_overlap(app: Application) -> laravel::Result<()> {
 #[laravel::test(app = create)]
 async fn the_station_accepts_only_sensible_settings(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
-    app.post("/api/stations/1/playlists")
+    app.post("/api/stations/1/clocks")
         .acting_as(&admin)
-        .json(json!({ "name": "Jingles", "mode": "shuffle" }))
+        .json(json!({ "name": "Day", "color": 1 }))
         .await
         .assert_status(201);
     app.patch("/api/stations/1")
         .acting_as(&admin)
-        .json(json!({ "timezone": "Europe/Paris", "jingle_playlist_id": 1, "crossfade": 5 }))
+        .json(json!({ "timezone": "Europe/Paris", "clock_id": 1, "crossfade": 5 }))
         .await
         .assert_ok()
         .assert_json(json!({ "name": "Test radio", "timezone": "Europe/Paris", "crossfade": 5.0, "normalize": true }));
-    for (field, value) in [
-        ("timezone", json!("Mars/Olympus")),
-        ("crossfade", json!(60)),
-        ("jingle_every", json!(0)),
-        ("jingle_unit", json!("days")),
-        ("playlist_id", json!(9)),
-    ] {
+    for (field, value) in [("timezone", json!("Mars/Olympus")), ("crossfade", json!(60)), ("clock_id", json!(9))] {
         app.patch("/api/stations/1")
             .acting_as(&admin)
             .json(json!({ field: value }))
@@ -281,9 +329,8 @@ async fn the_station_accepts_only_sensible_settings(app: Application) -> laravel
             .assert_unprocessable()
             .assert_invalid(&[field]);
     }
-    // Deleting the playlist turns jingles off.
-    app.delete("/api/stations/1/playlists/1").acting_as(&admin).await.assert_status(204);
-    app.get("/api/stations/1").acting_as(&admin).await.assert_json(json!({ "jingle_playlist_id": null }));
+    app.delete("/api/stations/1/clocks/1").acting_as(&admin).await.assert_status(204);
+    app.get("/api/stations/1").acting_as(&admin).await.assert_json(json!({ "clock_id": null }));
     Ok(())
 }
 

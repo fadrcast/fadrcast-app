@@ -2,7 +2,7 @@
 use crate::audience;
 use crate::channels::{Channel, Channels};
 use crate::config::Radio;
-use crate::models::{ListenerSession, Play, Playlist, Slot, Station};
+use crate::models::{Clock, ListenerSession, Play, Playlist, Slot, Station};
 use crate::radio::current_play;
 use fadrcast_engine::EngineStatus;
 use laravel::prelude::*;
@@ -21,8 +21,8 @@ pub struct Now {
     on_air: Option<OnAir>,
     /// Chosen already, but it may still change.
     next: Option<Next>,
-    /// The slot of the schedule at this time.
-    slot: Option<CurrentSlot>,
+    /// What the schedule plays at this time.
+    clock: Option<CurrentClock>,
     listeners: u64,
 }
 
@@ -48,10 +48,11 @@ pub struct Next {
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
-pub struct CurrentSlot {
-    id: i64,
-    playlist: String,
-    ends_at: i64,
+pub struct CurrentClock {
+    name: String,
+    color: i64,
+    /// Minute of the day when its slot ends. Nothing: it plays outside of the schedule.
+    ends_at: Option<i64>,
 }
 
 impl Now {
@@ -77,14 +78,16 @@ impl Now {
             }
             None => None,
         };
-        let slot = match Slot::at(station.id, station.local_minute(time)).await? {
-            Some(slot) => Playlist::find(slot.playlist_id).await?.map(|playlist| CurrentSlot {
-                id: slot.id,
-                playlist: playlist.name,
-                ends_at: slot.ends_at,
-            }),
+        let slot = Slot::at(station.id, station.local_minute(time)).await?;
+        let clock = match slot.as_ref().map(|slot| slot.clock_id).or(station.clock_id) {
+            Some(id) => Clock::find(id).await?,
             None => None,
         };
+        let clock = clock.map(|clock| CurrentClock {
+            name: clock.name,
+            color: clock.color,
+            ends_at: slot.map(|slot| slot.ends_at),
+        });
         let listeners = ListenerSession::query()
             .filter(ListenerSession::station_id.eq(station.id) & ListenerSession::disconnected_at.is_null())
             .filter(ListenerSession::is_bot.eq(false))
@@ -97,7 +100,7 @@ impl Now {
             station,
             engine,
             on_air,
-            slot,
+            clock,
             listeners,
         })
     }

@@ -2,6 +2,7 @@
 <script lang="ts">
 	import type { Play } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
+	import { colour } from '#lib/clocks.ts';
 	import Cover from '#lib/components/Cover.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import { at, clock, hour, kind, named } from '#lib/format.ts';
@@ -123,10 +124,13 @@
 				<p>{now.listeners < 2 ? 'auditeur connecté' : 'auditeurs connectés'}</p>
 				<p class="slot">
 					<span class="muted">Planning :</span>
-					{#if now.slot}
-						« {now.slot.playlist} » jusqu’à {hour(now.slot.ends_at % 1440)}
+					{#if now.clock}
+						<span class="clock" style:background={colour(now.clock.color)}></span>
+						« {now.clock.name} »{now.clock.ends_at === null
+							? ', aucun créneau en cours.'
+							: ` jusqu’à ${hour(now.clock.ends_at % 1440)}`}
 					{:else}
-						aucun créneau en cours, place à la programmation par défaut.
+						aucun créneau en cours, toute la musique passe au hasard.
 					{/if}
 				</p>
 			</section>
@@ -258,6 +262,12 @@
 		margin-top: 1.1rem;
 		padding-top: 0.8rem;
 		border-top: 1px solid var(--line);
+	}
+	.clock {
+		display: inline-block;
+		width: 0.7rem;
+		height: 0.7rem;
+		border-radius: 50%;
 	}
 	.history {
 		margin-top: 0.5rem;

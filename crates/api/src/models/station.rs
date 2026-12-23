@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::models::{Dj, Playlist, Slot, Track};
-use fadrcast_schedule::JingleRule;
+use crate::models::{Clock, Dj, Playlist, Slot, Track};
+use laravel::db;
 use laravel::model::{HasMany, model};
-use laravel::prelude::*;
-use laravel::time::Timestamp;
 use laravel::time::civil::{Date, DateTime};
+use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 /// A radio station: one stream.
@@ -19,20 +18,14 @@ pub struct Station {
     /// IANA name of its time zone, such as `Europe/Paris`.
     #[default]
     pub timezone: String,
-    /// What plays outside of the schedule. Without it, the whole library.
-    pub playlist_id: Option<i64>,
+    /// What plays outside of the schedule. Without it, all the music of the library.
+    pub clock_id: Option<i64>,
     /// Seconds of mix between two tracks.
     #[default]
     pub crossfade: f64,
     /// Play every track at the same loudness.
     #[default]
     pub normalize: bool,
-    /// Without it, no jingle.
-    pub jingle_playlist_id: Option<i64>,
-    #[default]
-    pub jingle_every: i64,
-    #[default]
-    pub jingle_unit: JingleUnit,
     /// Name of the image shown for tracks without one.
     pub cover: Option<String>,
     /// Its music, relative to the music folder of the server. Empty: that folder itself.
@@ -43,6 +36,9 @@ pub struct Station {
     #[default]
     #[serde(skip)]
     pub on_air: bool,
+    /// Where its clock is.
+    #[serde(skip)]
+    pub round: Option<db::Json<Round>>,
     /// Older listenings are deleted, or about to be: only their figures remain.
     #[serde(skip)]
     pub audience_since: Option<i64>,
@@ -57,6 +53,9 @@ pub struct Station {
     pub playlists: HasMany<Playlist>,
     #[has_many]
     #[cfg_attr(test, ts(skip))]
+    pub clocks: HasMany<Clock>,
+    #[has_many]
+    #[cfg_attr(test, ts(skip))]
     pub tracks: HasMany<Track>,
     #[has_many]
     #[cfg_attr(test, ts(skip))]
@@ -66,21 +65,33 @@ pub struct Station {
     pub djs: HasMany<Dj>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
-pub enum JingleUnit {
-    Tracks,
-    Minutes,
+/// The clock on air, and the slot that plays it with the time it started, unless it is the usual one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Programme {
+    pub clock_id: i64,
+    pub slot: Option<(i64, DateTime)>,
+}
+
+/// How far a clock is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Round {
+    pub programme: Programme,
+    pub step: usize,
+    /// Tracks of this step that went on air.
+    pub played: i64,
 }
 
 impl Station {
-    pub fn jingle_rule(&self) -> JingleRule {
-        match (self.jingle_playlist_id, self.jingle_unit) {
-            (None, _) => JingleRule::Never,
-            (Some(_), JingleUnit::Tracks) => JingleRule::EveryTracks(self.jingle_every),
-            (Some(_), JingleUnit::Minutes) => JingleRule::EveryMinutes(self.jingle_every),
+    /// What the schedule plays at this time. Nothing: any music of the library.
+    pub async fn programme(&self, at: i64) -> laravel::Result<Option<Programme>> {
+        let minute = self.local_minute(at);
+        if let Some(slot) = Slot::at(self.id, minute).await? {
+            let since = slot.hours().since(minute).unwrap_or(0);
+            let now = self.local(at).with().second(0).build()?;
+            let started = now.checked_sub(i64::from(since).minutes())?;
+            return Ok(Some(Programme { clock_id: slot.clock_id, slot: Some((slot.id, started)) }));
         }
+        Ok(self.clock_id.map(|clock_id| Programme { clock_id, slot: None }))
     }
 
     pub fn today(&self) -> Date {

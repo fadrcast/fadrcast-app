@@ -5,6 +5,25 @@
  */
 export type Category = "music" | "jingle" | "podcast" | "ad";
 
+/**
+ * A round of playlists, played again and again for as long as it is on air.
+ */
+export type Clock = { id: number, station_id: number, name: string, 
+/**
+ * One of the eight of the interface, from 1.
+ */
+color: number, created_at: string | null, updated_at: string | null, };
+
+export type ClockDetails = { steps: Array<Step>, 
+/**
+ * How long a round lasts, on average.
+ */
+duration_ms: number, id: number, station_id: number, name: string, 
+/**
+ * One of the eight of the interface, from 1.
+ */
+color: number, created_at: string | null, updated_at: string | null, };
+
 export type Country = { 
 /**
  * ISO 3166-1 code.
@@ -16,13 +35,17 @@ code: string | null, listens: number, };
  */
 export type Counts = { music: number, jingle: number, podcast: number, ad: number, };
 
-export type CurrentSlot = { id: number, playlist: string, ends_at: number, };
+export type CurrentClock = { name: string, color: number, 
+/**
+ * Minute of the day when its slot ends. Nothing: it plays outside of the schedule.
+ */
+ends_at: number | null, };
 
 export type Details = { tracks: Array<Track>, id: number, station_id: number, name: string, 
 /**
  * Of every file it holds.
  */
-category: Category, mode: PlaylistMode, created_at: string | null, updated_at: string | null, };
+category: Category, created_at: string | null, updated_at: string | null, };
 
 /**
  * Someone who may take the air live.
@@ -82,8 +105,6 @@ email: string | null,
  */
 registers: boolean, };
 
-export type JingleUnit = "tracks" | "minutes";
-
 /**
  * What a link received by e-mail is for.
  */
@@ -121,9 +142,9 @@ stream_url: string, engine: EngineStatus, on_air: OnAir | null,
  */
 next: Next | null, 
 /**
- * The slot of the schedule at this time.
+ * What the schedule plays at this time.
  */
-slot: CurrentSlot | null, listeners: number, };
+clock: CurrentClock | null, listeners: number, };
 
 export type Numbers = { 
 /**
@@ -203,9 +224,7 @@ export type Playlist = { id: number, station_id: number, name: string,
 /**
  * Of every file it holds.
  */
-category: Category, mode: PlaylistMode, created_at: string | null, updated_at: string | null, };
-
-export type PlaylistMode = "shuffle" | "sequential";
+category: Category, created_at: string | null, updated_at: string | null, };
 
 /**
  * One of the points of a track.
@@ -236,7 +255,15 @@ export type ProgramNumbers = {
 /**
  * Of the playlist or the slot.
  */
-id: number, playlist: string, 
+id: number, 
+/**
+ * Of the playlist, or of the clock of the slot.
+ */
+name: string, 
+/**
+ * Colour of the clock.
+ */
+color: number | null, 
 /**
  * Time on air.
  */
@@ -333,9 +360,9 @@ registration: Registration,
 mail: boolean, };
 
 /**
- * A playlist at a time of the week.
+ * A clock at a time of the week.
  */
-export type Slot = { id: number, station_id: number, playlist_id: number, 
+export type Slot = { id: number, station_id: number, clock_id: number, 
 /**
  * From 0 (Monday) to 6 (Sunday).
  */
@@ -362,9 +389,9 @@ mount: string,
  */
 timezone: string, 
 /**
- * What plays outside of the schedule. Without it, the whole library.
+ * What plays outside of the schedule. Without it, all the music of the library.
  */
-playlist_id: number | null, 
+clock_id: number | null, 
 /**
  * Seconds of mix between two tracks.
  */
@@ -373,10 +400,6 @@ crossfade: number,
  * Play every track at the same loudness.
  */
 normalize: boolean, 
-/**
- * Without it, no jingle.
- */
-jingle_playlist_id: number | null, jingle_every: number, jingle_unit: JingleUnit, 
 /**
  * Name of the image shown for tracks without one.
  */
@@ -411,9 +434,9 @@ mount: string,
  */
 timezone: string, 
 /**
- * What plays outside of the schedule. Without it, the whole library.
+ * What plays outside of the schedule. Without it, all the music of the library.
  */
-playlist_id: number | null, 
+clock_id: number | null, 
 /**
  * Seconds of mix between two tracks.
  */
@@ -423,15 +446,23 @@ crossfade: number,
  */
 normalize: boolean, 
 /**
- * Without it, no jingle.
- */
-jingle_playlist_id: number | null, jingle_every: number, jingle_unit: JingleUnit, 
-/**
  * Name of the image shown for tracks without one.
  */
 cover: string | null, created_at: string | null, updated_at: string | null, };
 
 export type StationName = { id: number, name: string, };
+
+export type Step = { playlist_id: number, 
+/**
+ * Name of the playlist.
+ */
+playlist: string, category: Category, count: number, mode: StepMode, 
+/**
+ * Average duration of its tracks. Nothing: the step is skipped, for want of a track that can play.
+ */
+average_ms: number | null, };
+
+export type StepMode = "shuffle" | "sequential";
 
 export type Summary = { tracks_count: number, 
 /**
@@ -441,7 +472,7 @@ unplayable_count: number, duration_ms: number, id: number, station_id: number, n
 /**
  * Of every file it holds.
  */
-category: Category, mode: PlaylistMode, created_at: string | null, updated_at: string | null, };
+category: Category, created_at: string | null, updated_at: string | null, };
 
 export type TeamDetails = { id: number, name: string, members: Array<Person>, 
 /**

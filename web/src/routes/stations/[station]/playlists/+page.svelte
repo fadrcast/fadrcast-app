@@ -6,17 +6,15 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
-	import Mode from '#lib/components/Mode.svelte';
 	import { ALL_CATEGORIES, CATEGORIES, count, length } from '#lib/format.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import { own } from '#lib/station.svelte.ts';
 
 	let playlists = $state<Summary[]>();
 	let creating = $state(false);
-	let form = $state<Pick<Playlist, 'name' | 'category' | 'mode'>>({
+	let form = $state<Pick<Playlist, 'name' | 'category'>>({
 		name: '',
-		category: 'music',
-		mode: 'shuffle'
+		category: 'music'
 	});
 
 	attempt(async () => (playlists = await get<Summary[]>(own('/playlists'))));
@@ -46,7 +44,6 @@
 						{#if playlist.category !== 'music'}
 							<span class="tag">{CATEGORIES[playlist.category].name}</span>
 						{/if}
-						<span class="tag">{playlist.mode === 'shuffle' ? 'Aléatoire' : 'Dans l’ordre'}</span>
 						{#if playlist.unplayable_count}
 							<span class="tag tag--bad">
 								{count(playlist.unplayable_count, 'fichier ignoré', 'fichiers ignorés')}
@@ -57,9 +54,7 @@
 			{/each}
 		</ul>
 	{:else if playlists}
-		<p class="card empty">
-			Aucune playlist. En attendant, toute la musique de la bibliothèque passe à l’antenne au hasard.
-		</p>
+		<p class="card empty">Aucune playlist. Crées-en une, puis ajoute-la à une clock pour la diffuser.</p>
 	{/if}
 </div>
 
@@ -75,7 +70,6 @@
 					</select>
 					<small>Une playlist ne contient que des fichiers de cette catégorie.</small>
 				</label>
-				<Mode bind:value={form.mode} />
 			{/snippet}
 		</Form>
 	</Dialog>

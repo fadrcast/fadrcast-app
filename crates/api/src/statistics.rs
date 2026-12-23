@@ -3,7 +3,7 @@
 
 use crate::audience::{Audience, now};
 use crate::config::Radio;
-use crate::models::{Playlist, Slot, Station, Track};
+use crate::models::{Clock, Playlist, Slot, Station, Track};
 use fadrcast_stats::figures::{Figures, Hour, RETENTION, Survival, figures, hours};
 use fadrcast_stats::listens::{Connection, Listen, listens};
 use fadrcast_stats::programming::{self, Reaction, reactions, verdict};
@@ -448,7 +448,10 @@ pub struct TrackNumbers {
 pub struct ProgramNumbers {
     /// Of the playlist or the slot.
     pub id: i64,
-    pub playlist: String,
+    /// Of the playlist, or of the clock of the slot.
+    pub name: String,
+    /// Colour of the clock.
+    pub color: Option<i64>,
     /// Time on air.
     pub seconds: i64,
     /// Average number of people meanwhile.
@@ -596,13 +599,14 @@ pub async fn programming(station: Station, from: Date, to: Date) -> laravel::Res
             during.entry(index).or_default().push(listen);
         }
     }
-    let program = |id: i64, playlist: String, indexes: &[usize]| {
+    let program = |id: i64, name: String, color: Option<i64>, indexes: &[usize]| {
         let (airtime, reaction) = total(indexes);
         let listens: Vec<_> = indexes.iter().filter_map(|index| during.get(index)).flatten().copied().collect();
         let survival = Survival::of(listens.iter().copied());
         ProgramNumbers {
             id,
-            playlist,
+            name,
+            color,
             seconds: airtime,
             listeners: average(reaction.seconds, airtime),
             listens: listens.len(),
@@ -620,12 +624,15 @@ pub async fn programming(station: Station, from: Date, to: Date) -> laravel::Res
     let name = |id: i64| names.get(&id).cloned().unwrap_or_default();
     let mut result = Programming {
         tracks: found,
-        playlists: playlists.iter().map(|(id, indexes)| program(*id, name(*id), indexes)).collect(),
+        playlists: playlists.iter().map(|(id, indexes)| program(*id, name(*id), None, indexes)).collect(),
         slots: Vec::new(),
     };
+    let clocks = Clock::query().filter(Clock::station_id.eq(station_id)).get().await?;
     for slot in Slot::query().filter(Slot::station_id.eq(station_id)).get().await? {
-        if let Some(indexes) = slots.get(&slot.id) {
-            result.slots.push(program(slot.id, name(slot.playlist_id), indexes));
+        if let Some(indexes) = slots.get(&slot.id)
+            && let Some(clock) = clocks.iter().find(|clock| clock.id == slot.clock_id)
+        {
+            result.slots.push(program(slot.id, clock.name.clone(), Some(clock.color), indexes));
         }
     }
     result.tracks.sort_by(|a, b| b.listeners.total_cmp(&a.listeners).then(a.id.cmp(&b.id)));

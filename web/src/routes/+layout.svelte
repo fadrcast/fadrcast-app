@@ -28,6 +28,11 @@
 			icon: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0'
 		},
 		{ href: '/playlists', name: 'Playlists', icon: 'M4 6h16M4 12h10M4 18h7M17 13v8l5-4z' },
+		{
+			href: '/clocks',
+			name: 'Clocks',
+			icon: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3.500 2'
+		},
 		{ href: '/schedule', name: 'Planning', icon: 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4' },
 		{ href: '/statistics', name: 'Statistiques', icon: 'M4 20h16M7 20v-7M12 20V5M17 20v-10' },
 		{
@@ -272,8 +277,9 @@
 		ul:not(.around) li a {
 			flex-direction: column;
 			gap: 0.15rem;
-			padding: 0.35rem 0.1rem;
-			font-size: 0.68rem;
+			padding: 0.35rem 0;
+			/* Seven names side by side. */
+			font-size: min(0.68rem, 2.7vw);
 		}
 		.toasts {
 			inset: auto 1rem 9rem 1rem;

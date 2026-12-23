@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import type { Dj, StationDetails, Summary } from '#lib/api.ts';
+	import type { ClockDetails, Dj, StationDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Copy from '#lib/components/Copy.svelte';
@@ -17,7 +17,7 @@
 	const timezones = Intl.supportedValuesOf('timeZone');
 
 	let station = $state<StationDetails>();
-	let playlists = $state<Summary[]>([]);
+	let clocks = $state<ClockDetails[]>([]);
 	let djs = $state<Dj[]>([]);
 	type NewDj = { id: number | null; name: string; username: string; password: string; enabled: boolean };
 	let dj = $state<NewDj | null>(null);
@@ -27,35 +27,22 @@
 	const loadDjs = async () => (djs = await get<Dj[]>(own('/djs')));
 	attempt(async () => {
 		if (!current.managed) return;
-		[station, playlists] = await Promise.all([
+		[station, clocks] = await Promise.all([
 			get<StationDetails>(own('')),
-			get<Summary[]>(own('/playlists')),
+			get<ClockDetails[]>(own('/clocks')),
 			loadDjs()
 		]);
 	});
 
 	async function saveStation() {
-		const {
-			name,
-			mount,
-			timezone,
-			playlist_id,
-			crossfade,
-			normalize,
-			jingle_playlist_id,
-			jingle_every,
-			jingle_unit
-		} = station!;
+		const { name, mount, timezone, clock_id, crossfade, normalize } = station!;
 		station = await call<StationDetails>('PATCH', own(''), {
 			name,
 			mount,
 			timezone,
-			playlist_id,
+			clock_id,
 			crossfade,
-			normalize,
-			jingle_playlist_id,
-			jingle_every,
-			jingle_unit
+			normalize
 		});
 		await reload();
 		toast('Réglages enregistrés. Ils s’appliquent au prochain morceau.');
@@ -118,11 +105,9 @@
 							</datalist>
 							<label class="field">
 								<span>En dehors du planning</span>
-								<select class="input" bind:value={station.playlist_id}>
-									<option value={null}>Toute la bibliothèque, au hasard</option>
-									{#each playlists as playlist (playlist.id)}<option value={playlist.id}>
-											{playlist.name}
-										</option>{/each}
+								<select class="input" bind:value={station.clock_id}>
+									<option value={null}>Toute la musique, au hasard</option>
+									{#each clocks as { id, name } (id)}<option value={id}>{name}</option>{/each}
 								</select>
 							</label>
 						</div>
@@ -139,37 +124,6 @@
 							<input type="checkbox" bind:checked={station.normalize} />
 							<span>Même volume pour tous les morceaux</span>
 						</label>
-						<h2>Jingles</h2>
-						<div class="two">
-							<label class="field">
-								<span>Playlist de jingles</span>
-								<select class="input" bind:value={station.jingle_playlist_id}>
-									<option value={null}>Aucun jingle</option>
-									{#each playlists as playlist (playlist.id)}<option value={playlist.id}>
-											{playlist.name}
-										</option>{/each}
-								</select>
-							</label>
-							{#if station.jingle_playlist_id}
-								<div class="field">
-									<span id="every">Un jingle tous les</span>
-									<div class="every">
-										<input
-											class="input"
-											type="number"
-											min="1"
-											aria-labelledby="every"
-											bind:value={station.jingle_every}
-										/>
-										<select class="input" aria-label="Unité" bind:value={station.jingle_unit}>
-											<option value="tracks">morceaux</option>
-											<option value="minutes">minutes</option>
-										</select>
-									</div>
-									{#if errors.jingle_every}<span class="error">{errors.jingle_every}</span>{/if}
-								</div>
-							{/if}
-						</div>
 					{/if}
 				{/snippet}
 			</Form>
@@ -239,7 +193,7 @@
 		<section class="card">
 			<h2>Supprimer la station</h2>
 			<p class="muted">
-				Son planning, ses playlists, son historique et ses statistiques disparaissent avec elle.
+				Son planning, ses clocks, ses playlists, son historique et ses statistiques disparaissent avec elle.
 			</p>
 			<div class="row">
 				<button class="button button--quiet button--danger" onclick={() => (deleting = true)}>
@@ -312,11 +266,6 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 		gap: 0.9rem;
-	}
-	.every {
-		display: grid;
-		grid-template-columns: 5rem 1fr;
-		gap: 0.5rem;
 	}
 	input[type='range'] {
 		accent-color: var(--accent);

@@ -2,7 +2,7 @@
 use crate::accounts;
 use crate::channels::Channels;
 use crate::config::{Radio, is_mount};
-use crate::models::{Category, JingleUnit, Playlist, Station, Team};
+use crate::models::{Category, Clock, Station, Team};
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -31,16 +31,11 @@ pub struct Settings {
     timezone: Sometimes<String>,
     #[validate(required, max_length(100), unique(Station::mount, ignore = route("station")))]
     mount: Sometimes<String>,
-    #[validate(exists(Playlist::id, filter = Playlist::station_id.eq(route::<Station>())))]
-    playlist_id: Sometimes<Option<i64>>,
+    #[validate(exists(Clock::id, filter = Clock::station_id.eq(route::<Station>())))]
+    clock_id: Sometimes<Option<i64>>,
     #[validate(required, between(0.0, 15.0))]
     crossfade: Sometimes<f64>,
     normalize: Sometimes<bool>,
-    #[validate(exists(Playlist::id, filter = Playlist::station_id.eq(route::<Station>())))]
-    jingle_playlist_id: Sometimes<Option<i64>>,
-    #[validate(required, between(1, 1440))]
-    jingle_every: Sometimes<i64>,
-    jingle_unit: Sometimes<JingleUnit>,
 }
 
 /// The settings of a station, and what the server makes of them.

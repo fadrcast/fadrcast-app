@@ -8,7 +8,8 @@ use std::path::PathBuf;
 #[async_trait]
 pub trait Program: Send + Sync {
     /// The next item, or `None` to let the engine play any file of the music folder.
-    async fn next(&self) -> Option<Item>;
+    /// `after` is the number of the item on air, if it comes from here. What was chosen since was never heard.
+    async fn next(&self, after: Option<u64>) -> Option<Item>;
     /// Whether this person may take the air live.
     async fn authorize_live(&self, user: &str, password: &str) -> bool;
 }
@@ -16,9 +17,12 @@ pub trait Program: Send + Sync {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Item {
     pub path: PathBuf,
-    /// Identifiers given back in [`crate::TrackStarted`] when the item goes on air.
+    /// Given back in [`Program::next`]. Zero for none, otherwise never the same twice.
+    pub number: u64,
+    /// Given back in [`crate::TrackStarted`] when the item goes on air.
     pub track_id: i64,
-    pub playlist_id: Option<i64>,
+    /// Same: who chose it, in the words of the program. The engine does not read it.
+    pub origin: String,
     pub kind: Kind,
     pub title: String,
     pub artist: Option<String>,
@@ -98,8 +102,11 @@ impl Item {
         if let Some(ends_at) = self.ends_at {
             fields.push(("liq_cue_out", format!("{ends_at:.3}")));
         }
-        if let Some(playlist) = self.playlist_id {
-            fields.push(("fadrcast_playlist", playlist.to_string()));
+        if self.number > 0 {
+            fields.push(("fadrcast_number", self.number.to_string()));
+        }
+        if !self.origin.is_empty() {
+            fields.push(("fadrcast_origin", self.origin.clone()));
         }
         let fields: Vec<_> = fields.into_iter().map(|(name, value)| format!("{name}={}", quoted(&value))).collect();
         format!("annotate:{}:{}", fields.join(","), self.path.display())
@@ -119,8 +126,9 @@ mod tests {
     fn a_request_carries_everything_the_script_needs() {
         let mut item = Item {
             path: "/music/a: b.mp3".into(),
+            number: 12,
             track_id: 7,
-            playlist_id: Some(2),
+            origin: r#"{"slot":2}"#.into(),
             kind: Kind::Music,
             title: "Say \"hi\",\n\\o/".into(),
             artist: None,
@@ -132,7 +140,7 @@ mod tests {
         };
         assert_eq!(
             item.to_request(),
-            r#"annotate:fadrcast_id="7",fadrcast_kind="music",fadrcast_gain="-3.46 dB",liq_cross_end_duration="2.020",liq_cross_start_duration="1.500",fadrcast_fade_in="true",title="Say \"hi\", \\o/",artist="",liq_cue_out="180.500",fadrcast_playlist="2":/music/a: b.mp3"#
+            r#"annotate:fadrcast_id="7",fadrcast_kind="music",fadrcast_gain="-3.46 dB",liq_cross_end_duration="2.020",liq_cross_start_duration="1.500",fadrcast_fade_in="true",title="Say \"hi\", \\o/",artist="",liq_cue_out="180.500",fadrcast_number="12",fadrcast_origin="{\"slot\":2}":/music/a: b.mp3"#
         );
         item.starts_at = 0.25;
         assert!(item.to_request().contains(r#"liq_cue_in="0.250""#));

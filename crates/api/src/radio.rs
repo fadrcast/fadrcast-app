@@ -2,11 +2,11 @@
 //! Work of the server besides answering requests: the engine of each station and what it reports.
 
 use crate::audience::{Audience, now};
-use crate::autodj::{AutoDj, Planner, Request};
+use crate::autodj::{AutoDj, Origin, Planner, Request};
 use crate::channels::{Channel, Channels};
 use crate::guard;
 use crate::http::auth::{nobody_yet, setup_code};
-use crate::models::{Dj, Play, Slot, Station};
+use crate::models::{Dj, Play, Playlist, Slot, Station};
 use fadrcast_core::Error;
 use fadrcast_engine::{Engine, EngineEvent, EngineState, Kind, LiveDoor, TrackStarted};
 use laravel::db;
@@ -108,7 +108,7 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
     let mut requests = autodj.inbox.lock().await;
     let mut events = engine.events();
     let mut status = engine.status();
-    let mut clock = Clock::default();
+    let mut schedule = Schedule::default();
     let mut seconds = tokio::time::interval(Duration::from_secs(1));
     let stopping = stopping();
     tokio::pin!(stopping);
@@ -121,13 +121,13 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                 while let Err(Error::Busy) = engine.stop().await {
                     tokio::time::sleep(Duration::from_millis(100)).await;
                 }
-                planner.reset().await?;
+                planner.reset();
                 return end_play(station_id).await;
             }
             Some(request) = requests.recv() => match request {
-                Request::Next(answer) => {
+                Request::Next { after, answer } => {
                     // Without an answer, the engine plays any file: silence is worse than a wrong track.
-                    let item = planner.next().await.unwrap_or_else(|error| {
+                    let item = planner.next(after).await.unwrap_or_else(|error| {
                         tracing::error!(%error, "cannot choose the next track");
                         None
                     });
@@ -142,20 +142,17 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                         let _ = answer.send(authorize(&channel, &user, &password).await);
                     });
                 }
-                Request::Refresh => {
-                    carry_on(planner.forget_planned().await);
-                    engine.refresh();
-                }
+                Request::Refresh => engine.refresh(),
             },
             event = events.recv() => {
                 match event {
                     Ok(EngineEvent::Track(track)) => carry_on(start_play(station_id, track, autodj).await),
                     Ok(EngineEvent::LiveStarted) => {
-                        clock.live = true;
+                        schedule.live = true;
                         carry_on(start_live(station_id, autodj).await);
                     }
                     Ok(EngineEvent::LiveStopped) => {
-                        clock.live = false;
+                        schedule.live = false;
                         carry_on(end_play(station_id).await);
                     }
                     Err(RecvError::Lagged(missed)) => tracing::warn!(missed, "tracks missing from the history"),
@@ -166,15 +163,15 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
             Ok(()) = status.changed() => {
                 let state = status.borrow_and_update().state;
                 if matches!(state, EngineState::Stopped | EngineState::Error) {
-                    clock.live = false;
-                    carry_on(planner.reset().await);
+                    schedule.live = false;
+                    planner.reset();
                     autodj.set_planned(None);
                     carry_on(end_play(station_id).await);
                     pulse.beat();
                 }
             }
             _ = seconds.tick() => {
-                if carry_on(clock.tick(station_id, &mut planner, engine).await) {
+                if carry_on(schedule.tick(station_id, &mut planner, engine).await) {
                     pulse.beat();
                 }
             }
@@ -192,13 +189,13 @@ fn carry_on<T: Default>(result: laravel::Result<T>) -> T {
 
 /// Watches the schedule, once a minute.
 #[derive(Default)]
-struct Clock {
+struct Schedule {
     minute: i64,
     slot: Option<i64>,
     live: bool,
 }
 
-impl Clock {
+impl Schedule {
     /// Returns whether another slot started.
     async fn tick(&mut self, station_id: i64, planner: &mut Planner, engine: &dyn Engine) -> laravel::Result<bool> {
         let minute = now() / 60;
@@ -213,7 +210,6 @@ impl Clock {
         if self.live {
             // The track prepared before the live waits for its end: the schedule may have moved on.
             if planner.is_outdated().await? {
-                planner.forget_planned().await?;
                 engine.refresh();
             }
             return Ok(changed);
@@ -222,7 +218,7 @@ impl Clock {
             return Ok(changed);
         };
         // The track that follows was already chosen for this slot: its predecessor ends after the start.
-        if current_play(station.id).await?.is_some_and(|play| play.playlist_id != Some(slot.playlist_id))
+        if current_play(station.id).await?.is_some_and(|play| play.slot_id != Some(slot.id))
             && let Err(error) = engine.skip().await
         {
             tracing::warn!(%error, "cannot start the slot on time");
@@ -278,14 +274,21 @@ async fn start_play(station_id: i64, track: TrackStarted, autodj: &AutoDj) -> la
     }
     end_play(station_id).await?;
     let station = Station::find_or_fail(station_id).await?;
-    // A track of the previous slot often ends after the start of the next one.
-    let slot = Slot::at(station_id, station.local_minute(now()))
-        .await?
-        .filter(|slot| track.kind != Kind::Music || track.playlist_id == Some(slot.playlist_id));
+    // Not the slot of this moment: a track of the previous one often ends after the start of the next one.
+    let origin = Origin::parse(&track.origin);
+    let slot = match origin.slot {
+        Some(id) => Slot::find(id).await?,
+        None if track.kind == Kind::Live => Slot::at(station_id, station.local_minute(now())).await?,
+        None => None,
+    };
+    let playlist = match origin.playlist {
+        Some(id) => Playlist::find(id).await?,
+        None => None,
+    };
     create!(Play {
         station_id,
         track_id: track.track_id,
-        playlist_id: track.playlist_id,
+        playlist_id: playlist.map(|playlist| playlist.id),
         slot_id: slot.map(|slot| slot.id),
         kind: track.kind.as_str(),
         title,

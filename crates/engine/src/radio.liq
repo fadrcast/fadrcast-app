@@ -18,7 +18,7 @@ def report(event, m) =
   print({prefix} ^ json.stringify(compact=true, {
     event=event,
     id=m["fadrcast_id"],
-    playlist=m["fadrcast_playlist"],
+    origin=m["fadrcast_origin"],
     kind=m["fadrcast_kind"],
     title=m["title"],
     artist=m["artist"],
@@ -31,13 +31,52 @@ def title_from_path(name) =
 end
 
 # One track at a time, chosen by Fadrcast. Any file of the music folder when it does not answer.
-def next() =
-  uri = ask(timeout=5., "next")
+nothing_chosen = ref(false)
+def choose(after) =
+  uri = ask(timeout=5., "next/#{after}")
+  nothing_chosen := uri == ""
   if uri == "" then null else request.create(uri) end
 end
-program = request.dynamic(id="program", prefetch=1, retry_delay=3., next)
+# The number of the track that plays, which the program source only knows once it exists.
+number_on_air = ref(fun () -> "")
+program = request.dynamic(id="program", prefetch=1, retry_delay=3., fun () -> begin
+  number = number_on_air()
+  choose(number())
+end)
+number_on_air := fun () -> begin
+  playing = program.current()
+  if null.defined(playing) then
+    m = request.metadata(null.get(playing))
+    m["fadrcast_number"]
+  else
+    ""
+  end
+end
+
+# Replace the track that is ready. When there is none, Fadrcast may be choosing it from before the change: wait.
+outdated = ref(false)
+def renew() =
+  if outdated() and program.queue() != [] then
+    outdated := false
+    number = number_on_air()
+    after = number()
+    ready = choose(after)
+    # Opening the file takes longer than the rest: do it while the old one is still there.
+    if null.defined(ready) then ignore(request.resolve(null.get(ready))) end
+    # Otherwise the old one just started, and what follows it was asked for since.
+    if number() == after then
+      program.set_queue(null.defined(ready) ? [null.get(ready)] : [])
+    elsif null.defined(ready) then
+      request.destroy(null.get(ready))
+    end
+  end
+end
+thread.run(every=0.05, renew)
 backup = playlist(id="backup", mode="randomize", mime_type="audio/x-mpegurl", {backup})
 backup = metadata.map(fun (m) -> m["title"] == "" ? [("title", title_from_path(m["filename"]))] : [], backup)
+# At the start, the first track takes a moment to come: better a short silence than another one.
+started = time()
+backup = source.available(backup, {nothing_chosen() or time() - started > 5.})
 automation = fallback(id="automation", track_sensitive=true, [program, backup])
 radio = amplify(1., override="fadrcast_gain", automation)
 
@@ -67,7 +106,7 @@ def obey() =
     skipped := true
     automation.skip()
   elsif command == "refresh" then
-    program.set_queue([])
+    outdated := true
   end
 end
 thread.run(every=0.2, obey)

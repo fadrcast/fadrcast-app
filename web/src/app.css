@@ -16,6 +16,14 @@
 	--critical: light-dark(#b42f2f, #ef7f7f);
 	--critical-wash: light-dark(#fbe7e7, #371d1d);
 	--series: light-dark(#2a78d6, #3987e5);
+	--clock-1: light-dark(#2a78d6, #3987e5);
+	--clock-2: light-dark(#eb6834, #d95926);
+	--clock-3: light-dark(#1baf7a, #199e70);
+	--clock-4: light-dark(#eda100, #c98500);
+	--clock-5: light-dark(#d55181, #d55181);
+	--clock-6: light-dark(#008300, #0ca30c);
+	--clock-7: light-dark(#6250d6, #9085e9);
+	--clock-8: light-dark(#e34948, #e66767);
 	--radius: 12px;
 	font-family:
 		system-ui,

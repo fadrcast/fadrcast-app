@@ -3,13 +3,13 @@ use laravel::db::Json;
 use laravel::model::model;
 use laravel::time::Timestamp;
 
-/// A playlist at a time of the week.
+/// A clock at a time of the week.
 #[model]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Slot {
     pub id: i64,
     pub station_id: i64,
-    pub playlist_id: i64,
+    pub clock_id: i64,
     /// From 0 (Monday) to 6 (Sunday).
     #[cfg_attr(test, ts(type = "number[]"))]
     pub days: Json<Vec<u8>>,

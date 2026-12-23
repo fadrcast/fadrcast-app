@@ -360,7 +360,7 @@ fn parse_event(json: &str) -> Option<Report> {
     struct Event {
         event: String,
         id: String,
-        playlist: String,
+        origin: String,
         kind: String,
         title: String,
         artist: String,
@@ -371,7 +371,7 @@ fn parse_event(json: &str) -> Option<Report> {
     match event.event.as_str() {
         "track" => Some(Report::Event(EngineEvent::Track(TrackStarted {
             track_id: event.id.parse().ok(),
-            playlist_id: event.playlist.parse().ok(),
+            origin: event.origin,
             kind: Kind::parse(&event.kind),
             title: event.title,
             artist: Some(event.artist).filter(|artist| !artist.is_empty()),
@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn an_event_followed_by_a_log_line_is_read() {
-        let line = r#"{"event":"track","id":"7","playlist":"","kind":"jingle","title":"T","artist":"","path":"/a.mp3"}2026/12/23 10:41:36 [cross:3] Hi"#;
+        let line = r#"{"event":"track","id":"7","origin":"","kind":"jingle","title":"T","artist":"","path":"/a.mp3"}2026/12/23 10:41:36 [cross:3] Hi"#;
         let expected = TrackStarted {
             track_id: Some(7),
             kind: Kind::Jingle,

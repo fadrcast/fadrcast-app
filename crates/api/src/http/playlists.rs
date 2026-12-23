@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::channels::Channels;
-use crate::models::{Category, Playlist, PlaylistMode, PlaylistTrack, Station, Track};
+use crate::models::{Category, Playlist, PlaylistTrack, Station, Track};
 use laravel::db;
 use laravel::http::Created;
 use laravel::http::NoContent;
@@ -21,8 +21,6 @@ pub struct NewPlaylist {
     /// It never changes: the files would have to go.
     #[serde(default)]
     category: Category,
-    #[validate(required)]
-    mode: PlaylistMode,
 }
 
 #[laravel::input(fills = Playlist)]
@@ -30,7 +28,6 @@ pub struct NewPlaylist {
 pub struct EditPlaylist {
     #[validate(required, max_length(255), unique(Playlist::name, ignore = route("playlist"), filter = Playlist::station_id.eq(route::<Station>())))]
     name: Sometimes<String>,
-    mode: Sometimes<PlaylistMode>,
 }
 
 #[laravel::input]
@@ -116,7 +113,7 @@ pub async fn update(
     Ok(Json(playlist))
 }
 
-/// Its slots go with it; the settings of the station that used it are emptied.
+/// The steps of clocks that played it go with it.
 pub async fn destroy(channels: Inject<Channels>, station: Station, playlist: Playlist) -> laravel::Result<NoContent> {
     playlist.delete().await?;
     channels.of(&station).refresh();
@@ -159,6 +156,12 @@ async fn track_ids(playlist_id: i64) -> laravel::Result<Vec<i64>> {
     Ok(tracks.into_iter().map(|track| track.track_id).collect())
 }
 
+#[derive(db::FromRow)]
+struct Last {
+    id: i64,
+    track_id: i64,
+}
+
 async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()> {
     if ids.len() > MAX_TRACKS {
         invalid!(track_ids => format!("A playlist holds up to {MAX_TRACKS} tracks."));
@@ -178,12 +181,14 @@ async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()>
     }
     let id = playlist.id;
     db::transaction(async |_| {
-        // Go on after the last track that played, wherever it is now.
+        // Each clock goes on after the last track it played, wherever it is now.
         let last = db::query!(
-            "SELECT track_id FROM playlist_tracks JOIN playlists ON playlists.id = playlist_id
-             WHERE playlist_id = {id} AND position = cursor"
+            "SELECT clock_cursors.id, track_id FROM clock_cursors JOIN playlist_tracks
+             ON playlist_tracks.playlist_id = clock_cursors.playlist_id
+             AND playlist_tracks.position = clock_cursors.position
+             WHERE clock_cursors.playlist_id = {id}"
         )
-        .scalar::<i64>()
+        .select_as::<Last>()
         .await?;
         PlaylistTrack::query().filter(PlaylistTrack::playlist_id.eq(id)).delete().await?;
         for (chunk, ids) in ids.chunks(1000).enumerate() {
@@ -193,9 +198,11 @@ async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()>
             });
             PlaylistTrack::insert(rows).await?;
         }
-        if let Some(position) = last.and_then(|last| ids.iter().position(|id| *id == last)) {
-            let position = position as i64;
-            db::query!("UPDATE playlists SET cursor = {position} WHERE id = {id}").update().await?;
+        for Last { id, track_id } in last {
+            if let Some(position) = ids.iter().position(|id| *id == track_id) {
+                let position = position as i64;
+                db::query!("UPDATE clock_cursors SET position = {position} WHERE id = {id}").update().await?;
+            }
         }
         Ok(())
     })

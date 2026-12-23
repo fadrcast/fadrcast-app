@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::channels::Channels;
-use crate::models::{Playlist, Slot, Station};
+use crate::models::{Clock, Slot, Station};
 use laravel::http::Created;
 use laravel::http::NoContent;
 use laravel::model::{create, update};
@@ -10,8 +10,8 @@ use laravel::validation::invalid;
 #[laravel::input(fills = Slot)]
 #[validate(authenticated)]
 pub struct SlotInput {
-    #[validate(required, exists(Playlist::id, filter = Playlist::station_id.eq(route::<Station>())))]
-    playlist_id: i64,
+    #[validate(required, exists(Clock::id, filter = Clock::station_id.eq(route::<Station>())))]
+    clock_id: i64,
     /// From 0 (Monday) to 6 (Sunday).
     #[validate(required, max_items(7))]
     days: Vec<u8>,
@@ -70,8 +70,8 @@ async fn check(input: &SlotInput, station_id: i64, itself: Option<i64>) -> larav
     }
     for other in Slot::query().filter(Slot::station_id.eq(station_id)).get().await? {
         if Some(other.id) != itself && hours.overlaps(&other.hours()) {
-            let playlist = Playlist::find_or_fail(other.playlist_id).await?;
-            invalid!(starts_at => format!("It overlaps a slot of the playlist {}.", playlist.name));
+            let clock = Clock::find_or_fail(other.clock_id).await?;
+            invalid!(starts_at => format!("It overlaps a slot of the clock {}.", clock.name));
         }
     }
     Ok(())

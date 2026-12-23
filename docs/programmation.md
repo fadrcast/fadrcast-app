@@ -56,3 +56,25 @@ Exemple : du 5 au 31 janvier, du lundi au vendredi, de 7 h à 9 h et de 17 h à 
 ## Playlists
 
 Une playlist ne contient que des fichiers d'une catégorie, choisie à sa création. Les statistiques par morceau et par playlist ne comptent que la musique.
+
+Elle ne dit pas comment elle passe : c'est la clock qui choisit entre le hasard et l'ordre de la liste.
+
+## Clocks
+
+Une clock est une suite d'étapes : tant de titres d'une playlist, au hasard ou dans l'ordre. Une fois la dernière étape jouée, elle recommence à la première.
+
+Exemple : 1 jingle, 2 titres récents, 1 classique, 1 jingle, 2 titres calmes.
+
+- Au début de chaque créneau, la clock part de l'étape 1. Après un redémarrage du serveur, elle reprend là où elle en était.
+- **Dans l'ordre** : la clock retient sa place dans la playlist d'un tour à l'autre et d'un jour à l'autre. Deux clocks qui jouent la même playlist avancent chacune de leur côté.
+- **Au hasard** : le titre passé il y a le plus longtemps a le plus de chances de sortir.
+- Une étape sans fichier à diffuser est sautée. Si aucune n'en a, la musique de la bibliothèque passe au hasard.
+- La durée d'un tour est une moyenne : elle dépend des titres choisis.
+
+## Planning
+
+Un créneau diffuse une clock, certains jours, entre deux heures. **Commencer à l'heure pile** coupe le titre en cours ; sinon, le créneau attend sa fin.
+
+En dehors des créneaux passe la clock choisie dans **Réglages**, ou toute la musique au hasard.
+
+Supprimer une clock supprime ses créneaux : ils sont listés avant de confirmer.

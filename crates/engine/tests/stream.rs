@@ -21,7 +21,7 @@ struct NoProgram;
 
 #[async_trait]
 impl Program for NoProgram {
-    async fn next(&self) -> Option<Item> {
+    async fn next(&self, _: Option<u64>) -> Option<Item> {
         None
     }
     async fn authorize_live(&self, _: &str, _: &str) -> bool {
@@ -38,12 +38,12 @@ struct Numbered {
 
 #[async_trait]
 impl Program for Numbered {
-    async fn next(&self) -> Option<Item> {
+    async fn next(&self, _: Option<u64>) -> Option<Item> {
         let track_id = self.count.fetch_add(1, Ordering::SeqCst);
         Some(Item {
             path: self.path.clone(),
             track_id,
-            playlist_id: Some(5),
+            origin: r#"{"playlist":5,"name":"a, \"b\""}"#.into(),
             kind: if track_id == 2 { Kind::Jingle } else { Kind::Music },
             title: self.title.lock().unwrap().clone(),
             artist: Some("A \"quoted\" artist".into()),
@@ -58,12 +58,38 @@ impl Program for Numbered {
     }
 }
 
+/// Remembers what it believes to be heard, from what the engine says.
+struct Counted {
+    path: PathBuf,
+    count: AtomicI64,
+    aired: Mutex<Vec<i64>>,
+}
+
+#[async_trait]
+impl Program for Counted {
+    async fn next(&self, after: Option<u64>) -> Option<Item> {
+        if let Some(after) = after {
+            let mut aired = self.aired.lock().unwrap();
+            if aired.last() != Some(&(after as i64)) {
+                aired.push(after as i64);
+            }
+        }
+        // Long enough for a refresh to come in the middle.
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let track_id = self.count.fetch_add(1, Ordering::SeqCst) + 1;
+        Some(Item { path: self.path.clone(), number: track_id as u64, track_id, ..Item::default() })
+    }
+    async fn authorize_live(&self, _: &str, _: &str) -> bool {
+        false
+    }
+}
+
 /// Plays these files once, in order.
 struct Listed(Mutex<Vec<PathBuf>>);
 
 #[async_trait]
 impl Program for Listed {
-    async fn next(&self) -> Option<Item> {
+    async fn next(&self, _: Option<u64>) -> Option<Item> {
         let mut files = self.0.lock().unwrap();
         let path = (!files.is_empty()).then(|| files.remove(0))?;
         Some(Item { path, track_id: 1, title: "Listed".into(), ..Item::default() })
@@ -340,7 +366,8 @@ async fn plays_what_the_program_chooses() {
     engine.start(lab.stream()).await.unwrap();
 
     let first = next_track(&mut events).await;
-    assert_eq!((first.track_id, first.playlist_id, first.kind), (Some(1), Some(5), Kind::Music));
+    assert_eq!((first.track_id, first.kind), (Some(1), Kind::Music));
+    assert_eq!(first.origin, r#"{"playlist":5,"name":"a, \"b\""}"#, "given back as it was");
     assert_eq!((first.title.as_str(), first.artist.as_deref()), ("Été \"1\"", Some("A \"quoted\" artist")));
     let second = next_track(&mut events).await;
     assert_eq!((second.track_id, second.kind), (Some(2), Kind::Jingle));
@@ -357,6 +384,51 @@ async fn plays_what_the_program_chooses() {
     println!("skipped in {:?}", asked.elapsed());
     assert_eq!((next.track_id, next.title.as_str()), (Some(5), "New program"));
     engine.stop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn the_program_knows_what_went_on_air_despite_refreshes() {
+    let lab = Lab::new("refresh", 18108);
+    lab.start_icecast();
+    let path = lab.config.media.join("second_track.mp3");
+    let program = Arc::new(Counted { path, count: AtomicI64::new(0), aired: Mutex::default() });
+    let engine = LiquidsoapEngine::new(lab.config.clone(), program.clone());
+    let mut events = engine.events();
+    engine.start(lab.stream()).await.unwrap();
+
+    // The engine may start with one of its files.
+    let mut heard = Vec::new();
+    while heard.is_empty() {
+        heard.extend(next_track(&mut events).await.track_id);
+    }
+    let refreshes = async {
+        loop {
+            engine.refresh();
+            tokio::time::sleep(Duration::from_millis(70)).await;
+        }
+    };
+    let mut unready = 0;
+    let listen = async {
+        while heard.len() < 6 {
+            match next_track(&mut events).await.track_id {
+                Some(track_id) => heard.push(track_id),
+                None => unready += 1,
+            }
+        }
+    };
+    tokio::select! {
+        () = refreshes => {}
+        () = listen => {}
+    }
+    engine.stop().await.unwrap();
+    let (aired, count) = (program.aired.lock().unwrap(), program.count.load(Ordering::SeqCst));
+    println!("heard {heard:?} of {count}");
+    // Replacing a track takes a few milliseconds: a track that ends right then gives way to a file of the engine.
+    assert!(unready <= 1, "nothing was ready {unready} times");
+    assert!(count > 40, "the refreshes had no effect");
+    // The one that just started may not be counted yet.
+    assert!(*aired == heard || *aired == heard[..5], "believed {aired:?}, heard {heard:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

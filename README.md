@@ -4,7 +4,7 @@ Webradio automation software written in Rust: a light, modern alternative to Azu
 
 **Status:** early development (v0.1). The whole chain works, but it has not run for long on a public station yet. The interface and the documentation are in French.
 
-- Media library, playlists, jingles, weekly schedule, crossfade and loudness normalisation
+- Media library, playlists, clocks, weekly schedule, crossfade and loudness normalisation
 - Live shows from BUTT, Mixxx or any Icecast source client
 - Audience statistics: listeners, listening time, retention, and which tracks make people leave
 - Stays on air through crashes, a full disk, broken files and silence

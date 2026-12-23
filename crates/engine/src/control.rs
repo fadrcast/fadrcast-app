@@ -22,7 +22,7 @@ const MAX_REQUEST: usize = 16 * 1024;
 pub(crate) enum Command {
     /// Go to the next track.
     Skip,
-    /// Forget the track prepared in advance and ask for another.
+    /// Ask again for the track prepared in advance.
     Refresh,
 }
 
@@ -96,8 +96,11 @@ impl Handler {
         if token != self.token {
             return (404, String::new());
         }
+        if let Some(after) = action.strip_prefix("next/") {
+            let item = self.program.next(after.parse().ok()).await;
+            return (200, item.map(|item| item.to_request()).unwrap_or_default());
+        }
         match action {
-            "next" => (200, self.program.next().await.map(|item| item.to_request()).unwrap_or_default()),
             "commands" => {
                 let mut commands = self.commands.lock().await;
                 let command = match tokio::time::timeout(COMMAND_WAIT, commands.recv()).await {

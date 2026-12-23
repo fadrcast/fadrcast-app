@@ -2,8 +2,9 @@
 <script lang="ts">
 	import type { ProgramNumbers, Programming, Slot, TrackNumbers } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
+	import { colour, slotTime } from '#lib/clocks.ts';
 	import { download } from '#lib/csv.ts';
-	import { count, DAYS, hour, length, named } from '#lib/format.ts';
+	import { count, length, named } from '#lib/format.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import { own } from '#lib/station.svelte.ts';
 
@@ -37,14 +38,9 @@
 		return programming.tracks;
 	});
 
-	function slotName({ id, playlist }: ProgramNumbers) {
+	function slotName({ id, name }: ProgramNumbers) {
 		const slot = slots.find((slot) => slot.id === id);
-		if (!slot) return playlist;
-		const days =
-			slot.days.length === 7
-				? 'tous les jours'
-				: slot.days.map((day) => DAYS[day]!.slice(0, 3).toLowerCase()).join(', ');
-		return `${playlist} (${days}, ${hour(slot.starts_at)} – ${hour(slot.ends_at % 1440)})`;
+		return slot ? `${name} (${slotTime(slot)})` : name;
 	}
 
 	const words = {
@@ -88,7 +84,10 @@
 					<tbody>
 						{#each rows as row (row.id)}
 							<tr>
-								<td>{name(row)}</td>
+								<td>
+									{#if row.color}<span class="clock" style:background={colour(row.color)}></span>{/if}
+									{name(row)}
+								</td>
 								<td class="number">{length(row.seconds * 1000)}</td>
 								<td class="number">{decimal(row.listeners)}</td>
 								<td class="number">{row.listens ? row.listens.toLocaleString('fr-FR') : '–'}</td>
@@ -134,7 +133,7 @@
 		</p>
 	</section>
 
-	{@render programs('Playlists', programming.playlists, ({ playlist }) => playlist)}
+	{@render programs('Playlists', programming.playlists, ({ name }) => name)}
 	{@render programs('Créneaux du planning', programming.slots, slotName)}
 
 	<section class="card">
@@ -190,6 +189,12 @@
 </div>
 
 <style>
+	.clock {
+		display: inline-block;
+		width: 0.7rem;
+		height: 0.7rem;
+		border-radius: 50%;
+	}
 	li {
 		display: grid;
 		padding: 0.55rem 0;

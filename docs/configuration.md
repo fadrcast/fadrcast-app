@@ -2,7 +2,7 @@
 
 Les réglages sont des variables d'environnement. Sans Docker, elles se lisent aussi dans le fichier `.env` du dossier de Fadrcast (`.env.example` sert de modèle). Avec Docker, elles vont dans le `.env` placé à côté de `compose.yml`.
 
-Le nom des stations, leur fuseau horaire, l'adresse de leur flux, les fondus, le volume, les jingles et les comptes se règlent dans l'interface.
+Le nom des stations, leur fuseau horaire, l'adresse de leur flux, les fondus, le volume et les comptes se règlent dans l'interface.
 
 ## Serveur
 

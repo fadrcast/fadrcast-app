@@ -84,9 +84,9 @@ pub enum EngineEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TrackStarted {
-    /// Identifiers of the [`Item`]; empty for a live or a file played for want of anything else.
+    /// Those of the [`Item`]; empty for a live or a file played for want of anything else.
     pub track_id: Option<i64>,
-    pub playlist_id: Option<i64>,
+    pub origin: String,
     pub kind: Kind,
     pub title: String,
     pub artist: Option<String>,

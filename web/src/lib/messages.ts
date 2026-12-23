@@ -38,6 +38,7 @@ const exact: Record<string, string> = {
 	'One of the periods ends before it starts, or has a day that does not exist.':
 		'Une des périodes se termine avant de commencer.',
 	'Only ads have periods.': 'Seules les publicités ont des périodes de diffusion.',
+	'This file cannot be played.': 'Ce fichier est absent ou illisible.',
 	'The same track is there twice.': 'Le même fichier est présent deux fois.',
 	'One of the tracks does not exist or is of another category.':
 		'Un des fichiers n’existe plus ou a changé de catégorie. Recharge la page.'
@@ -52,9 +53,10 @@ const patterns: [RegExp, (...parts: string[]) => string][] = [
 	[/must be between ([\d.]+) and ([\d.]+)/, (a, b) => `Entre ${a} et ${b}.`],
 	[/only contain letters, numbers, dashes/, () => 'Lettres, chiffres, tirets et tirets bas seulement.'],
 	[/^The selected .+ is invalid\.$/, () => 'Ce choix n’existe plus.'],
+	[/^It overlaps a slot of the clock (.+)\.$/, (name) => `Ce créneau en chevauche un autre : « ${name} ».`],
 	[
-		/^It overlaps a slot of the playlist (.+)\.$/,
-		(name) => `Ce créneau en chevauche un autre : « ${name} ».`
+		/^The points must follow each other/,
+		() => 'Les points doivent se suivre, et le titre suivant partir 30 s au plus avant la fin.'
 	],
 	[
 		/^(.+): not an audio file$/,

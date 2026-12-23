@@ -74,7 +74,7 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | Requête | Rôle |
 |---|---|
 | `GET` | réglages de la station, adresse du flux, accès des DJ |
-| `GET /now` | antenne, morceau en cours et suivant, créneau, nombre d'auditeurs |
+| `GET /now` | antenne, morceau en cours et suivant, clock, nombre d'auditeurs |
 | `GET /events` | la même chose à chaque changement (server-sent events) |
 | `GET /history` | morceaux passés, par pages |
 | `GET /engine` | état du flux |
@@ -89,10 +89,12 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `GET`, `POST /library/scan` | état de l'analyse du dossier, ou en lancer une |
 | `POST /library/files` | envoyer des fichiers audio (`files[]`, `category`), 500 Mo au plus par requête |
 | `GET`, `PUT /library/categories` | nombre de fichiers par catégorie ; en déplacer : `track_ids`, `category` |
-| `GET`, `POST /playlists` | playlists ; en créer une : `name`, `category`, `mode` |
+| `GET`, `POST /playlists` | playlists ; en créer une : `name`, `category` |
 | `GET`, `PATCH`, `DELETE /playlists/{id}` | une playlist |
 | `PUT`, `POST /playlists/{id}/tracks` | remplacer sa liste, ou y ajouter : `track_ids` |
-| `GET`, `POST /slots` | planning ; ajouter un créneau : `playlist_id`, `days`, `starts_at`, `ends_at`, `on_time` |
+| `GET`, `POST /clocks` | clocks ; en créer une : `name`, `color` (1 à 8), `steps` |
+| `GET`, `PUT`, `DELETE /clocks/{id}` | une clock |
+| `GET`, `POST /slots` | planning ; ajouter un créneau : `clock_id`, `days`, `starts_at`, `ends_at`, `on_time` |
 | `PUT`, `DELETE /slots/{id}` | un créneau |
 | `GET /statistics` | audience : `from`, `to`, `unit` |
 | `GET /statistics/programming` | morceaux, playlists et créneaux : `from`, `to` |
@@ -102,6 +104,8 @@ Le champ `cover` d'un fichier, d'une station ou du titre en cours est le nom d'u
 Les catégories sont `music`, `jingle`, `podcast` et `ad`. Dans l'historique, `kind` prend les mêmes valeurs, ou `live`.
 
 Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les publicités `upcoming`, `current` ou `over`.
+
+Une étape de clock contient `playlist_id`, `count` et `mode` (`shuffle` ou `sequential`).
 
 Dans un créneau ou une période, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
 

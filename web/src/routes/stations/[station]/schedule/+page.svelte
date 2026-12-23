@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import type { Slot, StationDetails, Summary } from '#lib/api.ts';
+	import type { ClockDetails, Slot, StationDetails, Summary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
+	import { colour, slotTime } from '#lib/clocks.ts';
+	import ClockEditor from '#lib/components/ClockEditor.svelte';
 	import Days from '#lib/components/Days.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Form from '#lib/components/Form.svelte';
@@ -11,15 +13,15 @@
 	import { own } from '#lib/station.svelte.ts';
 
 	const DAY = 1440;
-	/** Two weeks of categorical colours are not needed: past eight playlists, the name tells. */
-	const COLOURS = 8;
 
 	let slots = $state<Slot[]>([]);
+	let clocks = $state<ClockDetails[]>([]);
 	let playlists = $state<Summary[]>([]);
+	let creating = $state(false);
 	let station = $state<StationDetails>();
 	let form = $state<{
 		id: number | null;
-		playlist_id: number | null;
+		clock_id: number | null;
 		days: number[];
 		starts: string;
 		ends: string;
@@ -28,17 +30,16 @@
 
 	const load = () =>
 		attempt(async () => {
-			[slots, playlists, station] = await Promise.all([
+			[slots, clocks, playlists, station] = await Promise.all([
 				get<Slot[]>(own('/slots')),
+				get<ClockDetails[]>(own('/clocks')),
 				get<Summary[]>(own('/playlists')),
 				get<StationDetails>(own(''))
 			]);
 		});
 	load();
 
-	const name = (id: number | null) => playlists.find((playlist) => playlist.id === id)?.name ?? '';
-	// By identifier, so that a playlist keeps its colour when others come and go.
-	const colour = (id: number) => ((id - 1) % COLOURS) + 1;
+	const clockOf = (id: number | null) => clocks.find((clock) => clock.id === id);
 
 	type Block = { slot: Slot; from: number; to: number; continues: boolean };
 	/** What each day shows: a slot past midnight is drawn on two days. */
@@ -80,7 +81,7 @@
 		}
 		form = {
 			id: null,
-			playlist_id: playlists[0]?.id ?? null,
+			clock_id: clocks[0]?.id ?? null,
 			days: [day],
 			starts: hour(start),
 			ends: hour((start + 120) % DAY),
@@ -91,7 +92,7 @@
 	function edit(slot: Slot) {
 		form = {
 			id: slot.id,
-			playlist_id: slot.playlist_id,
+			clock_id: slot.clock_id,
 			days: [...slot.days],
 			starts: hour(slot.starts_at),
 			ends: hour(slot.ends_at % DAY),
@@ -102,7 +103,7 @@
 	async function save() {
 		if (!form) return;
 		const body = {
-			playlist_id: form.playlist_id,
+			clock_id: form.clock_id,
 			days: [...form.days].sort(),
 			starts_at: minutes(form.starts),
 			ends_at: minutes(form.ends),
@@ -128,22 +129,19 @@
 			{#if station}
 				<p class="muted">
 					Heure de {station.timezone.replace('_', ' ')}. En dehors des créneaux&nbsp;:
-					{station.playlist_id ? `« ${name(station.playlist_id)} »` : 'toute la bibliothèque, au hasard'}.
+					{station.clock_id ? `« ${clockOf(station.clock_id)?.name} »` : 'toute la musique, au hasard'}.
 				</p>
 			{/if}
 		</div>
-		<button
-			class="button button--primary"
-			disabled={!playlists.length}
-			onclick={() => create(here?.day ?? 0)}
-		>
+		<button class="button button--primary" disabled={!clocks.length} onclick={() => create(here?.day ?? 0)}>
 			Nouveau créneau
 		</button>
 	</header>
-	{#if station && !playlists.length}
-		<p class="card empty">
-			Un créneau diffuse une playlist. <a href={own('/playlists')}>Crée d’abord une playlist</a>.
-		</p>
+	{#if station && !clocks.length}
+		<div class="card empty">
+			<p>Un créneau diffuse une clock : une suite de playlists qui tourne en boucle.</p>
+			<button class="button button--primary" onclick={() => (creating = true)}>Créer une clock</button>
+		</div>
 	{:else}
 		<div class="scroll">
 			<div class="week">
@@ -160,15 +158,16 @@
 								onclick={(event) => create(day, event)}
 							></button>
 							{#each blocks as { slot, from, to, continues } (`${slot.id}-${continues}`)}
+								{const clock = $derived(clockOf(slot.clock_id))}
 								<button
 									class="slot"
 									style:top="{(from / DAY) * 100}%"
 									style:height="{((to - from) / DAY) * 100}%"
-									style:--colour="var(--slot-{colour(slot.playlist_id)})"
+									style:--colour={colour(clock?.color ?? 1)}
 									onclick={() => edit(slot)}
-									title="{name(slot.playlist_id)}, {hour(slot.starts_at)} – {hour(slot.ends_at % DAY)}"
+									title="{clock?.name}, {slotTime(slot)}"
 								>
-									<strong>{name(slot.playlist_id)}</strong>
+									<strong>{clock?.name}</strong>
 									<span>{hour(slot.starts_at)} – {hour(slot.ends_at % DAY)}</span>
 								</button>
 							{/each}
@@ -187,14 +186,15 @@
 			{#snippet children({ errors })}
 				{#if form}
 					<label class="field">
-						<span>Playlist</span>
-						<select class="input" bind:value={form.playlist_id}>
-							{#each playlists as playlist (playlist.id)}<option value={playlist.id}>
-									{playlist.name}
-								</option>{/each}
+						<span>Clock</span>
+						<select class="input" bind:value={form.clock_id}>
+							{#each clocks as { id, name } (id)}<option value={id}>{name}</option>{/each}
 						</select>
-						{#if errors.playlist_id}<span class="error">{errors.playlist_id}</span>{/if}
+						{#if errors.clock_id}<span class="error">{errors.clock_id}</span>{/if}
 					</label>
+					<div class="row">
+						<button class="button" type="button" onclick={() => (creating = true)}>Nouvelle clock</button>
+					</div>
 					<Days bind:value={form.days} error={errors.days && 'Choisis au moins un jour.'} />
 					<div class="times">
 						<label class="field">
@@ -228,20 +228,28 @@
 	</Dialog>
 {/if}
 
+{#if creating}
+	<ClockEditor
+		clock={null}
+		{playlists}
+		onclose={() => (creating = false)}
+		onsaved={async (clock) => {
+			creating = false;
+			await load();
+			if (form) form.clock_id = clock.id;
+		}}
+	/>
+{/if}
+
 <style>
 	.week {
-		--slot-1: light-dark(#2a78d6, #3987e5);
-		--slot-2: light-dark(#eb6834, #d95926);
-		--slot-3: light-dark(#1baf7a, #199e70);
-		--slot-4: light-dark(#eda100, #c98500);
-		--slot-5: light-dark(#d55181, #d55181);
-		--slot-6: light-dark(#008300, #0ca30c);
-		--slot-7: light-dark(#6250d6, #9085e9);
-		--slot-8: light-dark(#e34948, #e66767);
 		display: grid;
 		grid-template-columns: 3rem repeat(7, minmax(6.5rem, 1fr));
 		gap: 0.35rem;
 		min-width: 52rem;
+	}
+	.empty .button {
+		margin-top: 0.8rem;
 	}
 	.scroll {
 		overflow-x: auto;
