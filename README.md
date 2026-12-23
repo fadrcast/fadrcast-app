@@ -11,16 +11,18 @@ Rust control plane driving Liquidsoap + Icecast, behind an `Engine` trait so the
 | Crate | Role |
 |---|---|
 | `crates/core` | shared domain types (station, listener events) |
-| `crates/api` | HTTP API (axum, tokio, sqlx, SQLite) |
+| `crates/api` | HTTP API and `fadrcast` binary ([Laravel Rust](https://laravel.com/rust), SQLite) |
 | `crates/engine` | Liquidsoap + Icecast control |
 | `crates/stats` | raw listener events to audience aggregates |
 
 ## Development
 
 ```sh
-cargo check
+cp .env.example .env
+cargo run -- key:generate
+cargo run           # http://127.0.0.1:8080/health
 cargo test
-docker compose up   # Liquidsoap + Icecast
+docker compose up   # Liquidsoap + Icecast, on 127.0.0.1:8000
 ```
 
 ## Roadmap
