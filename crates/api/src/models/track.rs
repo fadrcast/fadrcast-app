@@ -3,6 +3,7 @@ use laravel::model::model;
 
 /// A file of the music folder.
 #[model]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Track {
     pub id: i64,
     /// Relative to the music folder.

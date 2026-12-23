@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 
 /// Who is signed in, for the interface to know what to show.
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Session {
     user: Option<User>,
     /// Nobody has an account yet: the first administrator is to be created.

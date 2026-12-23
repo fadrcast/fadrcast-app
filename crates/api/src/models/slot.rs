@@ -4,11 +4,13 @@ use laravel::time::Timestamp;
 
 /// A playlist at a time of the week.
 #[model]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Slot {
     pub id: i64,
     pub station_id: i64,
     pub playlist_id: i64,
     /// From 0 (Monday) to 6 (Sunday).
+    #[cfg_attr(test, ts(type = "number[]"))]
     pub days: Json<Vec<u8>>,
     /// Minutes since midnight.
     pub starts_at: i64,
@@ -16,7 +18,9 @@ pub struct Slot {
     /// Cut the track on air when the slot starts.
     #[default]
     pub on_time: bool,
+    #[cfg_attr(test, ts(type = "string | null"))]
     pub created_at: Option<Timestamp>,
+    #[cfg_attr(test, ts(type = "string | null"))]
     pub updated_at: Option<Timestamp>,
 }
 

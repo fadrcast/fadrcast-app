@@ -1,0 +1,4 @@
+[env]
+# `cargo test` writes the types of the API for the interface.
+TS_RS_EXPORT_DIR = { value = "web/src/lib", relative = true }
+TS_RS_LARGE_INT = "number"

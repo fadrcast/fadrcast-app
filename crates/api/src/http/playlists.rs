@@ -37,6 +37,7 @@ pub struct TrackList {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Summary {
     #[serde(flatten)]
     playlist: Playlist,
@@ -47,6 +48,7 @@ pub struct Summary {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Details {
     #[serde(flatten)]
     playlist: Playlist,

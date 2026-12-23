@@ -22,6 +22,7 @@ use tokio::task::JoinSet;
 
 /// What a scan did so far.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct ScanStatus {
     pub running: bool,
     /// Files to read: new ones and those that changed.

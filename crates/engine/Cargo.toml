@@ -6,7 +6,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# TypeScript types of what the API answers.
+typescript = ["dep:ts-rs"]
+
 [dependencies]
+ts-rs = { workspace = true, optional = true }
 fadrcast-core.workspace = true
 async-trait.workspace = true
 reqwest.workspace = true

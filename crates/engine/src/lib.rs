@@ -33,6 +33,7 @@ pub trait Engine: Send + Sync {
     fn events(&self) -> broadcast::Receiver<EngineEvent>;
 }
 
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export_to = "api.ts"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EngineState {
@@ -44,6 +45,7 @@ pub enum EngineState {
     Error,
 }
 
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export_to = "api.ts"))]
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct EngineStatus {
     pub state: EngineState,

@@ -27,3 +27,7 @@ name = "app"
 [[bin]]
 name = "fadrcast"
 path = "src/main.rs"
+
+[dev-dependencies]
+fadrcast-engine = { workspace = true, features = ["typescript"] }
+ts-rs.workspace = true

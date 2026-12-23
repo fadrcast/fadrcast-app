@@ -9,6 +9,7 @@ use serde::Serialize;
 
 /// Everything the home screen shows about the present.
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Now {
     /// Unix time of the server, in seconds: clocks of browsers are often wrong.
     time: i64,
@@ -25,6 +26,7 @@ pub struct Now {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct OnAir {
     #[serde(flatten)]
     play: Play,
@@ -33,13 +35,16 @@ pub struct OnAir {
 }
 
 #[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Next {
     pub title: String,
     pub artist: Option<String>,
+    #[cfg_attr(test, ts(type = "\"music\" | \"jingle\""))]
     pub kind: &'static str,
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct CurrentSlot {
     id: i64,
     playlist: String,
