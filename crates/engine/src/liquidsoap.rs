@@ -1,11 +1,14 @@
 //! Runs Liquidsoap as a child process and keeps the stream up.
 
+use crate::control::{Command as ControlCommand, Control};
 use crate::files::{write_atomic, write_playlist};
 use crate::icecast::{IcecastClient, IcecastConfig, MountState};
-use crate::script::{EVENT_PREFIX, PASSWORD_VARIABLE, liquidsoap_script};
-use crate::{Engine, EngineEvent, EngineState, EngineStatus};
+use crate::program::{Kind, Program};
+use crate::script::{CONTROL_VARIABLE, EVENT_PREFIX, PASSWORD_VARIABLE, liquidsoap_script};
+use crate::{Engine, EngineEvent, EngineState, EngineStatus, TrackStarted};
 use async_trait::async_trait;
 use fadrcast_core::{Error, Result};
+use serde::Deserialize;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
@@ -30,8 +33,32 @@ pub struct LiquidsoapConfig {
     /// Folder of the music. Liquidsoap must be able to read it.
     pub media: PathBuf,
     pub icecast: IcecastConfig,
+    /// Lets people take the air with a broadcasting software.
+    pub live: Option<LiveConfig>,
     /// How long the stream may take to be reachable after a start.
     pub start_timeout: Duration,
+}
+
+#[derive(Debug, Clone)]
+pub struct LiveConfig {
+    /// Address the live port listens on.
+    pub bind: String,
+    pub port: u16,
+    pub mount: String,
+}
+
+#[cfg(test)]
+impl LiquidsoapConfig {
+    pub(crate) fn for_tests() -> Self {
+        Self {
+            command: vec!["liquidsoap".into()],
+            data: "/data".into(),
+            media: "/music".into(),
+            icecast: IcecastConfig::for_tests(),
+            live: None,
+            start_timeout: Duration::from_secs(1),
+        }
+    }
 }
 
 pub struct LiquidsoapEngine {
@@ -47,16 +74,23 @@ struct Supervisor {
 struct Shared {
     config: LiquidsoapConfig,
     icecast: IcecastClient,
+    program: Arc<dyn Program>,
+    commands: mpsc::Sender<ControlCommand>,
+    received: Arc<Mutex<mpsc::Receiver<ControlCommand>>>,
     status: watch::Sender<EngineStatus>,
     events: broadcast::Sender<EngineEvent>,
 }
 
 impl LiquidsoapEngine {
-    pub fn new(config: LiquidsoapConfig) -> Self {
+    pub fn new(config: LiquidsoapConfig, program: Arc<dyn Program>) -> Self {
+        let (commands, received) = mpsc::channel(8);
         Self {
             shared: Arc::new(Shared {
                 icecast: IcecastClient::new(&config.icecast),
                 config,
+                program,
+                commands,
+                received: Arc::new(Mutex::new(received)),
                 status: watch::Sender::new(EngineStatus::default()),
                 events: broadcast::Sender::new(64),
             }),
@@ -98,6 +132,20 @@ impl Engine for LiquidsoapEngine {
         Ok(())
     }
 
+    async fn skip(&self) -> Result<()> {
+        if self.shared.status.borrow().state != EngineState::Running {
+            return Err(Error::Engine("nothing is on air".into()));
+        }
+        self.shared.commands.try_send(ControlCommand::Skip).map_err(|_| Error::Busy)
+    }
+
+    fn refresh(&self) {
+        if self.shared.status.borrow().state == EngineState::Running {
+            // A full queue already holds a refresh or a skip.
+            let _ = self.shared.commands.try_send(ControlCommand::Refresh);
+        }
+    }
+
     fn status(&self) -> watch::Receiver<EngineStatus> {
         self.shared.status.subscribe()
     }
@@ -113,10 +161,10 @@ impl Shared {
     }
 
     fn write_files(&self) -> Result<()> {
-        let playlist = self.config.data.join("playlist.m3u");
-        let tracks = write_playlist(&self.config.media, &playlist)?;
-        write_atomic(&self.script_path(), &liquidsoap_script(&playlist, &self.config.icecast), 0o644)?;
-        tracing::info!(tracks, "playlist and Liquidsoap script written");
+        let backup = self.config.data.join("backup.m3u");
+        let tracks = write_playlist(&self.config.media, &backup)?;
+        write_atomic(&self.script_path(), &liquidsoap_script(&backup, &self.config), 0o644)?;
+        tracing::info!(tracks, "backup playlist and Liquidsoap script written");
         Ok(())
     }
 
@@ -135,13 +183,14 @@ impl Shared {
         });
     }
 
-    fn spawn(&self) -> Result<Child> {
+    fn spawn(&self, control: &Control) -> Result<Child> {
         let (program, arguments) =
             self.config.command.split_first().ok_or_else(|| Error::Config("the Liquidsoap command is empty".into()))?;
         Command::new(program)
             .args(arguments)
             .arg(self.script_path())
             .env(PASSWORD_VARIABLE, &self.config.icecast.source_password)
+            .env(CONTROL_VARIABLE, &control.url)
             // For a command that runs Liquidsoap in a container, like `bin/liquidsoap-docker`.
             .env("FADRCAST_DATA_PATH", &self.config.data)
             .env("FADRCAST_MEDIA_PATH", &self.config.media)
@@ -193,11 +242,11 @@ impl Shared {
 
     /// Handle a line printed by Liquidsoap. Returns it when it may explain a failure.
     fn read_line(&self, line: String) -> Option<String> {
-        if let Some(event) = line.strip_prefix(EVENT_PREFIX) {
-            match serde_json::from_str(event) {
+        if let Some((_, event)) = line.split_once(EVENT_PREFIX) {
+            match parse_event(event) {
                 // Nobody listening to the events is fine.
-                Ok(track) => drop(self.events.send(EngineEvent::Track(track))),
-                Err(error) => tracing::warn!(%error, line, "unreadable event from Liquidsoap"),
+                Some(event) => drop(self.events.send(event)),
+                None => tracing::warn!(line, "unreadable event from Liquidsoap"),
             }
             return None;
         }
@@ -207,10 +256,16 @@ impl Shared {
 
     /// Run Liquidsoap once. `Ok` when asked to stop, `Err` with the reason when it died.
     async fn run(&self, stop: &mut oneshot::Receiver<()>) -> std::result::Result<(), String> {
-        let mut child = self.spawn().map_err(|e| match e {
+        let reason = |error| match error {
             Error::Engine(message) => message,
             other => other.to_string(),
-        })?;
+        };
+        // Orders given to the previous process make no sense for this one.
+        if let Ok(mut received) = self.received.try_lock() {
+            while received.try_recv().is_ok() {}
+        }
+        let control = Control::listen(self.program.clone(), self.received.clone()).await.map_err(reason)?;
+        let mut child = self.spawn(&control).map_err(reason)?;
         let (sender, mut lines) = mpsc::channel(256);
         if let Some(output) = child.stdout.take() {
             forward_lines(output, sender.clone());
@@ -242,6 +297,34 @@ impl Shared {
             Some(error) => format!("Liquidsoap stopped ({status}): {error}"),
             None => format!("Liquidsoap stopped ({status})"),
         })
+    }
+}
+
+fn parse_event(json: &str) -> Option<EngineEvent> {
+    #[derive(Deserialize)]
+    struct Event {
+        event: String,
+        id: String,
+        playlist: String,
+        kind: String,
+        title: String,
+        artist: String,
+        path: String,
+    }
+    // The log of Liquidsoap sometimes continues on the same line.
+    let event = serde_json::Deserializer::from_str(json).into_iter::<Event>().next()?.ok()?;
+    match event.event.as_str() {
+        "track" => Some(EngineEvent::Track(TrackStarted {
+            track_id: event.id.parse().ok(),
+            playlist_id: event.playlist.parse().ok(),
+            kind: Kind::parse(&event.kind),
+            title: event.title,
+            artist: Some(event.artist).filter(|artist| !artist.is_empty()),
+            path: event.path,
+        })),
+        "live_started" => Some(EngineEvent::LiveStarted),
+        "live_stopped" => Some(EngineEvent::LiveStopped),
+        _ => None,
     }
 }
 
@@ -282,5 +365,24 @@ async fn terminate(child: &mut Child) {
     if tokio::time::timeout(STOP_TIMEOUT, child.wait()).await.is_err() {
         tracing::warn!("Liquidsoap did not stop by itself: killed");
         let _ = child.kill().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_event_followed_by_a_log_line_is_read() {
+        let line = r#"{"event":"track","id":"7","playlist":"","kind":"jingle","title":"T","artist":"","path":"/a.mp3"}2026/12/23 10:41:36 [cross:3] Hi"#;
+        let expected = TrackStarted {
+            track_id: Some(7),
+            kind: Kind::Jingle,
+            title: "T".into(),
+            path: "/a.mp3".into(),
+            ..TrackStarted::default()
+        };
+        assert_eq!(parse_event(line), Some(EngineEvent::Track(expected)));
+        assert_eq!(parse_event("{\"event\":"), None);
     }
 }

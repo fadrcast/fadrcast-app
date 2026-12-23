@@ -1,12 +1,68 @@
 //! Real Icecast and Liquidsoap, in containers. Needs Docker, ffmpeg and curl:
 //! `cargo test -p fadrcast-engine --test stream -- --ignored --test-threads=1`
 
+use async_trait::async_trait;
 use fadrcast_engine::icecast::{FeedEvent, MountState};
-use fadrcast_engine::{Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, LiquidsoapConfig};
-use fadrcast_engine::{LiquidsoapEngine, TrackStarted};
+use fadrcast_engine::{Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, Item, Kind, LiquidsoapConfig};
+use fadrcast_engine::{LiquidsoapEngine, LiveConfig, Program, TrackStarted};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::sync::broadcast::Receiver;
+
+/// Has nothing to play: the engine falls back on the files.
+struct NoProgram;
+
+#[async_trait]
+impl Program for NoProgram {
+    async fn next(&self) -> Option<Item> {
+        None
+    }
+    async fn authorize_live(&self, _: &str, _: &str) -> bool {
+        false
+    }
+}
+
+/// Plays the same file under a new number each time, with a jingle in second position.
+struct Numbered {
+    path: PathBuf,
+    count: AtomicI64,
+    title: Mutex<String>,
+}
+
+#[async_trait]
+impl Program for Numbered {
+    async fn next(&self) -> Option<Item> {
+        let track_id = self.count.fetch_add(1, Ordering::SeqCst);
+        Some(Item {
+            path: self.path.clone(),
+            track_id,
+            playlist_id: Some(5),
+            kind: if track_id == 2 { Kind::Jingle } else { Kind::Music },
+            title: self.title.lock().unwrap().clone(),
+            artist: Some("A \"quoted\" artist".into()),
+            gain: -6.,
+            crossfade: 1.,
+        })
+    }
+    async fn authorize_live(&self, user: &str, password: &str) -> bool {
+        (user, password) == ("ana", "p\"ss: w")
+    }
+}
+
+async fn next_event(events: &mut Receiver<EngineEvent>) -> EngineEvent {
+    tokio::time::timeout(Duration::from_secs(20), events.recv()).await.expect("no event").unwrap()
+}
+
+async fn next_track(events: &mut Receiver<EngineEvent>) -> TrackStarted {
+    loop {
+        if let EngineEvent::Track(track) = next_event(events).await {
+            return track;
+        }
+    }
+}
 
 struct Lab {
     folder: PathBuf,
@@ -49,6 +105,7 @@ impl Lab {
                 trusted_proxies: vec!["127.0.0.1".parse().unwrap()],
                 max_listeners: 10,
             },
+            live: None,
             start_timeout: Duration::from_secs(20),
         };
         let lab = Self { config, icecast_container: format!("fadrcast-it-{name}"), folder };
@@ -101,7 +158,7 @@ async fn wait_for(engine: &LiquidsoapEngine, state: EngineState) -> String {
 async fn streams_reports_tracks_and_sees_listeners() {
     let lab = Lab::new("stream", 18101);
     lab.start_icecast();
-    let engine = LiquidsoapEngine::new(lab.config.clone());
+    let engine = LiquidsoapEngine::new(lab.config.clone(), Arc::new(NoProgram));
     let mut events = engine.events();
 
     engine.start().await.unwrap();
@@ -111,8 +168,7 @@ async fn streams_reports_tracks_and_sees_listeners() {
     // Both tracks go on air, titled after their file name, then the playlist loops.
     let mut titles = Vec::new();
     while titles.len() < 4 {
-        let event = tokio::time::timeout(Duration::from_secs(15), events.recv()).await.unwrap().unwrap();
-        let EngineEvent::Track(TrackStarted { title, path, .. }) = event;
+        let TrackStarted { title, path, .. } = next_track(&mut events).await;
         assert!(path.starts_with(lab.config.media.to_str().unwrap()), "{path}");
         titles.push(title);
     }
@@ -156,7 +212,7 @@ async fn streams_reports_tracks_and_sees_listeners() {
 async fn recovers_when_liquidsoap_dies() {
     let lab = Lab::new("crash", 18102);
     lab.start_icecast();
-    let engine = LiquidsoapEngine::new(lab.config.clone());
+    let engine = LiquidsoapEngine::new(lab.config.clone(), Arc::new(NoProgram));
     engine.start().await.unwrap();
 
     sh(&format!("docker kill {}", lab.liquidsoap_container()));
@@ -176,7 +232,7 @@ async fn each_failure_has_its_own_message() {
     lab.config.start_timeout = Duration::from_secs(6);
 
     // Icecast is down, then comes back: the stream follows without a new start.
-    let engine = LiquidsoapEngine::new(lab.config.clone());
+    let engine = LiquidsoapEngine::new(lab.config.clone(), Arc::new(NoProgram));
     let error = engine.start().await.unwrap_err().to_string();
     assert!(error.contains("Icecast does not answer"), "{error}");
     lab.start_icecast();
@@ -185,22 +241,105 @@ async fn each_failure_has_its_own_message() {
 
     let mut wrong = lab.config.clone();
     wrong.icecast.source_password = "wrong".into();
-    let engine = LiquidsoapEngine::new(wrong);
+    let engine = LiquidsoapEngine::new(wrong, Arc::new(NoProgram));
     let error = engine.start().await.unwrap_err().to_string();
     assert!(error.contains("nothing is streaming on /live"), "{error}");
     engine.stop().await.unwrap();
 
     let mut wrong = lab.config.clone();
     wrong.icecast.admin_password = "wrong".into();
-    let engine = LiquidsoapEngine::new(wrong);
+    let engine = LiquidsoapEngine::new(wrong, Arc::new(NoProgram));
     let error = engine.start().await.unwrap_err().to_string();
     assert!(error.contains("refused the admin password"), "{error}");
     engine.stop().await.unwrap();
 
     let mut wrong = lab.config.clone();
     wrong.command = vec!["/nowhere/liquidsoap".into()];
-    let engine = LiquidsoapEngine::new(wrong);
+    let engine = LiquidsoapEngine::new(wrong, Arc::new(NoProgram));
     let error = engine.start().await.unwrap_err().to_string();
     assert!(error.contains("cannot run `/nowhere/liquidsoap`"), "{error}");
+    engine.stop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn plays_what_the_program_chooses() {
+    let lab = Lab::new("program", 18104);
+    lab.start_icecast();
+    let program = Arc::new(Numbered {
+        path: lab.config.media.join("second_track.mp3"),
+        count: AtomicI64::new(1),
+        title: Mutex::new("Été \"1\"".into()),
+    });
+    let engine = LiquidsoapEngine::new(lab.config.clone(), program.clone());
+    let mut events = engine.events();
+    engine.start().await.unwrap();
+
+    let first = next_track(&mut events).await;
+    assert_eq!((first.track_id, first.playlist_id, first.kind), (Some(1), Some(5), Kind::Music));
+    assert_eq!((first.title.as_str(), first.artist.as_deref()), ("Été \"1\"", Some("A \"quoted\" artist")));
+    let second = next_track(&mut events).await;
+    assert_eq!((second.track_id, second.kind), (Some(2), Kind::Jingle));
+    assert_eq!(next_track(&mut events).await.track_id, Some(3));
+
+    // Track 4 is ready in advance. A change of program replaces it, and a skip does not wait for the end of 3.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    *program.title.lock().unwrap() = "New program".into();
+    engine.refresh();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    let asked = Instant::now();
+    engine.skip().await.unwrap();
+    let next = next_track(&mut events).await;
+    println!("skipped in {:?}", asked.elapsed());
+    assert_eq!((next.track_id, next.title.as_str()), (Some(5), "New program"));
+    engine.stop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn a_person_takes_the_air_and_gives_it_back() {
+    let mut lab = Lab::new("live", 18105);
+    lab.config.live = Some(LiveConfig { bind: "127.0.0.1".into(), port: 18106, mount: "/dj".into() });
+    lab.start_icecast();
+    let program = Arc::new(Numbered {
+        path: lab.config.media.join("second_track.mp3"),
+        count: AtomicI64::new(1),
+        title: Mutex::new("Automation".into()),
+    });
+    let engine = LiquidsoapEngine::new(lab.config.clone(), program);
+    let mut events = engine.events();
+    engine.start().await.unwrap();
+    next_track(&mut events).await;
+
+    let broadcast = |password: &str| {
+        Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-re",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=220",
+                "-t",
+                "12",
+                "-c:a",
+                "libmp3lame",
+                "-f",
+                "mp3",
+            ])
+            .args(["-content_type", "audio/mpeg", "-ice_name", "Live show"])
+            .arg(format!("icecast://ana:{password}@127.0.0.1:18106/dj"))
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    assert!(!broadcast("wrong").wait().unwrap().success(), "a wrong password is refused");
+    let mut show = broadcast("p\"ss: w");
+    while next_event(&mut events).await != EngineEvent::LiveStarted {}
+    while next_event(&mut events).await != EngineEvent::LiveStopped {}
+    show.wait().unwrap();
+    // The automation goes on by itself.
+    next_track(&mut events).await;
     engine.stop().await.unwrap();
 }

@@ -1,17 +1,20 @@
 //! Audio engine abstraction. Liquidsoap + Icecast first; replaceable later by a pure Rust engine.
 
+mod control;
 pub mod files;
 pub mod icecast;
 mod liquidsoap;
+pub mod program;
 pub mod script;
 
 use async_trait::async_trait;
 use fadrcast_core::Result;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio::sync::{broadcast, watch};
 
 pub use icecast::{IcecastClient, IcecastConfig};
-pub use liquidsoap::{LiquidsoapConfig, LiquidsoapEngine};
+pub use liquidsoap::{LiquidsoapConfig, LiquidsoapEngine, LiveConfig};
+pub use program::{Item, Kind, Program};
 
 /// Anything able to play a playlist continuously to a stream.
 #[async_trait]
@@ -20,13 +23,17 @@ pub trait Engine: Send + Sync {
     async fn start(&self) -> Result<()>;
     /// Stop streaming. Does nothing when already stopped.
     async fn stop(&self) -> Result<()>;
+    /// Go to the next track.
+    async fn skip(&self) -> Result<()>;
+    /// The program changed: choose again the track prepared in advance.
+    fn refresh(&self);
     /// Current status, and every change after it.
     fn status(&self) -> watch::Receiver<EngineStatus>;
     /// What the engine reports while it plays.
     fn events(&self) -> broadcast::Receiver<EngineEvent>;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EngineState {
     #[default]
@@ -37,7 +44,7 @@ pub enum EngineState {
     Error,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct EngineStatus {
     pub state: EngineState,
     /// Why the stream is down, when it is.
@@ -48,14 +55,20 @@ pub struct EngineStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineEvent {
-    /// A new track went on air.
+    /// Something new is on air.
     Track(TrackStarted),
+    /// Someone connected to take the air live.
+    LiveStarted,
+    LiveStopped,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TrackStarted {
+    /// Identifiers of the [`Item`]; empty for a live or a file played for want of anything else.
+    pub track_id: Option<i64>,
+    pub playlist_id: Option<i64>,
+    pub kind: Kind,
     pub title: String,
-    pub artist: String,
+    pub artist: Option<String>,
     pub path: String,
 }
