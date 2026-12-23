@@ -1,0 +1,14 @@
+[package]
+name = "fadrcast-library"
+description = "Reads audio files: tags, duration, loudness"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+fadrcast-core.workspace = true
+ebur128.workspace = true
+lofty.workspace = true
+sha2.workspace = true
+symphonia.workspace = true

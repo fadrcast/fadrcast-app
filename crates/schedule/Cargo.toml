@@ -1,0 +1,10 @@
+[package]
+name = "fadrcast-schedule"
+description = "Decides what goes on air: time slots and choice of tracks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true

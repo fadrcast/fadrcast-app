@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/api", "crates/engine", "crates/stats"]
+members = ["crates/core", "crates/api", "crates/engine", "crates/library", "crates/schedule", "crates/stats"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,10 +17,50 @@ thiserror = "2"
 tracing = "0.1"
 async-trait = "0.1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "query"] }
+ebur128 = "0.1"
+fastrand = "2"
 hmac = "0.13"
 sha2 = "0.11"
+lofty = "0.26"
 maxminddb = "0.34"
 rustix = { version = "1", features = ["process"] }
 fadrcast-core = { path = "crates/core" }
 fadrcast-engine = { path = "crates/engine" }
+symphonia = { version = "0.6", default-features = false, features = ["opt-simd", "all-codecs", "all-formats"] }
+fadrcast-library = { path = "crates/library" }
+fadrcast-schedule = { path = "crates/schedule" }
 fadrcast-stats = { path = "crates/stats" }
+
+# Decoding audio is unbearably slow without optimisations, even in development.
+[profile.dev.package.ebur128]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 3
+
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-adpcm]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-alac]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-pcm]
+opt-level = 3
+
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 3
+
+[profile.dev.package.symphonia-common]
+opt-level = 3
+
+[profile.dev.package.symphonia-core]
+opt-level = 3
