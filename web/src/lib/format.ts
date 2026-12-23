@@ -12,6 +12,7 @@ export function clock(seconds: number): string {
 /** 2 h 05, or 12 min. */
 export function length(milliseconds: number): string {
 	const minutes = Math.round(milliseconds / 60_000);
+	if (minutes >= 6000) return `${Math.round(minutes / 60).toLocaleString('fr-FR')} h`;
 	return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${two(minutes % 60)}` : `${minutes} min`;
 }
 

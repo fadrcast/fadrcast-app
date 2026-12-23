@@ -152,6 +152,7 @@ select {
 }
 .page {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 1.1rem;
 	max-width: 72rem;
 }
@@ -190,6 +191,7 @@ select {
 	color: var(--critical);
 }
 .table-wrap {
+	position: relative;
 	overflow-x: auto;
 }
 .table {
