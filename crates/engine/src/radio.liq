@@ -30,12 +30,30 @@ def title_from_path(name) =
   string.replace(pattern="[-_]+", fun (_) -> " ", path.remove_extension(path.basename(name)))
 end
 
+backup = playlist(id="backup", mode="randomize", mime_type="audio/x-mpegurl", {backup})
+
 # One track at a time, chosen by Fadrcast. Any file of the music folder when it does not answer.
 nothing_chosen = ref(false)
-def choose(after) =
-  uri = ask(timeout=5., "next/#{after}")
+# The file is opened here, to say which one cannot be: the same would come again for ever.
+def rec opened(what, tries, after) =
+  uri = tries > 0 ? ask(timeout=5., "#{what}/#{after}") : ""
   nothing_chosen := uri == ""
-  if uri == "" then null else request.create(uri) end
+  if uri == "" then
+    null
+  else
+    chosen = request.create(uri)
+    if request.resolve(content_type=backup, chosen) then
+      chosen
+    else
+      request.destroy(chosen)
+      number = list.assoc(default="", 1, string.extract(pattern='fadrcast_number="([0-9]+)"', uri))
+      ignore(ask(timeout=5., "unreadable/#{number}"))
+      opened(what, tries - 1, after)
+    end
+  end
+end
+def choose(~what="next", after) =
+  opened(what, 5, after)
 end
 # The number of the track that plays, which the program source only knows once it exists.
 number_on_air = ref(fun () -> "")
@@ -60,9 +78,8 @@ def renew() =
     outdated := false
     number = number_on_air()
     after = number()
+    # Opening the file takes longer than the rest: it is done while the old one is still there.
     ready = choose(after)
-    # Opening the file takes longer than the rest: do it while the old one is still there.
-    if null.defined(ready) then ignore(request.resolve(null.get(ready))) end
     # Otherwise the old one just started, and what follows it was asked for since.
     if number() == after then
       program.set_queue(null.defined(ready) ? [null.get(ready)] : [])
@@ -72,7 +89,6 @@ def renew() =
   end
 end
 thread.run(every=0.05, renew)
-backup = playlist(id="backup", mode="randomize", mime_type="audio/x-mpegurl", {backup})
 backup = metadata.map(fun (m) -> m["title"] == "" ? [("title", title_from_path(m["filename"]))] : [], backup)
 # At the start, the first track takes a moment to come: better a short silence than another one.
 started = time()
@@ -81,17 +97,20 @@ automation = fallback(id="automation", track_sensitive=true, [program, backup])
 radio = amplify(1., override="fadrcast_gain", automation)
 
 # Start a track over the end of the previous one, as Fadrcast asked when it chose it.
-skipped = ref(false)
+# When someone cuts the previous one, it only has these seconds left, and the next one starts at once.
+hurry = ref(-1.)
 def transition(a, b) =
   seconds = min(source.remaining(a.source), float_of_string(default=0., b.metadata["liq_cross_start_duration"]))
-  # Someone who skips a track does not want to hear its last ten seconds.
-  leaving = skipped() ? min(seconds, 1.5) : seconds
-  skipped := false
+  left = min(seconds, hurry())
+  cut = hurry() >= 0.
+  hurry := -1.
   if seconds <= 0. then
     sequence([a.source, b.source])
+  elsif cut then
+    add(normalize=false, [fade.in(duration=0., b.source), fade.out(duration=left, max_duration(left, a.source))])
   else
-    entering = b.metadata["fadrcast_fade_in"] == "true" ? leaving : 0.
-    add(normalize=false, [fade.in(duration=entering, b.source), fade.out(duration=leaving, a.source)])
+    entering = b.metadata["fadrcast_fade_in"] == "true" ? seconds : 0.
+    add(normalize=false, [fade.in(duration=entering, b.source), fade.out(duration=seconds, a.source)])
   end
 end
 radio = cross(duration=0., transition, radio)
@@ -100,12 +119,63 @@ radio.on_metadata(synchronous=false, fun (m) -> report("track", m))
 radio = mksafe(radio)
 {silence}
 
+def seconds_in(m, name) =
+  float_of_string(default=0., m[name])
+end
+
+# Go to the next track at this time, or at once. The end of the one on air is already on its way, as long as the
+# next one could play over it: what this one does not cover is heard, so leave earlier.
+def rec cut(~fade, at) =
+  number = number_on_air()
+  after = number()
+  leaving = program.current()
+  tail = null.defined(leaving) ? seconds_in(request.metadata(null.get(leaving)), "liq_cross_end_duration") : 0.
+  left = source.remaining(program)
+  ends_at = left < 0. ? infinity : time() + left
+  ready = choose(what="cut", after)
+  covered = null.defined(ready) ? seconds_in(request.metadata(null.get(ready)), "liq_cross_start_duration") : tail
+  leaves_at = at - max(0., tail - covered)
+  # Without a transition, the next one must not inherit it.
+  def forget() =
+    thread.run(delay=max(0., at - time()) + 2., {hurry := -1.})
+  end
+  def leave() =
+    if number() == after then
+      if null.defined(ready) then program.set_queue([null.get(ready)]) end
+      hurry := fade
+      automation.skip()
+      forget()
+    else
+      # It ended by itself meanwhile: that is enough for someone who skips, not for a cut on time.
+      if null.defined(ready) then request.destroy(null.get(ready)) end
+      if at > 0. then cut(fade=fade, at) end
+    end
+  end
+  if null.defined(ready) and leaves_at > ends_at and ends_at + tail > at then
+    # Two tracks would be playing together at that time, and nothing cuts a transition: the one on air goes on
+    # until then, and the one after it never starts.
+    request.destroy(null.get(ready))
+    ready = choose(what="cut", "#{after}/#{ends_at + tail - at}")
+    if null.defined(ready) and number() == after then
+      hurry := fade
+      program.set_queue([null.get(ready)])
+      forget()
+    end
+  else
+    # When it ends before, see again with the one that follows.
+    wait = min(leaves_at, ends_at + 0.2) - time()
+    if wait > 0. then thread.run(delay=wait, leave) else leave() end
+  end
+end
+
 def obey() =
-  command = ask(timeout=40., "commands")
-  if command == "skip" then
-    skipped := true
-    automation.skip()
-  elsif command == "refresh" then
+  command = string.split(separator=" ", ask(timeout=40., "commands"))
+  name = list.nth(default="", command, 0)
+  if name == "skip" then
+    cut(fade=1.5, 0.)
+  elsif name == "cut" then
+    cut(fade=0.15, float_of_string(list.nth(default="0", command, 1)))
+  elsif name == "refresh" then
     outdated := true
   end
 end

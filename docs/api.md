@@ -74,9 +74,9 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | Requête | Rôle |
 |---|---|
 | `GET` | réglages de la station, adresse du flux, accès des DJ |
-| `GET /now` | antenne, morceau en cours et suivant, clock, nombre d'auditeurs |
+| `GET /now` | antenne, morceau en cours et suivant, clock, prochaine interruption, nombre d'auditeurs |
 | `GET /events` | la même chose à chaque changement (server-sent events) |
-| `GET /history` | morceaux passés, par pages |
+| `GET /history` | morceaux passés, par pages ; filtres `from`, `to` (jours de la station, inclus), `kind`, `per_page` (500 au plus) |
 | `GET /engine` | état du flux |
 | `POST /engine/skip` | passer au morceau suivant |
 | `GET /tracks` | bibliothèque : `category`, `search`, `state`, `outside`, `sort`, `descending`, `page`, `per_page` |
@@ -96,6 +96,11 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `GET`, `PUT`, `DELETE /clocks/{id}` | une clock |
 | `GET`, `POST /slots` | planning ; ajouter un créneau : `clock_id`, `days`, `starts_at`, `ends_at`, `on_time` |
 | `PUT`, `DELETE /slots/{id}` | un créneau |
+| `GET`, `POST /interruptions` | interruptions ; en créer une, voir plus bas |
+| `PUT`, `DELETE /interruptions/{id}` | une interruption |
+| `PUT /interruptions/order` | leur ordre à la même heure : `ids` |
+| `POST /interruptions/preview` | passages des 7 prochains jours, et combien n'auraient rien à diffuser |
+| `GET /interruptions/missed` | les 50 dernières non diffusées ; `reason` vaut `live` ou `empty` |
 | `GET /statistics` | audience : `from`, `to`, `unit` |
 | `GET /statistics/programming` | morceaux, playlists et créneaux : `from`, `to` |
 
@@ -106,6 +111,8 @@ Les catégories sont `music`, `jingle`, `podcast` et `ad`. Dans l'historique, `k
 Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les publicités `upcoming`, `current` ou `over`.
 
 Une étape de clock contient `playlist_id`, `count` et `mode` (`shuffle` ou `sequential`).
+
+Une interruption contient `name`, `active`, `days`, `starts_at`, `on_time` (`true` : coupe le titre en cours), soit `track_id`, soit `playlist_id` avec `count` et `mode`, et au besoin `every` avec `until`, `intro_id`, `outro_id`.
 
 Dans un créneau ou une période, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
 

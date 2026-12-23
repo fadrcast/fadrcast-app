@@ -308,6 +308,99 @@ async fn slots_never_overlap(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test(app = create)]
+async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    tracks(&["ad", "intro"]).await?;
+    app.post("/api/stations/1/playlists").acting_as(&admin).json(json!({ "name": "Ads" })).await.assert_status(201);
+    let post = |path: &'static str, body: serde_json::Value| {
+        app.post(format!("/api/stations/1/interruptions{path}")).acting_as(&admin).json(body)
+    };
+    let news = json!({ "name": "News", "days": [0, 2], "starts_at": 480, "track_id": 1, "intro_id": 2 });
+    post("", news.clone()).await.assert_status(201).assert_json(json!({
+        "name": "News", "active": true, "on_time": true, "count": 1, "mode": "shuffle", "position": 0,
+        "source": "ad", "intro": "intro", "outro": null, "outlook": { "times": 2, "empty": 0 }
+    }));
+    post("", news).await.assert_invalid(&["name"]);
+    let page = json!({
+        "name": "Page", "days": [0], "starts_at": 480, "every": 30, "until": 600, "on_time": false, "playlist_id": 1,
+        "count": 3, "mode": "sequential"
+    });
+    post("/preview", page.clone()).await.assert_ok().assert_json(json!({ "times": 5, "empty": 5 }));
+    let created = post("", page).await;
+    created.assert_status(201).assert_json(json!({ "position": 1, "source": "Ads" }));
+
+    let draft = |extra: serde_json::Value| {
+        let mut body = json!({ "name": "Draft", "days": [1], "starts_at": 0, "track_id": 1 });
+        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        body
+    };
+    for (extra, field) in [
+        (json!({ "days": [] }), "days"),
+        (json!({ "days": [7] }), "days"),
+        (json!({ "every": 10 }), "until"),
+        (json!({ "every": 0, "until": 10 }), "every"),
+        (json!({ "starts_at": 1440 }), "starts_at"),
+        (json!({ "playlist_id": 1 }), "track_id"),
+        (json!({ "track_id": null }), "track_id"),
+        (json!({ "track_id": 9 }), "track_id"),
+        (json!({ "count": 0 }), "count"),
+    ] {
+        post("", draft(extra)).await.assert_invalid(&[field]);
+    }
+
+    let on_air = app.get("/api/stations/1/now").acting_as(&admin).await;
+    on_air.assert_json_path("interruption.name", "News").assert_json_path("interruption.on_time", true);
+    app.put("/api/stations/1/interruptions/order")
+        .acting_as(&admin)
+        .json(json!({ "ids": [2, 1] }))
+        .await
+        .assert_status(204);
+    let paused = json!({ "name": "News", "days": [0], "starts_at": 480, "track_id": 1, "active": false });
+    app.put("/api/stations/1/interruptions/1")
+        .acting_as(&admin)
+        .json(paused)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "active": false, "next_at": null, "intro": null }));
+    // The file goes, the interruption stays, and says that it has nothing left.
+    db::table("tracks").update(values! { missing: true }).await?;
+    app.delete("/api/stations/1/tracks/1").acting_as(&admin).await.assert_status(204);
+    app.get("/api/stations/1/interruptions")
+        .acting_as(&admin)
+        .await
+        .assert_json_path("0.name", "Page")
+        .assert_json_path("1.source", serde_json::Value::Null)
+        .assert_json_path("1.outlook.empty", 1);
+    app.delete("/api/stations/1/interruptions/1").acting_as(&admin).await.assert_status(204);
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_history_tells_when_ads_aired(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    // From 23:30 on 5 January 2026 to 0:30 on the 6th, in Paris.
+    db::table("stations").update(values! { timezone: "Europe/Paris" }).await?;
+    for (kind, started_at) in [("ad", 1_767_652_200), ("music", 1_767_654_000), ("ad", 1_767_655_800)] {
+        db::table("plays")
+            .insert(values! {
+                station_id: 1, kind: kind, title: "x", path: "x", started_at: started_at, interruption: "Page"
+            })
+            .await?;
+    }
+    let count = async |query: &str| {
+        let answer = app.get(format!("/api/stations/1/history{query}")).acting_as(&admin).await;
+        answer.assert_ok().json()["total"].as_i64()
+    };
+    assert_eq!(count("").await, Some(3));
+    assert_eq!(count("?kind=ad").await, Some(2));
+    assert_eq!(count("?kind=ad&from=2026-01-05&to=2026-01-05").await, Some(1));
+    assert_eq!(count("?from=2026-01-06").await, Some(2));
+    app.get("/api/stations/1/history").acting_as(&admin).await.assert_json_path("data.0.interruption", "Page");
+    app.get("/api/stations/1/interruptions/missed").acting_as(&admin).await.assert_ok().assert_json(json!([]));
+    Ok(())
+}
+
+#[laravel::test(app = create)]
 async fn the_station_accepts_only_sensible_settings(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
     app.post("/api/stations/1/clocks")

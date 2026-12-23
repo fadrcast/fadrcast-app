@@ -8,7 +8,7 @@ Une station appartient à une équipe, et les membres de l'équipe la gèrent en
 
 | Rôle | Peut |
 |---|---|
-| Programmateur | gérer la bibliothèque, les playlists, les clocks et le planning, passer au morceau suivant |
+| Programmateur | gérer la bibliothèque, les playlists, les clocks, le planning et les interruptions, passer au morceau suivant |
 | Administrateur | en plus : créer et régler les stations, les mettre à l'antenne, gérer les membres et les DJ |
 | Propriétaire | en plus : nommer d'autres propriétaires, supprimer l'équipe |
 

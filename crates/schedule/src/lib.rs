@@ -2,8 +2,10 @@
 //! Decides what goes on air: weekly time slots, and the choice of the next track.
 
 mod period;
+mod recurrence;
 
 pub use period::{Hours, Period, is_open};
+pub use recurrence::Recurrence;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;

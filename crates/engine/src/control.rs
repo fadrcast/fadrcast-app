@@ -22,6 +22,8 @@ const MAX_REQUEST: usize = 16 * 1024;
 pub(crate) enum Command {
     /// Go to the next track.
     Skip,
+    /// Go to the next track at this Unix time.
+    Cut(i64),
     /// Ask again for the track prepared in advance.
     Refresh,
 }
@@ -96,19 +98,31 @@ impl Handler {
         if token != self.token {
             return (404, String::new());
         }
-        if let Some(after) = action.strip_prefix("next/") {
-            let item = self.program.next(after.parse().ok()).await;
+        if let Some((what @ ("next" | "cut"), after)) = action.split_once('/') {
+            // How long it may play over the end of the one on air, when the script knows better.
+            let (after, most) = after.split_once('/').unwrap_or((after, ""));
+            let mut item = self.program.next(after.parse().ok(), what == "cut").await;
+            if let (Some(item), Ok(most)) = (&mut item, most.parse()) {
+                item.mix.seconds = item.mix.seconds.min(most);
+            }
             return (200, item.map(|item| item.to_request()).unwrap_or_default());
+        }
+        if let Some(("unreadable", number)) = action.split_once('/') {
+            if let Ok(number) = number.parse() {
+                self.program.unreadable(number).await;
+            }
+            return (200, String::new());
         }
         match action {
             "commands" => {
                 let mut commands = self.commands.lock().await;
                 let command = match tokio::time::timeout(COMMAND_WAIT, commands.recv()).await {
-                    Ok(Some(Command::Skip)) => "skip",
-                    Ok(Some(Command::Refresh)) => "refresh",
-                    _ => "",
+                    Ok(Some(Command::Skip)) => "skip".to_owned(),
+                    Ok(Some(Command::Cut(at))) => format!("cut {at}"),
+                    Ok(Some(Command::Refresh)) => "refresh".to_owned(),
+                    _ => String::new(),
                 };
-                (200, command.to_owned())
+                (200, command)
             }
             "live" => {
                 #[derive(Deserialize)]

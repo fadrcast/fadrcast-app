@@ -7,6 +7,7 @@ pub mod engine;
 pub mod events;
 pub mod history;
 pub mod interface;
+pub mod interruptions;
 pub mod invitations;
 pub mod library;
 pub mod now;

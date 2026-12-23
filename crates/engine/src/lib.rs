@@ -21,6 +21,10 @@ pub use live::LiveDoor;
 pub use program::{Item, Kind, Mix, Program};
 
 /// Anything able to play a playlist continuously to a stream.
+/// Seconds the engine needs to prepare a cut on time, on top of those where the next track may play over the
+/// one on air.
+pub const LEAD: i64 = 2;
+
 #[async_trait]
 pub trait Engine: Send + Sync {
     /// Start streaming and wait until the stream is reachable. Does nothing when already running.
@@ -29,6 +33,8 @@ pub trait Engine: Send + Sync {
     async fn stop(&self) -> Result<()>;
     /// Go to the next track.
     async fn skip(&self) -> Result<()>;
+    /// Go to the next track at this Unix time, for whoever listens. Ask for it early enough: see [`LEAD`].
+    fn cut(&self, at: i64);
     /// The program changed: choose again the track prepared in advance.
     fn refresh(&self);
     /// Current status, and every change after it.

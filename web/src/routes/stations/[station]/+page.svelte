@@ -87,7 +87,8 @@
 				<div class="what">
 					{#if onAir}
 						<p class="muted">
-							{kind(onAir.kind)}{#if onAir.playlist}&nbsp;· {onAir.playlist}{/if}
+							{kind(onAir.kind)}{#if onAir.interruption ?? onAir.playlist}&nbsp;· {onAir.interruption ??
+									onAir.playlist}{/if}
 						</p>
 						<h2>{onAir.title}</h2>
 						{#if onAir.artist}<p class="artist">{onAir.artist}</p>{/if}
@@ -133,11 +134,24 @@
 						aucun créneau en cours, toute la musique passe au hasard.
 					{/if}
 				</p>
+				{#if now.interruption}
+					<p>
+						<span class="muted">Prochaine interruption :</span>
+						«&nbsp;{now.interruption.name}&nbsp;», {at(
+							now.interruption.at,
+							now.station.timezone,
+							now.interruption.at - live.time > 43_200 ? { weekday: 'long' } : {}
+						)}
+					</p>
+				{/if}
 			</section>
 		</div>
 
 		<section class="card">
-			<h2>Déjà passés</h2>
+			<div class="page-head">
+				<h2>Déjà passés</h2>
+				<a href={own('/history')}>Tout l’historique</a>
+			</div>
 			{#if history.length}
 				<ol class="history">
 					{#each history as play (play.id)}

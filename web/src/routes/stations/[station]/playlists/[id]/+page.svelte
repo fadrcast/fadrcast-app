@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { ClockDetails, Details, Track } from '#lib/api.ts';
+	import type { ClockDetails, Details, InterruptionDetails, Track } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
 	import Cover from '#lib/components/Cover.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
@@ -21,6 +21,7 @@
 	let dragged = $state<number | null>(null);
 	/** The clocks that play it. */
 	let users = $state<ClockDetails[]>([]);
+	let pages = $state<InterruptionDetails[]>([]);
 
 	const load = async () => (playlist = await get<Details>(url));
 	$effect(() => {
@@ -70,7 +71,11 @@
 
 	const askRemoval = () =>
 		attempt(async () => {
-			const clocks = await get<ClockDetails[]>(own('/clocks'));
+			const [clocks, interruptions] = await Promise.all([
+				get<ClockDetails[]>(own('/clocks')),
+				get<InterruptionDetails[]>(own('/interruptions'))
+			]);
+			pages = interruptions.filter(({ playlist_id }) => playlist_id === playlist!.id);
 			users = clocks.filter(({ steps }) => steps.some((step) => step.playlist_id === playlist!.id));
 			dialog = 'delete';
 		});
@@ -234,6 +239,13 @@
 		{#if users.length}
 			<p>
 				Elle disparaît aussi de {users.length > 1 ? 'ces clocks' : 'cette clock'} : {users
+					.map(({ name }) => `« ${name} »`)
+					.join(', ')}.
+			</p>
+		{/if}
+		{#if pages.length}
+			<p>
+				Plus rien à diffuser pour {pages.length > 1 ? 'ces interruptions' : 'cette interruption'} : {pages
 					.map(({ name }) => `« ${name} »`)
 					.join(', ')}.
 			</p>

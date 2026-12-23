@@ -181,7 +181,14 @@ async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()>
     }
     let id = playlist.id;
     db::transaction(async |_| {
-        // Each clock goes on after the last track it played, wherever it is now.
+        // Clocks and interruptions go on after the last track they played, wherever it is now.
+        let last_of_interruptions = db::query!(
+            "SELECT interruptions.id, playlist_tracks.track_id FROM interruptions JOIN playlist_tracks
+             ON playlist_tracks.playlist_id = interruptions.playlist_id AND playlist_tracks.position = cursor
+             WHERE interruptions.playlist_id = {id}"
+        )
+        .select_as::<Last>()
+        .await?;
         let last = db::query!(
             "SELECT clock_cursors.id, track_id FROM clock_cursors JOIN playlist_tracks
              ON playlist_tracks.playlist_id = clock_cursors.playlist_id
@@ -198,10 +205,15 @@ async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()>
             });
             PlaylistTrack::insert(rows).await?;
         }
+        let position = |track_id: i64| ids.iter().position(|id| *id == track_id).map(|position| position as i64);
         for Last { id, track_id } in last {
-            if let Some(position) = ids.iter().position(|id| *id == track_id) {
-                let position = position as i64;
+            if let Some(position) = position(track_id) {
                 db::query!("UPDATE clock_cursors SET position = {position} WHERE id = {id}").update().await?;
+            }
+        }
+        for Last { id, track_id } in last_of_interruptions {
+            if let Some(position) = position(track_id) {
+                db::query!("UPDATE interruptions SET cursor = {position} WHERE id = {id}").update().await?;
             }
         }
         Ok(())

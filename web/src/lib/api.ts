@@ -82,6 +82,69 @@ starts_at: number,
 ends_at: number, };
 
 /**
+ * Something that plays at a given time, over the clocks.
+ */
+export type Interruption = { id: number, station_id: number, name: string, active: boolean, 
+/**
+ * From 0 (Monday) to 6 (Sunday).
+ */
+days: number[], 
+/**
+ * Minutes since midnight.
+ */
+starts_at: number, 
+/**
+ * Minutes between two times, until this minute of the day. Before the start, it is on the next day.
+ */
+every: number | null, until: number | null, 
+/**
+ * Cut the track on air, or wait for its end.
+ */
+on_time: boolean, 
+/**
+ * What plays: a file, or some of a playlist.
+ */
+track_id: number | null, playlist_id: number | null, count: number, mode: StepMode, intro_id: number | null, outro_id: number | null, 
+/**
+ * Which one goes first at the same time.
+ */
+position: number, created_at: string | null, updated_at: string | null, };
+
+export type InterruptionDetails = { 
+/**
+ * Name of its file or of its playlist. Nothing: it was deleted.
+ */
+source: string | null, intro: string | null, outro: string | null, 
+/**
+ * Unix time, unless it is paused.
+ */
+next_at: number | null, outlook: Outlook, id: number, station_id: number, name: string, active: boolean, 
+/**
+ * From 0 (Monday) to 6 (Sunday).
+ */
+days: number[], 
+/**
+ * Minutes since midnight.
+ */
+starts_at: number, 
+/**
+ * Minutes between two times, until this minute of the day. Before the start, it is on the next day.
+ */
+every: number | null, until: number | null, 
+/**
+ * Cut the track on air, or wait for its end.
+ */
+on_time: boolean, 
+/**
+ * What plays: a file, or some of a playlist.
+ */
+track_id: number | null, playlist_id: number | null, count: number, mode: StepMode, intro_id: number | null, outro_id: number | null, 
+/**
+ * Which one goes first at the same time.
+ */
+position: number, created_at: string | null, updated_at: string | null, };
+
+/**
  * A link that lets someone into a team, once.
  */
 export type Invitation = { id: number, role: Role, email: string | null, expires_at: number, };
@@ -117,6 +180,13 @@ export type LiveAccess = { port: number, mount: string, };
  */
 export type Membership = { id: number, name: string, role: Role, stations: Array<StationName>, };
 
+export type MissReason = "live" | "empty";
+
+/**
+ * An interruption that did not play.
+ */
+export type MissedInterruption = { id: number, name: string, reason: MissReason, due_at: number, };
+
 export type Moved = { 
 /**
  * Names of the playlists the files had to leave: they are of another category.
@@ -124,6 +194,12 @@ export type Moved = {
 playlists: Array<string>, };
 
 export type Next = { title: string, artist: string | null, kind: Category, };
+
+export type NextInterruption = { name: string, 
+/**
+ * Unix time.
+ */
+at: number, on_time: boolean, };
 
 /**
  * Everything the home screen shows about the present.
@@ -144,7 +220,11 @@ next: Next | null,
 /**
  * What the schedule plays at this time.
  */
-clock: CurrentClock | null, listeners: number, };
+clock: CurrentClock | null, 
+/**
+ * The next one of the schedule.
+ */
+interruption: NextInterruption | null, listeners: number, };
 
 export type Numbers = { 
 /**
@@ -172,7 +252,24 @@ cover: string | null, playlist: string | null, id: number, station_id: number, t
 /**
  * `music`, `jingle`, `podcast`, `ad` or `live`.
  */
-kind: Category | "live", title: string, artist: string | null, started_at: number, ended_at: number | null, };
+kind: Category | "live", 
+/**
+ * Name of the interruption that asked for it.
+ */
+interruption: string | null, title: string, artist: string | null, started_at: number, ended_at: number | null, };
+
+/**
+ * The seven days to come.
+ */
+export type Outlook = { 
+/**
+ * How many times it happens.
+ */
+times: number, 
+/**
+ * How many of those have no file to play: gone, or ads out of their periods.
+ */
+empty: number, };
 
 /**
  * Dates, days of the week and hours, in the local time of the station. What is left empty limits nothing.
@@ -218,7 +315,11 @@ export type Play = { id: number, station_id: number, track_id: number | null, pl
 /**
  * `music`, `jingle`, `podcast`, `ad` or `live`.
  */
-kind: Category | "live", title: string, artist: string | null, started_at: number, ended_at: number | null, };
+kind: Category | "live", 
+/**
+ * Name of the interruption that asked for it.
+ */
+interruption: string | null, title: string, artist: string | null, started_at: number, ended_at: number | null, };
 
 export type Playlist = { id: number, station_id: number, name: string, 
 /**

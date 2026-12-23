@@ -3,8 +3,8 @@ use crate::guard;
 use crate::http::auth::{self, admins_only};
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
-    clocks, covers, djs, engine, events, history, interface, invitations, library, now, playlists, points,
-    registration, server, slots, stations, statistics, teams, tracks, users,
+    clocks, covers, djs, engine, events, history, interface, interruptions, invitations, library, now, playlists,
+    points, registration, server, slots, stations, statistics, teams, tracks, users,
 };
 use crate::models::Role;
 use laravel::auth::Authenticate;
@@ -113,6 +113,13 @@ fn editors(route: &mut Router) {
     route.get("/stations/{station}/clocks/{clock}", clocks::show);
     route.put("/stations/{station}/clocks/{clock}", clocks::update);
     route.delete("/stations/{station}/clocks/{clock}", clocks::destroy);
+    route.get("/stations/{station}/interruptions", interruptions::index);
+    route.post("/stations/{station}/interruptions", interruptions::store);
+    route.get("/stations/{station}/interruptions/missed", interruptions::missed);
+    route.post("/stations/{station}/interruptions/preview", interruptions::preview);
+    route.put("/stations/{station}/interruptions/order", interruptions::order);
+    route.put("/stations/{station}/interruptions/{interruption}", interruptions::update);
+    route.delete("/stations/{station}/interruptions/{interruption}", interruptions::destroy);
     route.get("/stations/{station}/playlists", playlists::index);
     route.post("/stations/{station}/playlists", playlists::store);
     route.get("/stations/{station}/playlists/{playlist}", playlists::show);

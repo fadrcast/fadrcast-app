@@ -146,6 +146,14 @@ impl Engine for LiquidsoapEngine {
         self.shared.commands.try_send(ControlCommand::Skip).map_err(|_| Error::Busy)
     }
 
+    fn cut(&self, at: i64) {
+        if self.shared.status.borrow().state == EngineState::Running
+            && self.shared.commands.try_send(ControlCommand::Cut(at)).is_err()
+        {
+            tracing::warn!("too many orders for the engine: the program is not cut");
+        }
+    }
+
     fn refresh(&self) {
         if self.shared.status.borrow().state == EngineState::Running {
             // A full queue already holds a refresh or a skip.

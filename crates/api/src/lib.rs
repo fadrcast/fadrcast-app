@@ -13,6 +13,7 @@ mod console;
 mod covers;
 mod guard;
 mod http;
+mod interruptions;
 mod library;
 mod mail;
 mod models;

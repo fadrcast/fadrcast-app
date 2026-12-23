@@ -92,6 +92,9 @@ async fn furnish(station_id: i64, team_id: i64) -> laravel::Result<()> {
     table("slots")
         .insert(values! { station_id: station_id, clock_id: station_id, days: "[0]", starts_at: 0, ends_at: 60 })
         .await?;
+    table("interruptions")
+        .insert(values! { station_id: station_id, name: "Ads", track_id: station_id, days: "[0]", starts_at: 0 })
+        .await?;
     table("djs").insert(values! { station_id: station_id, name: "Zoé", username: "zoe", password: "x" }).await?;
     table("invitations")
         .insert(
@@ -135,7 +138,9 @@ async fn teams_see_nothing_of_each_other(app: Application) -> laravel::Result<()
     assert!(checked > 45, "{checked}");
 
     // Neither in a list nor through what a request contains.
-    for (list, count) in [("tracks", 1), ("playlists", 1), ("clocks", 1), ("slots", 1), ("djs", 1)] {
+    for (list, count) in
+        [("tracks", 1), ("playlists", 1), ("clocks", 1), ("slots", 1), ("interruptions", 1), ("djs", 1)]
+    {
         let answer = app.get(format!("/api/stations/2/{list}")).acting_as(&other).await;
         let ids: Vec<i64> = answer
             .json()
@@ -161,6 +166,14 @@ async fn teams_see_nothing_of_each_other(app: Application) -> laravel::Result<()
     let clock = json!({ "name": "Mine", "color": 1, "steps": [{ "playlist_id": 1, "count": 1 }] });
     mine("post", "/clocks", clock.clone()).await.assert_invalid(&["steps.0.playlist_id"]);
     mine("put", "/clocks/2", clock).await.assert_invalid(&["steps.0.playlist_id"]);
+    for source in ["track_id", "playlist_id"] {
+        let ads = json!({ "name": "Mine", "days": [1], "starts_at": 0, source: 1 });
+        mine("post", "/interruptions", ads.clone()).await.assert_invalid(&[source]);
+        mine("post", "/interruptions/preview", ads.clone()).await.assert_invalid(&[source]);
+        mine("put", "/interruptions/2", ads).await.assert_invalid(&[source]);
+    }
+    let around = json!({ "name": "Mine", "days": [1], "starts_at": 0, "track_id": 2, "intro_id": 1, "outro_id": 1 });
+    mine("post", "/interruptions", around).await.assert_invalid(&["intro_id", "outro_id"]);
     mine("patch", "", json!({ "mount": "/live" })).await.assert_invalid(&["mount"]);
 
     // Names are free from one station to another.

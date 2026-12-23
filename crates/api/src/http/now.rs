@@ -2,7 +2,8 @@
 use crate::audience;
 use crate::channels::{Channel, Channels};
 use crate::config::Radio;
-use crate::models::{Clock, ListenerSession, Play, Playlist, Slot, Station};
+use crate::interruptions::next_at;
+use crate::models::{Clock, Interruption, ListenerSession, Play, Playlist, Slot, Station};
 use crate::radio::current_play;
 use fadrcast_engine::EngineStatus;
 use laravel::prelude::*;
@@ -23,6 +24,8 @@ pub struct Now {
     next: Option<Next>,
     /// What the schedule plays at this time.
     clock: Option<CurrentClock>,
+    /// The next one of the schedule.
+    interruption: Option<NextInterruption>,
     listeners: u64,
 }
 
@@ -53,6 +56,15 @@ pub struct CurrentClock {
     color: i64,
     /// Minute of the day when its slot ends. Nothing: it plays outside of the schedule.
     ends_at: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
+pub struct NextInterruption {
+    name: String,
+    /// Unix time.
+    at: i64,
+    on_time: bool,
 }
 
 impl Now {
@@ -88,6 +100,15 @@ impl Now {
             color: clock.color,
             ends_at: slot.map(|slot| slot.ends_at),
         });
+        let interruptions = Interruption::query()
+            .filter(Interruption::station_id.eq(station.id) & Interruption::active.eq(true))
+            .order_by(Interruption::position.asc())
+            .get()
+            .await?;
+        let next = |each: Interruption| {
+            next_at(&each, &station, time).map(|at| NextInterruption { name: each.name, at, on_time: each.on_time })
+        };
+        let interruption = interruptions.into_iter().filter_map(next).min_by_key(|next| next.at);
         let listeners = ListenerSession::query()
             .filter(ListenerSession::station_id.eq(station.id) & ListenerSession::disconnected_at.is_null())
             .filter(ListenerSession::is_bot.eq(false))
@@ -101,6 +122,7 @@ impl Now {
             engine,
             on_air,
             clock,
+            interruption,
             listeners,
         })
     }

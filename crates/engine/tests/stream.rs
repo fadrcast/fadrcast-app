@@ -6,14 +6,14 @@ use async_trait::async_trait;
 use fadrcast_engine::files::audio_files;
 use fadrcast_engine::icecast::{FeedEvent, MountState};
 use fadrcast_engine::{
-    Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, Item, Kind, LiquidsoapConfig, Mix,
+    Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, Item, Kind, LEAD, LiquidsoapConfig, Mix,
 };
 use fadrcast_engine::{LiquidsoapEngine, LiveDoor, Program, Stream, TrackStarted};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast::Receiver;
 
 /// Has nothing to play: the engine falls back on the files.
@@ -21,7 +21,7 @@ struct NoProgram;
 
 #[async_trait]
 impl Program for NoProgram {
-    async fn next(&self, _: Option<u64>) -> Option<Item> {
+    async fn next(&self, _: Option<u64>, _: bool) -> Option<Item> {
         None
     }
     async fn authorize_live(&self, _: &str, _: &str) -> bool {
@@ -38,7 +38,7 @@ struct Numbered {
 
 #[async_trait]
 impl Program for Numbered {
-    async fn next(&self, _: Option<u64>) -> Option<Item> {
+    async fn next(&self, _: Option<u64>, _: bool) -> Option<Item> {
         let track_id = self.count.fetch_add(1, Ordering::SeqCst);
         Some(Item {
             path: self.path.clone(),
@@ -67,7 +67,7 @@ struct Counted {
 
 #[async_trait]
 impl Program for Counted {
-    async fn next(&self, after: Option<u64>) -> Option<Item> {
+    async fn next(&self, after: Option<u64>, _: bool) -> Option<Item> {
         if let Some(after) = after {
             let mut aired = self.aired.lock().unwrap();
             if aired.last() != Some(&(after as i64)) {
@@ -84,15 +84,38 @@ impl Program for Counted {
     }
 }
 
-/// Plays these files once, in order.
-struct Listed(Mutex<Vec<PathBuf>>);
+/// Long tracks that the next one may play over for their last four seconds, and something short when they are cut.
+struct Punctual {
+    media: PathBuf,
+    count: AtomicI64,
+}
+
+#[async_trait]
+impl Program for Punctual {
+    async fn next(&self, _: Option<u64>, cut: bool) -> Option<Item> {
+        let number = self.count.fetch_add(1, Ordering::SeqCst) as u64 + 1;
+        let (file, tail, seconds) = if cut { ("short.mp3", 0., 1.5) } else { ("long.mp3", 4., 0.) };
+        let mix = Mix { seconds, fade_in: false };
+        Some(Item { path: self.media.join(file), number, title: file.into(), tail, mix, ..Item::default() })
+    }
+    async fn authorize_live(&self, _: &str, _: &str) -> bool {
+        false
+    }
+}
+
+/// Plays these files once, in order: how many were heard or refused.
+struct Listed(Vec<PathBuf>, Mutex<usize>);
 
 #[async_trait]
 impl Program for Listed {
-    async fn next(&self, _: Option<u64>) -> Option<Item> {
-        let mut files = self.0.lock().unwrap();
-        let path = (!files.is_empty()).then(|| files.remove(0))?;
-        Some(Item { path, track_id: 1, title: "Listed".into(), ..Item::default() })
+    async fn next(&self, after: Option<u64>, _: bool) -> Option<Item> {
+        let mut done = self.1.lock().unwrap();
+        *done = (*done).max(after.unwrap_or(0) as usize);
+        let path = self.0.get(*done)?.clone();
+        Some(Item { path, number: *done as u64 + 1, track_id: 1, title: "Listed".into(), ..Item::default() })
+    }
+    async fn unreadable(&self, number: u64) {
+        *self.1.lock().unwrap() = number as usize;
     }
     async fn authorize_live(&self, _: &str, _: &str) -> bool {
         false
@@ -296,7 +319,7 @@ async fn silence_and_broken_files_do_not_stay_on_air() {
     let sound = lab.config.media.join("second_track.mp3");
 
     // The chosen files first, then silence twice in a row: both are cut short.
-    let program = Arc::new(Listed(Mutex::new(vec![broken, silent.clone(), silent.clone(), sound])));
+    let program = Arc::new(Listed(vec![broken, silent.clone(), silent.clone(), sound], Mutex::default()));
     let engine = LiquidsoapEngine::new(lab.config.clone(), program);
     let mut events = engine.events();
     let mut status = engine.status();
@@ -382,7 +405,91 @@ async fn plays_what_the_program_chooses() {
     engine.skip().await.unwrap();
     let next = next_track(&mut events).await;
     println!("skipped in {:?}", asked.elapsed());
-    assert_eq!((next.track_id, next.title.as_str()), (Some(5), "New program"));
+    assert_eq!(next.title, "New program");
+    engine.stop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn a_cut_falls_on_time() {
+    let lab = Lab::new("cut", 18109);
+    lab.start_icecast();
+    for (file, tone, seconds) in [("long.mp3", 440, 60), ("short.mp3", 1000, 2)] {
+        let file = lab.config.media.join(file);
+        sh(&format!("ffmpeg -v error -y -f lavfi -i sine={tone}:duration={seconds} {}", file.display()));
+    }
+    let program = Arc::new(Punctual { media: lab.config.media.clone(), count: AtomicI64::new(0) });
+    let engine = LiquidsoapEngine::new(lab.config.clone(), program);
+    let mut events = engine.events();
+    engine.start(lab.stream()).await.unwrap();
+    assert_eq!(next_track(&mut events).await.title, "long.mp3");
+    let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        // Four seconds of the long one are on their way, and the short one only covers one and a half.
+        let at = now().ceil() as i64 + LEAD + 3;
+        engine.cut(at);
+        assert_eq!(next_track(&mut events).await.title, "short.mp3");
+        let late = now() - at as f64;
+        println!("{late:+.3} s from the time asked");
+        assert!(late.abs() < 0.5, "{late} s late");
+        assert_eq!(next_track(&mut events).await.title, "long.mp3");
+    }
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let asked = now();
+    engine.skip().await.unwrap();
+    next_track(&mut events).await;
+    println!("skipped in {:.3} s", now() - asked);
+    engine.stop().await.unwrap();
+}
+
+/// Twenty seconds each time, the last six under the start of the next one. A cut plays another file.
+struct Mixed(PathBuf, AtomicI64);
+
+#[async_trait]
+impl Program for Mixed {
+    async fn next(&self, _: Option<u64>, cut: bool) -> Option<Item> {
+        let number = self.1.fetch_add(1, Ordering::SeqCst) as u64 + 1;
+        let file = if cut { "signal.mp3" } else { "long.mp3" };
+        let (ends_at, tail) = if cut { (None, 0.) } else { (Some(20.), 6.) };
+        let mix = Mix { seconds: 6., fade_in: false };
+        Some(Item { path: self.0.join(file), number, title: file.into(), ends_at, tail, mix, ..Item::default() })
+    }
+    async fn authorize_live(&self, _: &str, _: &str) -> bool {
+        false
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn a_cut_falls_on_time_between_two_tracks() {
+    let lab = Lab::new("between", 18110);
+    lab.start_icecast();
+    for (file, tone, seconds) in [("long.mp3", 440, 60), ("signal.mp3", 1000, 8)] {
+        let file = lab.config.media.join(file);
+        sh(&format!("ffmpeg -v error -y -f lavfi -i sine={tone}:duration={seconds} {}", file.display()));
+    }
+    let program = Arc::new(Mixed(lab.config.media.clone(), AtomicI64::new(0)));
+    let engine = LiquidsoapEngine::new(lab.config.clone(), program);
+    let mut events = engine.events();
+    engine.start(lab.stream()).await.unwrap();
+    assert_eq!(next_track(&mut events).await.title, "long.mp3");
+    let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+    // The next one would start after 14 seconds, and this one end after 20: before, during, and just after.
+    for (seconds, others) in [(12., 0), (17., 0), (19., 0), (24., 1)] {
+        let started = now();
+        let at = (started + seconds).round() as i64;
+        tokio::time::sleep(Duration::from_secs_f64(at as f64 - now() - (LEAD + 6) as f64)).await;
+        engine.cut(at);
+        for _ in 0..others {
+            assert_eq!(next_track(&mut events).await.title, "long.mp3");
+        }
+        assert_eq!(next_track(&mut events).await.title, "signal.mp3", "{seconds}");
+        let late = now() - at as f64;
+        println!("{late:+.3} s from the time asked, {seconds} s after the start");
+        assert!(late.abs() < 0.5, "{late} s late");
+        assert_eq!(next_track(&mut events).await.title, "long.mp3");
+    }
     engine.stop().await.unwrap();
 }
 

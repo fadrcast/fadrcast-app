@@ -78,3 +78,30 @@ Un créneau diffuse une clock, certains jours, entre deux heures. **Commencer à
 En dehors des créneaux passe la clock choisie dans **Réglages**, ou toute la musique au hasard.
 
 Supprimer une clock supprime ses créneaux : ils sont listés avant de confirmer.
+
+## Interruptions
+
+Une interruption passe à une heure donnée par-dessus la clock, qui reprend ensuite où elle en était : top horaire, page de publicité, flash. Elles se règlent sous la semaine, dans **Planning**.
+
+| Réglage | Effet |
+|---|---|
+| Répéter | revient toutes les N minutes, jusqu'à l'heure choisie |
+| À l'heure pile | coupe le titre en cours, qui n'est pas repris |
+| À la fin du titre en cours | passe avant le titre déjà prévu, qui garde sa place |
+| Un fichier | toujours le même, de n'importe quelle catégorie |
+| Des fichiers d'une playlist | autant que demandé, au hasard ou dans l'ordre ; la place dans la playlist est retenue d'une fois à l'autre |
+| Intro, extro | un fichier avant, un fichier après |
+
+Exemple : chaque jour à 9 h, à la fin du titre en cours, un jingle d'intro, trois publicités, un jingle d'extro.
+
+- Une publicité hors de sa période ne passe pas. S'il ne reste rien à diffuser, l'intro et l'extro ne passent pas non plus. L'écran prévient quand cela arrivera dans les 7 prochains jours.
+- À la même heure, les interruptions se suivent dans l'ordre de la liste, celles à l'heure pile d'abord. Le programme n'est coupé qu'une fois.
+- Pendant un direct, aucune interruption ne passe.
+- Après une panne, une interruption en retard de plus de 3 minutes n'est pas rattrapée.
+- Un créneau à l'heure pile ne coupe pas une interruption : il commence juste après.
+
+## Historique
+
+**Antenne** > **Tout l'historique** liste tout ce qui est passé, avec l'interruption d'origine. Filtrez par type et par dates, puis **Exporter en CSV** : c'est le relevé des passages à remettre à un annonceur.
+
+Les interruptions qui n'ont pas pu passer, à cause d'un direct ou faute de fichier, sont listées dessous. Celles manquées pendant un arrêt du serveur n'y sont pas.

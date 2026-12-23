@@ -1,0 +1,241 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<script lang="ts">
+	import type { InterruptionDetails, Outlook, StepMode, Summary } from '#lib/api.ts';
+	import { call } from '#lib/client.ts';
+	import { ALL_CATEGORIES, CATEGORIES, hour, minutes } from '#lib/format.ts';
+	import { warning } from '#lib/interruptions.ts';
+	import { own } from '#lib/station.svelte.ts';
+	import { attempt } from '#lib/toast.svelte.ts';
+	import Days from './Days.svelte';
+	import Dialog from './Dialog.svelte';
+	import Field from './Field.svelte';
+	import Form from './Form.svelte';
+	import TrackPicker from './TrackPicker.svelte';
+
+	let {
+		interruption,
+		playlists,
+		onclose,
+		onsaved
+	}: {
+		/** Nothing: a new one. */
+		interruption: InterruptionDetails | null;
+		playlists: Summary[];
+		onclose: () => void;
+		onsaved: () => void;
+	} = $props();
+
+	// svelte-ignore state_referenced_locally
+	const old = interruption;
+	let form = $state({
+		name: old?.name ?? '',
+		active: old?.active ?? true,
+		days: [...(old?.days ?? [0, 1, 2, 3, 4, 5, 6])],
+		starts: hour(old?.starts_at ?? 9 * 60),
+		repeats: !!old?.every,
+		every: old?.every ?? 60,
+		until: hour(old?.until ?? 18 * 60),
+		on_time: old?.on_time ?? true,
+		source: old?.playlist_id ? 'playlist' : 'track',
+		track_id: old?.track_id ?? null,
+		playlist_id: old?.playlist_id ?? null,
+		count: old?.count ?? 1,
+		mode: (old?.mode ?? 'shuffle') as StepMode,
+		intro_id: old?.intro_id ?? null,
+		outro_id: old?.outro_id ?? null
+	});
+	let outlook = $state<Outlook>();
+
+	const groups = $derived(
+		ALL_CATEGORIES.map((category) => ({
+			name: CATEGORIES[category].name,
+			playlists: playlists.filter((playlist) => playlist.category === category)
+		})).filter((group) => group.playlists.length)
+	);
+	/** When, and what: enough to know whether there is something to play. */
+	const draft = $derived({
+		days: [...form.days].sort(),
+		starts_at: minutes(form.starts),
+		every: form.repeats ? form.every : null,
+		until: form.repeats ? minutes(form.until) : null,
+		track_id: form.source === 'track' ? form.track_id : null,
+		playlist_id: form.source === 'playlist' ? form.playlist_id : null
+	});
+	$effect(() => {
+		const body = draft;
+		outlook = undefined;
+		if ((!body.track_id && !body.playlist_id) || !body.days.length) return;
+		let current = true;
+		const timer = setTimeout(() => {
+			// A form half filled is not an error yet.
+			call<Outlook>('POST', own('/interruptions/preview'), body)
+				.then((answer) => current && (outlook = answer))
+				.catch(() => {});
+		}, 250);
+		return () => {
+			current = false;
+			clearTimeout(timer);
+		};
+	});
+	const alarm = $derived(outlook && warning(outlook));
+
+	async function save() {
+		const { name, active, on_time, count, mode, intro_id, outro_id } = form;
+		const body = { ...draft, name, active, on_time, count, mode, intro_id, outro_id };
+		await (old
+			? call('PUT', own(`/interruptions/${old.id}`), body)
+			: call('POST', own('/interruptions'), body));
+		onsaved();
+	}
+
+	const remove = () =>
+		attempt(async () => {
+			await call('DELETE', own(`/interruptions/${old!.id}`));
+			onsaved();
+		}, 'Interruption supprimée.');
+</script>
+
+<Dialog title={old ? 'Modifier l’interruption' : 'Nouvelle interruption'} {onclose}>
+	<Form submit={save} label="Enregistrer">
+		{#snippet children({ errors })}
+			<Field label="Nom" placeholder="Flash de 9 h" bind:value={form.name} error={errors.name} />
+			<Days bind:value={form.days} error={errors.days && 'Choisis au moins un jour.'} />
+			<div class="row times">
+				<Field label="Heure" type="time" bind:value={form.starts} error={errors.starts_at} />
+				<label class="check">
+					<input type="checkbox" bind:checked={form.repeats} /><span>Répéter</span>
+				</label>
+				{#if form.repeats}
+					<Field
+						label="Toutes les (min)"
+						type="number"
+						min="1"
+						max="1440"
+						bind:value={form.every}
+						error={errors.every}
+					/>
+					<Field label="Jusqu’à" type="time" bind:value={form.until} error={errors.until} />
+				{/if}
+			</div>
+			<fieldset>
+				<legend>Départ</legend>
+				<label class="check">
+					<input type="radio" bind:group={form.on_time} value={true} />
+					<span>
+						À l’heure pile <small class="muted">Le titre en cours est coupé, et n’est pas repris.</small>
+					</span>
+				</label>
+				<label class="check">
+					<input type="radio" bind:group={form.on_time} value={false} />
+					<span>À la fin du titre en cours</span>
+				</label>
+			</fieldset>
+			<fieldset>
+				<legend>À diffuser</legend>
+				<label class="check">
+					<input type="radio" bind:group={form.source} value="track" /><span>Un fichier</span>
+				</label>
+				<label class="check">
+					<input type="radio" bind:group={form.source} value="playlist" /><span>
+						Des fichiers d’une playlist
+					</span>
+				</label>
+			</fieldset>
+			{#if form.source === 'track'}
+				<TrackPicker
+					label="Fichier"
+					bind:value={form.track_id}
+					title={old?.track_id ? old.source : null}
+					error={errors.track_id}
+				/>
+			{:else}
+				<label class="field">
+					<span>Playlist</span>
+					<select class="input" bind:value={form.playlist_id}>
+						{#each groups as group (group.name)}
+							<optgroup label={group.name}>
+								{#each group.playlists as { id, name } (id)}<option value={id}>{name}</option>{/each}
+							</optgroup>
+						{/each}
+					</select>
+					{#if errors.playlist_id ?? errors.track_id}
+						<span class="error">{errors.playlist_id ?? 'Choisis une playlist.'}</span>
+					{/if}
+				</label>
+				<div class="row times">
+					<Field
+						label="Nombre de fichiers"
+						type="number"
+						min="1"
+						max="100"
+						bind:value={form.count}
+						error={errors.count}
+					/>
+					<label class="field">
+						<span>Ordre</span>
+						<select class="input" bind:value={form.mode}>
+							<option value="shuffle">Au hasard</option>
+							<option value="sequential">Dans l’ordre</option>
+						</select>
+					</label>
+				</div>
+			{/if}
+			{#if alarm}<p class="alarm" role="status">{alarm}</p>{/if}
+			<TrackPicker
+				label="Intro (facultative)"
+				optional
+				bind:value={form.intro_id}
+				title={old?.intro ?? null}
+			/>
+			<TrackPicker
+				label="Extro (facultative)"
+				optional
+				bind:value={form.outro_id}
+				title={old?.outro ?? null}
+			/>
+			<label class="check">
+				<input type="checkbox" bind:checked={form.active} />
+				<span>Active <small class="muted">Décoche pour la mettre en pause.</small></span>
+			</label>
+		{/snippet}
+		{#snippet extra()}
+			{#if old}
+				<button class="button button--danger" type="button" onclick={remove}>Supprimer l’interruption</button>
+			{/if}
+		{/snippet}
+	</Form>
+</Dialog>
+
+<style>
+	fieldset {
+		display: grid;
+		gap: 0.4rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	legend {
+		margin-bottom: 0.3rem;
+		padding: 0;
+		font-weight: 550;
+		font-size: 0.9rem;
+	}
+	.times {
+		align-items: end;
+	}
+	.times :global(.field) {
+		width: 9rem;
+	}
+	.times .check {
+		padding-bottom: 0.6rem;
+	}
+	.alarm {
+		padding: 0.6rem 0.8rem;
+		border-left: 3px solid var(--critical);
+		background: var(--sunken);
+	}
+	.error {
+		color: var(--critical);
+		font-size: 0.87rem;
+	}
+</style>

@@ -6,7 +6,8 @@ use crate::autodj::{AutoDj, Origin, Planner, Request};
 use crate::channels::{Channel, Channels};
 use crate::guard;
 use crate::http::auth::{nobody_yet, setup_code};
-use crate::models::{Dj, Play, Playlist, Slot, Station};
+use crate::interruptions::{self, Watch};
+use crate::models::{Dj, MissReason, Play, Playlist, Slot, Station};
 use fadrcast_core::Error;
 use fadrcast_engine::{Engine, EngineEvent, EngineState, Kind, LiveDoor, TrackStarted};
 use laravel::db;
@@ -109,6 +110,7 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
     let mut events = engine.events();
     let mut status = engine.status();
     let mut schedule = Schedule::default();
+    let mut watch = Watch::default();
     let mut seconds = tokio::time::interval(Duration::from_secs(1));
     let stopping = stopping();
     tokio::pin!(stopping);
@@ -125,9 +127,9 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                 return end_play(station_id).await;
             }
             Some(request) = requests.recv() => match request {
-                Request::Next { after, answer } => {
+                Request::Next { after, cut, answer } => {
                     // Without an answer, the engine plays any file: silence is worse than a wrong track.
-                    let item = planner.next(after).await.unwrap_or_else(|error| {
+                    let item = planner.next(after, cut).await.unwrap_or_else(|error| {
                         tracing::error!(%error, "cannot choose the next track");
                         None
                     });
@@ -135,6 +137,7 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                     let _ = answer.send(item);
                     pulse.beat();
                 }
+                Request::Unreadable(number) => planner.leave_out(number),
                 // Checking a password takes time, on purpose: the next track must not wait for it.
                 Request::Live { user, password, answer } => {
                     let channel = channel.clone();
@@ -149,6 +152,13 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                     Ok(EngineEvent::Track(track)) => carry_on(start_play(station_id, track, autodj).await),
                     Ok(EngineEvent::LiveStarted) => {
                         schedule.live = true;
+                        // They would come hours later.
+                        if planner.has_guests() {
+                            for name in planner.dismiss() {
+                                carry_on(interruptions::note(station_id, &name, MissReason::Live, now()).await);
+                            }
+                            engine.refresh();
+                        }
                         carry_on(start_live(station_id, autodj).await);
                     }
                     Ok(EngineEvent::LiveStopped) => {
@@ -171,6 +181,11 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                 }
             }
             _ = seconds.tick() => {
+                if status.borrow().state == EngineState::Running {
+                    let live = schedule.live;
+                    carry_on(watch.tick(station_id, &mut planner, engine, live, now()).await);
+                }
+                schedule.cut_at = watch.cut_at;
                 if carry_on(schedule.tick(station_id, &mut planner, engine).await) {
                     pulse.beat();
                 }
@@ -193,6 +208,8 @@ struct Schedule {
     minute: i64,
     slot: Option<i64>,
     live: bool,
+    /// When interruptions last cut the program.
+    cut_at: i64,
 }
 
 impl Schedule {
@@ -217,8 +234,14 @@ impl Schedule {
         let Some(slot) = slot.filter(|slot| slot.on_time && changed && !first_time) else {
             return Ok(changed);
         };
-        // The track that follows was already chosen for this slot: its predecessor ends after the start.
-        if current_play(station.id).await?.is_some_and(|play| play.slot_id != Some(slot.id))
+        // An interruption starts right now, and the slot comes after it.
+        if self.cut_at == minute * 60 {
+            return Ok(changed);
+        }
+        // The track that follows was already chosen for this slot: its predecessor ends after the start. An
+        // interruption on air is not cut: advertisers paid for it.
+        let must_leave = |play: Play| play.slot_id != Some(slot.id) && play.interruption.is_none();
+        if current_play(station.id).await?.is_some_and(must_leave)
             && let Err(error) = engine.skip().await
         {
             tracing::warn!(%error, "cannot start the slot on time");
@@ -294,6 +317,7 @@ async fn start_play(station_id: i64, track: TrackStarted, autodj: &AutoDj) -> la
         title,
         artist: track.artist,
         path: track.path,
+        interruption: origin.interruption,
         started_at: now(),
     })
     .await?;

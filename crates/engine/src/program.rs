@@ -9,7 +9,10 @@ use std::path::PathBuf;
 pub trait Program: Send + Sync {
     /// The next item, or `None` to let the engine play any file of the music folder.
     /// `after` is the number of the item on air, if it comes from here. What was chosen since was never heard.
-    async fn next(&self, after: Option<u64>) -> Option<Item>;
+    /// `cut`: it will not wait for the end of that one, so it must start over as much of it as may be.
+    async fn next(&self, after: Option<u64>, cut: bool) -> Option<Item>;
+    /// The engine cannot play the item of this number. It asks again just after.
+    async fn unreadable(&self, _number: u64) {}
     /// Whether this person may take the air live.
     async fn authorize_live(&self, user: &str, password: &str) -> bool;
 }

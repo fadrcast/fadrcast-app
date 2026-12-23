@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import type { ClockDetails, Slot, StationDetails, Summary } from '#lib/api.ts';
+	import type { ClockDetails, InterruptionDetails, Slot, StationDetails, Summary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import { colour, slotTime } from '#lib/clocks.ts';
 	import ClockEditor from '#lib/components/ClockEditor.svelte';
 	import Days from '#lib/components/Days.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import InterruptionEditor from '#lib/components/InterruptionEditor.svelte';
+	import Interruptions from '#lib/components/Interruptions.svelte';
 	import { DAYS, hour, minutes } from '#lib/format.ts';
+	import { marks, when } from '#lib/interruptions.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import { own } from '#lib/station.svelte.ts';
@@ -18,6 +21,9 @@
 	let clocks = $state<ClockDetails[]>([]);
 	let playlists = $state<Summary[]>([]);
 	let creating = $state(false);
+	let interruptions = $state<InterruptionDetails[]>([]);
+	/** `null` for a new one. */
+	let interrupting = $state<InterruptionDetails | null>();
 	let station = $state<StationDetails>();
 	let form = $state<{
 		id: number | null;
@@ -30,10 +36,11 @@
 
 	const load = () =>
 		attempt(async () => {
-			[slots, clocks, playlists, station] = await Promise.all([
+			[slots, clocks, playlists, interruptions, station] = await Promise.all([
 				get<Slot[]>(own('/slots')),
 				get<ClockDetails[]>(own('/clocks')),
 				get<Summary[]>(own('/playlists')),
+				get<InterruptionDetails[]>(own('/interruptions')),
 				get<StationDetails>(own(''))
 			]);
 		});
@@ -54,6 +61,14 @@
 		}
 		return days;
 	});
+
+	const marked = $derived(marks(interruptions));
+
+	/** The one of a mark, or the list when there are several. */
+	function pick(items: InterruptionDetails[]) {
+		if (items.length === 1) interrupting = items[0];
+		else document.getElementById('interruptions')?.scrollIntoView({ behavior: 'smooth' });
+	}
 
 	/** Day and minute at the station, not in the browser. */
 	const here = $derived.by(() => {
@@ -171,6 +186,17 @@
 									<span>{hour(slot.starts_at)} – {hour(slot.ends_at % DAY)}</span>
 								</button>
 							{/each}
+							{#each marked[day] as { from, to, items } (`${items[0]!.id}-${from}`)}
+								<button
+									class={['mark', { span: to > from }]}
+									style:top="{(from / DAY) * 100}%"
+									style:height={to > from ? `${((to - from) / DAY) * 100}%` : null}
+									title={items.map((item) => `${item.name}, ${when(item)}`).join('\n')}
+									onclick={() => pick(items)}
+								>
+									<span>{items.map(({ name }) => name).join(', ')}</span>
+								</button>
+							{/each}
 							{#if here?.day === day}<div class="now" style:top="{(here.minute / DAY) * 100}%"></div>{/if}
 						</div>
 					</div>
@@ -178,7 +204,27 @@
 			</div>
 		</div>
 	{/if}
+	{#if station}
+		<Interruptions
+			{interruptions}
+			timezone={station.timezone}
+			onedit={(interruption) => (interrupting = interruption)}
+			onchange={load}
+		/>
+	{/if}
 </div>
+
+{#if interrupting !== undefined}
+	<InterruptionEditor
+		interruption={interrupting}
+		{playlists}
+		onclose={() => (interrupting = undefined)}
+		onsaved={() => {
+			interrupting = undefined;
+			load();
+		}}
+	/>
+{/if}
 
 {#if form}
 	<Dialog title={form.id ? 'Modifier le créneau' : 'Nouveau créneau'} onclose={() => (form = null)}>
@@ -318,6 +364,45 @@
 	}
 	.slot:hover {
 		background: color-mix(in oklab, var(--colour) 32%, var(--surface));
+	}
+	/* An interruption: a line at its time, or a dashed edge for as long as it repeats. */
+	.mark {
+		position: absolute;
+		inset-inline: 0;
+		display: flex;
+		justify-content: end;
+		height: 0;
+		padding: 0;
+		border: 0;
+		border-top: 2px solid var(--ink-2);
+		background: none;
+		cursor: pointer;
+	}
+	.mark span {
+		align-self: start;
+		max-width: 75%;
+		padding: 0 0.3rem;
+		border-radius: 0 0 0 5px;
+		background: var(--ink-2);
+		color: var(--surface);
+		font-size: 0.7rem;
+		line-height: 1.3;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		overflow: hidden;
+	}
+	.mark.span {
+		inset-inline: auto 0;
+		width: 1rem;
+		border-top: 0;
+		border-right: 5px dashed var(--ink-2);
+	}
+	/* At its end: its start is often that of another one. */
+	.mark.span span {
+		position: absolute;
+		bottom: 0;
+		right: 0;
+		max-width: 6rem;
 	}
 	.now {
 		position: absolute;

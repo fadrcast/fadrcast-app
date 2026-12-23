@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! What plays at a given time, over the clocks: ads, news, time signals.
+
+use crate::audience::now;
+use crate::autodj::Planner;
+use crate::models::{Category, Interruption, MissReason, MissedInterruption, Station, Track};
+use fadrcast_engine::{Engine, LEAD};
+use fadrcast_schedule::{Period, Recurrence, is_open};
+use laravel::db;
+use laravel::model::create;
+use serde::Serialize;
+
+/// Seconds after which an interruption that nobody could play is given up: the server was down, or off the air.
+const LATE: i64 = 180;
+/// Missed interruptions are kept this long, in seconds.
+const MEMORY: i64 = 400 * 86_400;
+
+/// Watches the time while the station is on air.
+#[derive(Default)]
+pub struct Watch {
+    /// Unix time of the last minute that is settled.
+    settled: i64,
+    /// The last minute whose interruptions cut the program.
+    pub cut_at: i64,
+}
+
+impl Watch {
+    /// Called every second. A cut is prepared ahead: it falls on time.
+    pub async fn tick(
+        &mut self,
+        station_id: i64,
+        planner: &mut Planner,
+        engine: &dyn Engine,
+        live: bool,
+        now: i64,
+    ) -> laravel::Result<()> {
+        let ahead = now + LEAD + planner.overlap();
+        let oldest = (now - LATE).max(self.settled) / 60 + 1;
+        let (mut waiting, mut cut_at) = (false, None);
+        // After a pause of the server, only the last time of each one matters: it settles those before.
+        for minute in (oldest..=ahead / 60).rev().map(|minute| minute * 60) {
+            let due = due(station_id, minute).await?;
+            let cut = due.iter().any(|interruption| interruption.on_time);
+            if minute > now && !cut {
+                // Something may still be added, or wait for the end of the track.
+                continue;
+            }
+            self.settled = self.settled.max(minute);
+            if live {
+                miss(&due, minute, MissReason::Live).await?;
+            } else if play(planner, &due, minute).await? {
+                waiting = true;
+                cut_at = cut_at.or(cut.then_some(minute));
+            }
+        }
+        // The program is cut once, whatever comes.
+        if let Some(minute) = cut_at {
+            self.cut_at = minute;
+            engine.cut(minute);
+        } else if waiting {
+            engine.refresh();
+        }
+        Ok(())
+    }
+}
+
+/// The interruptions of this minute that did not happen yet, those on time first.
+async fn due(station_id: i64, at: i64) -> laravel::Result<Vec<Interruption>> {
+    let active = Interruption::query()
+        .filter(Interruption::station_id.eq(station_id) & Interruption::active.eq(true))
+        .filter(Interruption::done_at.lt(at))
+        .order_by(Interruption::on_time.desc())
+        .order_by(Interruption::position.asc())
+        .order_by(Interruption::id.asc())
+        .get()
+        .await?;
+    if active.is_empty() {
+        return Ok(active);
+    }
+    let minute = Station::find_or_fail(station_id).await?.local_minute(at);
+    Ok(active.into_iter().filter(|interruption| interruption.times().is_at(minute)).collect())
+}
+
+/// Hand them to the planner. Returns whether anything plays.
+async fn play(planner: &mut Planner, due: &[Interruption], at: i64) -> laravel::Result<bool> {
+    let mut any = false;
+    let mut empty = Vec::new();
+    // Those on time go before what already waits: the last one first, since each goes to the front.
+    let on_time = due.iter().filter(|interruption| interruption.on_time).rev();
+    let others = due.iter().filter(|interruption| !interruption.on_time);
+    for interruption in on_time.chain(others) {
+        if planner.invite(interruption, at, interruption.on_time).await? {
+            any = true;
+            done(interruption.id, at).await?;
+        } else {
+            empty.push(interruption.clone());
+        }
+    }
+    miss(&empty, at, MissReason::Empty).await?;
+    Ok(any)
+}
+
+async fn done(id: i64, at: i64) -> laravel::Result<()> {
+    db::query!("UPDATE interruptions SET done_at = {at} WHERE id = {id}").update().await?;
+    Ok(())
+}
+
+async fn miss(missed: &[Interruption], at: i64, reason: MissReason) -> laravel::Result<()> {
+    for Interruption { id, station_id, name, .. } in missed {
+        done(*id, at).await?;
+        note(*station_id, name, reason, at).await?;
+    }
+    Ok(())
+}
+
+/// Remember what did not play.
+pub async fn note(station_id: i64, name: &str, reason: MissReason, due_at: i64) -> laravel::Result<()> {
+    tracing::info!(name, ?reason, "interruption missed");
+    MissedInterruption::query().filter(MissedInterruption::due_at.lt(due_at - MEMORY)).delete().await?;
+    create!(MissedInterruption { station_id, name, reason, due_at }).await?;
+    Ok(())
+}
+
+/// Unix time of the next one, after what already happened.
+pub fn next_at(interruption: &Interruption, station: &Station, now: i64) -> Option<i64> {
+    let waits = interruption.times().waits(station.local_minute(now));
+    let mut times = waits.into_iter().map(|wait| station.later(now, wait));
+    times.find(|time| *time > interruption.done_at).filter(|_| interruption.active)
+}
+
+/// The seven days to come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
+pub struct Outlook {
+    /// How many times it happens.
+    pub times: usize,
+    /// How many of those have no file to play: gone, or ads out of their periods.
+    pub empty: usize,
+}
+
+pub async fn outlook(
+    station: &Station,
+    times: &Recurrence,
+    track_id: Option<i64>,
+    playlist_id: Option<i64>,
+) -> laravel::Result<Outlook> {
+    #[derive(db::FromRow)]
+    struct Row {
+        category: Category,
+        periods: db::Json<Vec<Period>>,
+    }
+    let rows = db::query!(
+        "SELECT category, periods FROM tracks WHERE NOT missing AND error IS NULL
+         AND (id = {track_id} OR id IN (SELECT track_id FROM playlist_tracks WHERE playlist_id = {playlist_id}))"
+    )
+    .select_as::<Row>()
+    .await?;
+    let now = now();
+    let waits = times.waits(station.local_minute(now));
+    let is_empty = |wait: &&u32| {
+        let at = station.local(station.later(now, **wait));
+        !rows.iter().any(|row| row.category != Category::Ad || is_open(&row.periods, at))
+    };
+    Ok(Outlook { times: waits.len(), empty: waits.iter().filter(is_empty).count() })
+}
+
+impl Track {
+    /// Whether it may start at this time, for its periods.
+    pub fn is_open(&self, at: laravel::time::civil::DateTime) -> bool {
+        self.category != Category::Ad || is_open(&self.periods, at)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::autodj::Origin;
+    use crate::models::{Playlist, PlaylistTrack, StepMode};
+    use fadrcast_engine::{EngineEvent, EngineStatus, Kind, Stream};
+    use laravel::testing::prelude::*;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+    use tokio::sync::{broadcast, watch};
+
+    /// Notes what it is asked.
+    #[derive(Default)]
+    struct Notes(Mutex<Vec<String>>);
+
+    #[async_trait::async_trait]
+    impl Engine for Notes {
+        async fn start(&self, _: Stream) -> fadrcast_core::Result<()> {
+            Ok(())
+        }
+        async fn stop(&self) -> fadrcast_core::Result<()> {
+            Ok(())
+        }
+        async fn skip(&self) -> fadrcast_core::Result<()> {
+            Ok(())
+        }
+        fn cut(&self, at: i64) {
+            self.0.lock().unwrap().push(format!("cut {}", at - TEN));
+        }
+        fn refresh(&self) {
+            self.0.lock().unwrap().push("refresh".into());
+        }
+        fn status(&self) -> watch::Receiver<EngineStatus> {
+            watch::channel(EngineStatus::default()).1
+        }
+        fn events(&self) -> broadcast::Receiver<EngineEvent> {
+            broadcast::channel(1).1
+        }
+    }
+
+    /// Monday 5 January 2026 at 10:00, in UTC.
+    const TEN: i64 = 1_767_607_200;
+
+    struct Lab {
+        folder: PathBuf,
+        planner: Planner,
+        watch: Watch,
+        engine: Notes,
+        last: Option<u64>,
+    }
+
+    impl Lab {
+        async fn new(name: &str) -> laravel::Result<Self> {
+            let mut station = crate::testing::station().await?;
+            laravel::model::update!(station { timezone: "UTC", crossfade: 3. }).await?;
+            let folder = std::env::temp_dir().join(format!("fadrcast-interruptions-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&folder)?;
+            let planner = Planner::new(station.id, folder.clone());
+            Ok(Self { folder, planner, watch: Watch::default(), engine: Notes::default(), last: None })
+        }
+
+        async fn track(&self, name: &str, category: Category) -> laravel::Result<i64> {
+            std::fs::write(self.folder.join(name), "")?;
+            let track = create!(Track {
+                station_id: 1,
+                path: name,
+                title: name,
+                category,
+                duration_ms: 30_000,
+                size: 0,
+                modified_at: 0,
+                fingerprint: name,
+                added_at: 0,
+            });
+            Ok(track.await?.id)
+        }
+
+        async fn playlist(&self, tracks: &[i64]) -> laravel::Result<i64> {
+            let id = create!(Playlist { station_id: 1, name: "Ads", category: Category::Ad }).await?.id;
+            for (position, track_id) in tracks.iter().enumerate() {
+                create!(PlaylistTrack { playlist_id: id, track_id: *track_id, position: position as i64 }).await?;
+            }
+            Ok(id)
+        }
+
+        /// The next one goes on air.
+        async fn next(&mut self, cut: bool) -> laravel::Result<(String, f64)> {
+            let item = self.planner.next(self.last, cut).await?.expect("something to play");
+            self.last = Some(item.number);
+            let origin = Origin::parse(&item.origin);
+            assert_eq!(origin.interruption.is_some(), item.kind != Kind::Music, "{}", item.title);
+            Ok((item.title, item.mix.seconds))
+        }
+
+        async fn titles(&mut self, count: usize) -> laravel::Result<Vec<String>> {
+            let mut titles = Vec::new();
+            for _ in 0..count {
+                titles.push(self.next(false).await?.0);
+            }
+            Ok(titles)
+        }
+
+        /// What the engine is asked at this time, in seconds after ten.
+        async fn tick(&mut self, at: i64, live: bool) -> laravel::Result<Vec<String>> {
+            self.watch.tick(1, &mut self.planner, &self.engine, live, TEN + at).await?;
+            Ok(std::mem::take(&mut self.engine.0.lock().unwrap()))
+        }
+    }
+
+    const NOTHING: [&str; 0] = [];
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn a_page_of_ads_passes_before_the_track_that_was_ready(_app: Application) -> laravel::Result<()> {
+        let mut lab = Lab::new("page").await?;
+        for name in ["song 1", "song 2", "song 3", "song 4"] {
+            lab.track(name, Category::Music).await?;
+        }
+        let mut ads = Vec::new();
+        for name in ["ad 1", "ad 2", "ad 3", "ad 4"] {
+            ads.push(lab.track(name, Category::Ad).await?);
+        }
+        let (intro, outro) = (lab.track("intro", Category::Jingle).await?, lab.track("outro", Category::Jingle).await?);
+        create!(Interruption {
+            station_id: 1,
+            name: "Page",
+            days: vec![0],
+            starts_at: 600,
+            every: Some(1),
+            until: Some(601),
+            on_time: false,
+            playlist_id: Some(lab.playlist(&ads).await?),
+            count: 3,
+            mode: StepMode::Sequential,
+            intro_id: Some(intro),
+            outro_id: Some(outro),
+        })
+        .await?;
+
+        lab.titles(1).await?;
+        // This one is ready: it does not go on air yet.
+        let ready = lab.planner.next(lab.last, false).await?.expect("a song").title;
+        assert_eq!(lab.tick(-1, false).await?, NOTHING, "it waits for the end of the track: no need to be early");
+        assert_eq!(lab.tick(0, false).await?, ["refresh"]);
+        assert_eq!(lab.tick(1, false).await?, NOTHING, "once is enough");
+        assert_eq!(lab.titles(6).await?, ["intro", "ad 1", "ad 2", "ad 3", "outro", ready.as_str()]);
+        lab.titles(1).await?;
+        assert_eq!(lab.tick(60, false).await?, ["refresh"]);
+        assert_eq!(lab.titles(5).await?, ["intro", "ad 4", "ad 1", "ad 2", "outro"], "in order, from one to the next");
+        assert_eq!(lab.tick(120, false).await?, NOTHING);
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn two_at_the_same_time_cut_the_program_once(_app: Application) -> laravel::Result<()> {
+        let mut lab = Lab::new("cut").await?;
+        lab.track("song", Category::Music).await?;
+        for (position, name) in [(2, "news"), (1, "signal"), (0, "later")] {
+            create!(Interruption {
+                station_id: 1,
+                name,
+                days: vec![0],
+                starts_at: 600,
+                on_time: name != "later",
+                track_id: Some(lab.track(name, Category::Podcast).await?),
+                position,
+            })
+            .await?;
+        }
+        lab.titles(1).await?;
+        lab.planner.next(lab.last, false).await?;
+        lab.last = Some(2);
+        lab.planner.next(lab.last, false).await?;
+        assert_eq!(lab.planner.overlap(), 3, "the song on air is on its way for three seconds more");
+        assert_eq!(lab.tick(-6, false).await?, NOTHING);
+        assert_eq!(lab.tick(-5, false).await?, ["cut 0"]);
+        assert_eq!(lab.tick(-4, false).await?, NOTHING);
+        assert_eq!(lab.watch.cut_at, TEN);
+        assert_eq!(lab.next(true).await?, ("signal".into(), 3.), "over all that is left of the song");
+        assert_eq!(lab.titles(3).await?, ["news", "later", "song"]);
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn what_cannot_play_is_noted_and_never_caught_up_too_late(_app: Application) -> laravel::Result<()> {
+        let mut lab = Lab::new("missed").await?;
+        lab.track("song", Category::Music).await?;
+        let closed = lab.track("closed", Category::Ad).await?;
+        let mut ad = Track::find_or_fail(closed).await?;
+        let past = Period { ends_on: Some("2025-12-31".parse().unwrap()), ..Period::default() };
+        laravel::model::update!(ad { periods: vec![past] }).await?;
+        let intro = lab.track("intro", Category::Jingle).await?;
+        let signal = lab.track("signal", Category::Jingle).await?;
+        create!(Interruption {
+            station_id: 1,
+            name: "Closed",
+            days: vec![0],
+            starts_at: 600,
+            track_id: Some(closed),
+            intro_id: Some(intro),
+        })
+        .await?;
+        create!(Interruption {
+            station_id: 1,
+            name: "Signal",
+            days: vec![0],
+            starts_at: 601,
+            every: Some(1),
+            until: Some(610),
+            track_id: Some(signal),
+        })
+        .await?;
+        let missed = async || -> laravel::Result<Vec<(String, MissReason, i64)>> {
+            let missed = MissedInterruption::query().order_by(MissedInterruption::id.asc()).get().await?;
+            Ok(missed.into_iter().map(|missed| (missed.name, missed.reason, missed.due_at - TEN)).collect())
+        };
+        lab.titles(1).await?;
+        assert_eq!(lab.tick(0, false).await?, NOTHING, "not even the intro");
+        assert_eq!(lab.titles(1).await?, ["song"]);
+        assert_eq!(missed().await?, [("Closed".into(), MissReason::Empty, 0)]);
+        assert_eq!(lab.tick(60, true).await?, NOTHING);
+        assert_eq!(missed().await?[1..], [("Signal".into(), MissReason::Live, 60)]);
+
+        // The server comes back at 10:06:30: only the last one is worth playing.
+        lab.watch = Watch::default();
+        assert_eq!(lab.tick(390, false).await?, ["cut 360"]);
+        // It restarts at once: nothing plays twice.
+        lab.watch = Watch::default();
+        assert_eq!(lab.tick(395, false).await?, NOTHING);
+        assert_eq!(lab.planner.dismiss(), ["Signal"]);
+        // It comes back four minutes after the last time.
+        lab.watch = Watch::default();
+        assert_eq!(lab.tick(610 - 600 + 14 * 60, false).await?, NOTHING);
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn the_outlook_counts_the_times_without_a_file(_app: Application) -> laravel::Result<()> {
+        let lab = Lab::new("outlook").await?;
+        let station = Station::find_or_fail(1).await?;
+        let id = lab.track("ad", Category::Ad).await?;
+        let mut ad = Track::find_or_fail(id).await?;
+        let mondays = Period { days: vec![0], ..Period::default() };
+        laravel::model::update!(ad { periods: vec![mondays] }).await?;
+        let times = Recurrence { days: vec![0, 1, 2], starts_at: 600, repeat: Some((60, 660)) };
+        assert_eq!(outlook(&station, &times, Some(id), None).await?, Outlook { times: 6, empty: 4 });
+        assert_eq!(outlook(&station, &times, None, None).await?, Outlook { times: 6, empty: 6 });
+        Ok(())
+    }
+}

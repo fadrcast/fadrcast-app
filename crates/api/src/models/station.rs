@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::models::{Clock, Dj, Playlist, Slot, Track};
+use crate::models::{Clock, Dj, Interruption, Playlist, Slot, Track};
 use laravel::db;
 use laravel::model::{HasMany, model};
 use laravel::time::civil::{Date, DateTime};
@@ -62,6 +62,9 @@ pub struct Station {
     pub slots: HasMany<Slot>,
     #[has_many]
     #[cfg_attr(test, ts(skip))]
+    pub interruptions: HasMany<Interruption>,
+    #[has_many]
+    #[cfg_attr(test, ts(skip))]
     pub djs: HasMany<Dj>,
 }
 
@@ -105,6 +108,14 @@ impl Station {
         at.in_tz(&self.timezone).or_else(|_| at.in_tz("UTC")).expect("UTC always exists").datetime()
     }
 
+    /// The Unix time at this distance, in minutes, on the clock of the station: days do not all last 24 hours.
+    pub fn later(&self, at: i64, minutes: u32) -> i64 {
+        let start = self.local(at - at.rem_euclid(60));
+        let later = start.checked_add(i64::from(minutes).minutes()).unwrap_or(start);
+        let zoned = later.in_tz(&self.timezone).or_else(|_| later.in_tz("UTC"));
+        zoned.map_or(at, |later| later.timestamp().as_second())
+    }
+
     /// Minute of the week at this Unix time, in the time zone of the station.
     pub fn local_minute(&self, at: i64) -> u32 {
         let local = self.local(at);
@@ -124,6 +135,7 @@ mod tests {
         // Monday 2026-03-23 and Monday 2026-03-30, both at 08:00 UTC, before and after the change of hour.
         assert_eq!(station.local_minute(1_774_252_800), 9 * 60);
         assert_eq!(station.local_minute(1_774_252_800 + 7 * 86_400), 10 * 60);
+        assert_eq!(station.later(1_774_252_830, 7 * 1440), 1_774_252_800 + 7 * 86_400 - 3600);
         Ok(())
     }
 }

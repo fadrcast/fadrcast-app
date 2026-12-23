@@ -2,6 +2,7 @@
 mod clock;
 mod dj;
 mod installation;
+mod interruption;
 mod listener_session;
 mod play;
 mod playlist;
@@ -14,6 +15,7 @@ mod user;
 pub use clock::{Clock, ClockStep, StepMode};
 pub use dj::Dj;
 pub use installation::{EmailLink, Installation, Purpose, Registration};
+pub use interruption::{Interruption, MissReason, MissedInterruption};
 pub use listener_session::ListenerSession;
 pub use play::Play;
 pub use playlist::{Playlist, PlaylistTrack};

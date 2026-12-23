@@ -15,6 +15,8 @@ pub struct Play {
     /// `music`, `jingle`, `podcast`, `ad` or `live`.
     #[cfg_attr(test, ts(type = "Category | \"live\""))]
     pub kind: String,
+    /// Name of the interruption that asked for it.
+    pub interruption: Option<String>,
     pub title: String,
     pub artist: Option<String>,
     #[serde(skip)]
