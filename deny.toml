@@ -1,0 +1,34 @@
+# Checked with `cargo deny check`: https://embarkstudios.github.io/cargo-deny
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+# Every licence here may be combined with the AGPL-3.0.
+[licenses]
+version = 2
+allow = [
+    "AGPL-3.0-only",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+multiple-versions = "allow"
+# It links another version of SQLite than Laravel Rust does.
+deny = ["sqlx"]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
