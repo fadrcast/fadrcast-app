@@ -71,7 +71,9 @@ impl IcecastConfig {
   </authentication>
   <listen-socket id="main">
     <port>{port}</port>
-    <bind-address>{bind}</bind-address>{trusted}
+    <bind-address>{bind}</bind-address>
+    <!-- 5 by default: when many listeners arrive together, some wait for a minute. 128 at most. -->
+    <listen-backlog>128</listen-backlog>{trusted}
   </listen-socket>{proxies}
   <http-headers>
     <header type="cors" name="Access-Control-Allow-Origin" />
