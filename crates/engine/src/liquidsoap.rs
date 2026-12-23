@@ -12,6 +12,7 @@ use serde::Deserialize;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::{Child, Command};
@@ -35,6 +36,8 @@ pub struct LiquidsoapConfig {
     pub icecast: IcecastConfig,
     /// Lets people take the air with a broadcasting software.
     pub live: Option<LiveConfig>,
+    /// Go to the next track after this much silence, and say so. Without it, silence goes unnoticed.
+    pub max_silence: Option<Duration>,
     /// How long the stream may take to be reachable after a start.
     pub start_timeout: Duration,
 }
@@ -56,6 +59,7 @@ impl LiquidsoapConfig {
             media: "/music".into(),
             icecast: IcecastConfig::for_tests(),
             live: None,
+            max_silence: Some(Duration::from_secs(15)),
             start_timeout: Duration::from_secs(1),
         }
     }
@@ -79,6 +83,8 @@ struct Shared {
     received: Arc<Mutex<mpsc::Receiver<ControlCommand>>>,
     status: watch::Sender<EngineStatus>,
     events: broadcast::Sender<EngineEvent>,
+    /// Whether a person has the air.
+    live: AtomicBool,
 }
 
 impl LiquidsoapEngine {
@@ -93,6 +99,7 @@ impl LiquidsoapEngine {
                 received: Arc::new(Mutex::new(received)),
                 status: watch::Sender::new(EngineStatus::default()),
                 events: broadcast::Sender::new(64),
+                live: AtomicBool::new(false),
             }),
             supervisor: Mutex::new(None),
         }
@@ -177,9 +184,21 @@ impl Shared {
                 Some(message) => tracing::warn!(?state, message, "engine"),
                 None => tracing::info!(?state, "engine"),
             }
+            if state != EngineState::Running {
+                status.silent = false;
+            }
             status.state = state;
             status.message = message;
             true
+        });
+    }
+
+    fn set_silent(&self, silent: bool) {
+        self.status.send_if_modified(|status| {
+            if silent {
+                tracing::warn!("nothing can be heard on the stream");
+            }
+            std::mem::replace(&mut status.silent, silent) != silent
         });
     }
 
@@ -245,7 +264,15 @@ impl Shared {
         if let Some((_, event)) = line.split_once(EVENT_PREFIX) {
             match parse_event(event) {
                 // Nobody listening to the events is fine.
-                Some(event) => drop(self.events.send(event)),
+                Some(Report::Event(event)) => {
+                    match event {
+                        EngineEvent::LiveStarted => self.live.store(true, Ordering::Relaxed),
+                        EngineEvent::LiveStopped => self.live.store(false, Ordering::Relaxed),
+                        EngineEvent::Track(_) => {}
+                    }
+                    drop(self.events.send(event));
+                }
+                Some(Report::Silence(silent)) => self.set_silent(silent),
                 None => tracing::warn!(line, "unreadable event from Liquidsoap"),
             }
             return None;
@@ -274,11 +301,25 @@ impl Shared {
             forward_lines(output, sender);
         }
         let mut last_error = None;
+        self.live.store(false, Ordering::Relaxed);
+        let mut silence = tokio::time::interval(self.config.max_silence.unwrap_or(Duration::from_secs(3600)));
         let watcher = self.watch_mount();
         tokio::pin!(watcher);
         let exit = loop {
             tokio::select! {
-                Some(line) = lines.recv() => last_error = self.read_line(line).or(last_error),
+                Some(line) = lines.recv() => {
+                    let before = self.status.borrow().silent;
+                    last_error = self.read_line(line).or(last_error);
+                    if self.status.borrow().silent && !before {
+                        silence.reset_immediately();
+                    }
+                }
+                // The next track may be silent too: insist. A silent person may have good reasons.
+                _ = silence.tick() => {
+                    if self.status.borrow().silent && !self.live.load(Ordering::Relaxed) {
+                        let _ = self.commands.try_send(ControlCommand::Skip);
+                    }
+                }
                 exit = child.wait() => break exit,
                 // The sender is dropped with the engine: same thing as a stop.
                 _ = &mut *stop => {
@@ -300,7 +341,14 @@ impl Shared {
     }
 }
 
-fn parse_event(json: &str) -> Option<EngineEvent> {
+/// What the script says.
+#[derive(Debug, PartialEq, Eq)]
+enum Report {
+    Event(EngineEvent),
+    Silence(bool),
+}
+
+fn parse_event(json: &str) -> Option<Report> {
     #[derive(Deserialize)]
     struct Event {
         event: String,
@@ -314,16 +362,18 @@ fn parse_event(json: &str) -> Option<EngineEvent> {
     // The log of Liquidsoap sometimes continues on the same line.
     let event = serde_json::Deserializer::from_str(json).into_iter::<Event>().next()?.ok()?;
     match event.event.as_str() {
-        "track" => Some(EngineEvent::Track(TrackStarted {
+        "track" => Some(Report::Event(EngineEvent::Track(TrackStarted {
             track_id: event.id.parse().ok(),
             playlist_id: event.playlist.parse().ok(),
             kind: Kind::parse(&event.kind),
             title: event.title,
             artist: Some(event.artist).filter(|artist| !artist.is_empty()),
             path: event.path,
-        })),
-        "live_started" => Some(EngineEvent::LiveStarted),
-        "live_stopped" => Some(EngineEvent::LiveStopped),
+        }))),
+        "live_started" => Some(Report::Event(EngineEvent::LiveStarted)),
+        "live_stopped" => Some(Report::Event(EngineEvent::LiveStopped)),
+        "silence_started" => Some(Report::Silence(true)),
+        "silence_stopped" => Some(Report::Silence(false)),
         _ => None,
     }
 }
@@ -382,7 +432,7 @@ mod tests {
             path: "/a.mp3".into(),
             ..TrackStarted::default()
         };
-        assert_eq!(parse_event(line), Some(EngineEvent::Track(expected)));
+        assert_eq!(parse_event(line), Some(Report::Event(EngineEvent::Track(expected))));
         assert_eq!(parse_event("{\"event\":"), None);
     }
 }

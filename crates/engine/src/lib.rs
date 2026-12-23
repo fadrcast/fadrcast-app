@@ -51,6 +51,8 @@ pub struct EngineStatus {
     pub state: EngineState,
     /// Why the stream is down, when it is.
     pub message: Option<String>,
+    /// The stream is up, but nobody has heard anything on it for a while.
+    pub silent: bool,
     /// Times the audio process was relaunched since the last start.
     pub restarts: u32,
 }

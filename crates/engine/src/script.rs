@@ -39,8 +39,14 @@ pub fn liquidsoap_script(backup: &Path, config: &LiquidsoapConfig) -> String {
             .replace("{mount}", &quoted(live.mount.trim_start_matches('/'))),
         None => String::new(),
     };
+    let silence = match config.max_silence {
+        // The language wants a decimal point.
+        Some(limit) => SILENCE.replace("{seconds}", &format!("{:?}", limit.as_secs_f64())),
+        None => String::new(),
+    };
     SCRIPT
         .replace("{live}", &live)
+        .replace("{silence}", &silence)
         .replace("{control_variable}", &quoted(CONTROL_VARIABLE))
         .replace("{prefix}", &quoted(EVENT_PREFIX))
         .replace("{password_variable}", &quoted(PASSWORD_VARIABLE))
@@ -54,6 +60,7 @@ pub fn liquidsoap_script(backup: &Path, config: &LiquidsoapConfig) -> String {
 
 const SCRIPT: &str = include_str!("radio.liq");
 const LIVE: &str = include_str!("live.liq");
+const SILENCE: &str = include_str!("silence.liq");
 
 #[cfg(test)]
 mod tests {
@@ -76,7 +83,18 @@ mod tests {
         config.icecast.station_name = "{backup} radio".into();
         let script = liquidsoap_script(Path::new("/music/list.m3u"), &config);
         assert!(script.contains("name=\"{backup} radio\""));
-        for name in ["{live}", "_variable}", "{prefix}", "{port}", "{mount}", "{bind}", "{host}", "{name}"] {
+        for name in [
+            "{live}",
+            "{silence}",
+            "{seconds}",
+            "_variable}",
+            "{prefix}",
+            "{port}",
+            "{mount}",
+            "{bind}",
+            "{host}",
+            "{name}",
+        ] {
             assert!(!script.contains(name), "{name}");
         }
     }

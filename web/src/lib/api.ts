@@ -23,6 +23,10 @@ export type EngineStatus = { state: EngineState,
  */
 message: string | null, 
 /**
+ * The stream is up, but nobody has heard anything on it for a while.
+ */
+silent: boolean, 
+/**
  * Times the audio process was relaunched since the last start.
  */
 restarts: number, };

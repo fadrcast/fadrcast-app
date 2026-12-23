@@ -36,8 +36,8 @@ end
 program = request.dynamic(id="program", prefetch=1, retry_delay=3., next)
 backup = playlist(id="backup", mode="randomize", mime_type="audio/x-mpegurl", {backup})
 backup = metadata.map(fun (m) -> m["title"] == "" ? [("title", title_from_path(m["filename"]))] : [], backup)
-radio = fallback(id="automation", track_sensitive=true, [program, backup])
-radio = amplify(1., override="fadrcast_gain", radio)
+automation = fallback(id="automation", track_sensitive=true, [program, backup])
+radio = amplify(1., override="fadrcast_gain", automation)
 
 # Mix the end of a track with the start of the next, for as long as both allow it.
 def mixed_for(m) =
@@ -55,11 +55,12 @@ radio = cross(duration=0., transition, radio)
 {live}
 radio.on_metadata(synchronous=false, fun (m) -> report("track", m))
 radio = mksafe(radio)
+{silence}
 
 def obey() =
   command = ask(timeout=40., "commands")
   if command == "skip" then
-    program.skip()
+    automation.skip()
   elsif command == "refresh" then
     program.set_queue([])
   end

@@ -69,6 +69,15 @@
 			<p class="problem" role="alert">
 				Le flux est coupé : {now.engine.message}. Fadrcast réessaie tout seul.
 			</p>
+		{:else if now.engine.silent}
+			<p class="problem" role="alert">
+				On n’entend plus rien sur le flux.
+				{#if onAir?.kind === 'live'}
+					Vérifie le micro ou le logiciel de la personne en direct.
+				{:else}
+					Fadrcast passe au morceau suivant.
+				{/if}
+			</p>
 		{/if}
 
 		<div class="grid">

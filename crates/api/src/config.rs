@@ -25,9 +25,15 @@ pub struct Radio {
     /// Command that runs a Liquidsoap script.
     #[env("LIQUIDSOAP_COMMAND", default = "liquidsoap")]
     pub liquidsoap_command: String,
-    /// Go on air as soon as the server starts.
-    #[env("ENGINE_AUTOSTART", default = false)]
-    pub autostart: bool,
+    /// Seconds of silence before going to the next track. 0 to let silence last.
+    #[env("SILENCE_SECONDS", default = 15)]
+    pub silence_seconds: u64,
+    /// Told when the stream stays down or silent, and when it is back: Slack, Discord, Mattermost or a script.
+    #[env("ALERT_WEBHOOK_URL")]
+    pub alert_webhook_url: Option<String>,
+    /// Daily copies of the database to keep. 0 to make none.
+    #[env("BACKUP_KEEP", default = 7)]
+    pub backup_keep: usize,
     /// How long the stream may take to be reachable.
     #[env("ENGINE_START_TIMEOUT", seconds, default = 20)]
     pub start_timeout: ExactDuration,
@@ -125,6 +131,7 @@ impl Radio {
                 }),
                 None => None,
             },
+            max_silence: (self.silence_seconds > 0).then(|| Duration::from_secs(self.silence_seconds)),
             start_timeout: Duration::from_secs(self.start_timeout.as_secs()),
         })
     }

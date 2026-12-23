@@ -52,6 +52,30 @@ impl Program for Numbered {
     }
 }
 
+/// Plays these files once, in order.
+struct Listed(Mutex<Vec<PathBuf>>);
+
+#[async_trait]
+impl Program for Listed {
+    async fn next(&self) -> Option<Item> {
+        let mut files = self.0.lock().unwrap();
+        let path = (!files.is_empty()).then(|| files.remove(0))?;
+        Some(Item {
+            path,
+            track_id: 1,
+            playlist_id: None,
+            kind: Kind::Music,
+            title: "Listed".into(),
+            artist: None,
+            gain: 0.,
+            crossfade: 0.,
+        })
+    }
+    async fn authorize_live(&self, _: &str, _: &str) -> bool {
+        false
+    }
+}
+
 async fn next_event(events: &mut Receiver<EngineEvent>) -> EngineEvent {
     tokio::time::timeout(Duration::from_secs(20), events.recv()).await.expect("no event").unwrap()
 }
@@ -106,6 +130,7 @@ impl Lab {
                 max_listeners: 10,
             },
             live: None,
+            max_silence: None,
             start_timeout: Duration::from_secs(20),
         };
         let lab = Self { config, icecast_container: format!("fadrcast-it-{name}"), folder };
@@ -222,6 +247,40 @@ async fn recovers_when_liquidsoap_dies() {
     wait_for(&engine, EngineState::Running).await;
     println!("back on air {:?} after the crash", killed.elapsed());
     assert_eq!(engine.status().borrow().restarts, 1);
+    engine.stop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn silence_and_broken_files_do_not_stay_on_air() {
+    let mut lab = Lab::new("silence", 18107);
+    lab.config.max_silence = Some(Duration::from_secs(2));
+    lab.start_icecast();
+    // Out of the music folder: they are chosen, never picked for want of anything else.
+    std::fs::create_dir_all(&lab.config.data).unwrap();
+    let silent = lab.config.data.join("silent.mp3");
+    sh(&format!("ffmpeg -v error -f lavfi -i anullsrc -t 60 {}", silent.display()));
+    let broken = lab.config.data.join("broken.mp3");
+    std::fs::write(&broken, vec![0x55; 200_000]).unwrap();
+    let sound = lab.config.media.join("second_track.mp3");
+
+    // The chosen files first, then silence twice in a row: both are cut short.
+    let program = Arc::new(Listed(Mutex::new(vec![broken, silent.clone(), silent.clone(), sound])));
+    let engine = LiquidsoapEngine::new(lab.config.clone(), program);
+    let mut events = engine.events();
+    let mut status = engine.status();
+    engine.start().await.unwrap();
+    // Any other file covers the time to ask again.
+    let mut heard = Vec::new();
+    while heard.iter().filter(|path| **path == silent).count() < 2 {
+        heard.push(PathBuf::from(next_track(&mut events).await.path));
+    }
+    let asked = Instant::now();
+    assert!(next_track(&mut events).await.path.ends_with("second_track.mp3"), "{heard:?}");
+    assert!(asked.elapsed() < Duration::from_secs(8), "silence lasted {:?}", asked.elapsed());
+    assert!(!heard.iter().any(|path| path.ends_with("broken.mp3")));
+    tokio::time::timeout(Duration::from_secs(5), status.wait_for(|status| !status.silent)).await.unwrap().unwrap();
+    assert_eq!(engine.status().borrow().restarts, 0);
     engine.stop().await.unwrap();
 }
 
