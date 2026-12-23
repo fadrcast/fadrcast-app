@@ -9,7 +9,12 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
 pub fn configure() -> ApplicationBuilder {
-    Application::configure().with_routing(|routing, _| {
-        routing.routes(routes::routes);
-    })
+    Application::configure()
+        .with_routing(|routing, _| {
+            routing.routes(routes::routes);
+        })
+        .with_middleware(|middleware, _| {
+            // The reverse proxy runs on the same machine: read the client IP and scheme from it.
+            middleware.trust_proxies(["127.0.0.1"]);
+        })
 }
