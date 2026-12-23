@@ -1,5 +1,7 @@
 use crate::http::auth::{self, admins_only};
-use crate::http::{djs, engine, events, history, interface, library, now, playlists, slots, station, tracks, users};
+use crate::http::{
+    djs, engine, events, history, interface, library, now, playlists, slots, station, statistics, tracks, users,
+};
 use laravel::auth::Authenticate;
 use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
@@ -62,6 +64,9 @@ fn editors(route: &mut Router) {
     route.delete("/slots/{slot}", slots::destroy);
 
     route.get("/station", station::show);
+
+    route.get("/statistics", statistics::audience);
+    route.get("/statistics/programming", statistics::programming);
 }
 
 fn admins(route: &mut Router) {

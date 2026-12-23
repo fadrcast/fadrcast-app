@@ -14,6 +14,11 @@ impl Countries {
             .map_err(|e| Error::Config(format!("cannot read the country database {}: {e}", file.display())))
     }
 
+    /// Who made it, such as `DBIP-Country-Lite`.
+    pub fn source(&self) -> &str {
+        &self.0.metadata().database_type
+    }
+
     /// ISO 3166-1 code of the country, such as `FR`.
     pub fn code(&self, ip: IpAddr) -> Option<String> {
         #[derive(serde::Deserialize)]

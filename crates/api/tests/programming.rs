@@ -1,4 +1,4 @@
-use app::testing::{admin, create};
+use app::testing::{admin, create, editor};
 use laravel::db::{self, values};
 use laravel::testing::prelude::*;
 
@@ -180,5 +180,27 @@ async fn a_dj_account_never_shows_its_password(app: Application) -> laravel::Res
         .await
         .assert_ok()
         .assert_json(json!({ "enabled": false }));
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn statistics_answer_even_without_a_listener(app: Application) -> laravel::Result<()> {
+    let editor = editor().await?;
+    app.get("/api/statistics")
+        .acting_as(&editor)
+        .await
+        .assert_ok()
+        .assert_json_path("current.listens", 0)
+        .assert_json_path("unit", "day")
+        .assert_json_count_at("periods", 7)
+        .assert_json_count_at("retention", 0);
+    app.get("/api/statistics?from=2024-01-01&to=2026-12-01")
+        .acting_as(&editor)
+        .await
+        .assert_ok()
+        .assert_json_path("unit", "month");
+    app.get("/api/statistics?from=2026-12-02&to=2026-12-01").acting_as(&editor).await.assert_invalid(&["from"]);
+    app.get("/api/statistics?from=1999-12-02&to=2026-12-01").acting_as(&editor).await.assert_invalid(&["from"]);
+    app.get("/api/statistics/programming").acting_as(&editor).await.assert_ok().assert_json_count_at("tracks", 0);
     Ok(())
 }

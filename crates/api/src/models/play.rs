@@ -8,6 +8,9 @@ pub struct Play {
     pub station_id: i64,
     pub track_id: Option<i64>,
     pub playlist_id: Option<i64>,
+    /// The slot of the schedule at that time, if it chose what played.
+    #[serde(skip)]
+    pub slot_id: Option<i64>,
     /// `music`, `jingle` or `live`.
     #[cfg_attr(test, ts(type = "\"music\" | \"jingle\" | \"live\""))]
     pub kind: String,
@@ -17,4 +20,11 @@ pub struct Play {
     pub path: String,
     pub started_at: i64,
     pub ended_at: Option<i64>,
+    /// Listening time, departures and usual departures, once the listenings are deleted.
+    #[serde(skip)]
+    pub audience_seconds: Option<i64>,
+    #[serde(skip)]
+    pub audience_departures: Option<i64>,
+    #[serde(skip)]
+    pub audience_expected: Option<f64>,
 }

@@ -9,6 +9,7 @@ pub mod now;
 pub mod playlists;
 pub mod slots;
 pub mod station;
+pub mod statistics;
 pub mod tracks;
 pub mod users;
 

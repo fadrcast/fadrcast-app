@@ -231,10 +231,16 @@ async fn start_play(station_id: i64, track: TrackStarted, autodj: &AutoDj) -> la
         }
     }
     end_play(station_id).await?;
+    let station = Station::current().await?;
+    // A track of the previous slot often ends after the start of the next one.
+    let slot = Slot::at(station_id, station.local_minute(now()))
+        .await?
+        .filter(|slot| track.kind != Kind::Music || track.playlist_id == Some(slot.playlist_id));
     create!(Play {
         station_id,
         track_id: track.track_id,
         playlist_id: track.playlist_id,
+        slot_id: slot.map(|slot| slot.id),
         kind: track.kind.as_str(),
         title,
         artist: track.artist,

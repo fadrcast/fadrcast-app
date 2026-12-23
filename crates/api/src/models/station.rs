@@ -30,6 +30,9 @@ pub struct Station {
     pub jingle_every: i64,
     #[default]
     pub jingle_unit: JingleUnit,
+    /// Older listenings are deleted, or about to be: only their figures remain.
+    #[serde(skip)]
+    pub audience_since: Option<i64>,
     #[cfg_attr(test, ts(type = "string | null"))]
     pub created_at: Option<Timestamp>,
     #[cfg_attr(test, ts(type = "string | null"))]
@@ -62,6 +65,11 @@ impl Station {
             (Some(_), JingleUnit::Tracks) => JingleRule::EveryTracks(self.jingle_every),
             (Some(_), JingleUnit::Minutes) => JingleRule::EveryMinutes(self.jingle_every),
         }
+    }
+
+    pub fn today(&self) -> laravel::time::civil::Date {
+        let now = laravel::now();
+        now.in_tz(&self.timezone).or_else(|_| now.in_tz("UTC")).expect("UTC always exists").date()
     }
 
     /// Minute of the week at this Unix time, for whoever lives in the time zone of the station.

@@ -57,6 +57,11 @@ pub fn now() -> i64 {
 }
 
 impl Audience {
+    /// Name of the country database, if there is one.
+    pub fn country_source(&self) -> Option<String> {
+        self.countries.as_ref().map(|countries| countries.source().to_owned())
+    }
+
     /// Follow the listeners until Icecast goes away.
     pub async fn follow(&self) -> laravel::Result<()> {
         let station = Station::current().await?;

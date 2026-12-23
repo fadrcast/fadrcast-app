@@ -11,6 +11,7 @@ mod library;
 mod models;
 mod radio;
 mod routes;
+mod statistics;
 pub mod testing;
 
 use laravel::Application;
@@ -51,6 +52,11 @@ pub fn configure() -> ApplicationBuilder {
             ticks
                 .every(3.seconds(), radio::follow_audience)
                 .name("audience")
+                .immediately()
+                .when(|host| host.is_server());
+            ticks
+                .every(1.hour(), statistics::consolidate)
+                .name("statistics")
                 .immediately()
                 .when(|host| host.is_server());
             ticks.every(10.minutes(), radio::scan_library).name("library").immediately().when(|host| host.is_server());

@@ -64,6 +64,9 @@ pub struct Radio {
     /// Country database in the MMDB format.
     #[env("GEOIP_DATABASE")]
     pub geoip_database: Option<PathBuf>,
+    /// Days listenings are kept, each with the hash of an address. Figures about nobody in particular outlive them.
+    #[env("AUDIENCE_RETENTION_DAYS", default = 90)]
+    pub audience_retention_days: i64,
 }
 
 impl Radio {
@@ -92,6 +95,14 @@ impl Radio {
             trusted_proxies,
             max_listeners: self.icecast_max_listeners,
         })
+    }
+
+    pub fn audience_retention(&self) -> fadrcast_core::Result<i64> {
+        // The listeners of a month are counted once it is over: all its listenings must still be there.
+        match self.audience_retention_days {
+            days @ 35.. => Ok(days),
+            days => Err(Error::Config(format!("AUDIENCE_RETENTION_DAYS is {days}: the minimum is 35"))),
+        }
     }
 
     pub fn liquidsoap(&self, app: &App) -> fadrcast_core::Result<LiquidsoapConfig> {
