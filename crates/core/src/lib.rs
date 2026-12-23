@@ -10,6 +10,8 @@ pub enum Error {
     Config(String),
     #[error("engine error: {0}")]
     Engine(String),
+    #[error("another operation is in progress")]
+    Busy,
     #[error("storage error: {0}")]
     Storage(String),
 }

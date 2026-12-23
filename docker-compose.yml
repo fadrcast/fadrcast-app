@@ -1,23 +1,11 @@
-# Liquidsoap + Icecast for local development.
-# The Fadrcast control plane generates the Liquidsoap script into ./data/radio.liq.
+# Icecast for local development. Liquidsoap is started by Fadrcast itself (see LIQUIDSOAP_COMMAND).
+# Before the first start, and after any change of the ICECAST_* variables:
+#   cargo run -- icecast:config && docker compose up -d --force-recreate
 services:
   icecast:
-    image: libretime/icecast:2.4.4
-    environment:
-      ICECAST_SOURCE_PASSWORD: ${ICECAST_SOURCE_PASSWORD:-changeme}
-      ICECAST_ADMIN_PASSWORD: ${ICECAST_ADMIN_PASSWORD:-changeme}
-      ICECAST_RELAY_PASSWORD: ${ICECAST_RELAY_PASSWORD:-changeme}
-    ports:
-      # Local only: the default passwords must never be reachable from outside.
-      - "127.0.0.1:8000:8000"
-    restart: unless-stopped
-
-  liquidsoap:
-    image: savonet/liquidsoap:v2.3.0
-    command: ["/data/radio.liq"]
-    depends_on:
-      - icecast
+    image: libretime/icecast:2.5.0
+    # Icecast listens on ICECAST_BIND (127.0.0.1 by default) and sees the real address of listeners.
+    network_mode: host
     volumes:
-      - ./data:/data:ro
-      - ./media:/media:ro
+      - ./data/icecast/icecast.xml:/etc/icecast.xml:ro
     restart: unless-stopped

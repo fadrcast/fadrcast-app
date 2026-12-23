@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs Liquidsoap in a container, for machines where it is not installed (LIQUIDSOAP_COMMAND).
+# Fadrcast sets the FADRCAST_* variables. The folders keep the same path inside the container,
+# whose user is not root: every parent folder must be traversable by other users.
+set -eu
+
+name="fadrcast-liquidsoap-$(printf %s "$FADRCAST_DATA_PATH" | cksum | cut -d' ' -f1)"
+# A container left behind by a Fadrcast that was killed.
+docker rm -f "$name" >/dev/null 2>&1 || true
+
+exec docker run --rm --init --name "$name" --network host \
+  -e FADRCAST_SOURCE_PASSWORD \
+  -v "$FADRCAST_DATA_PATH:$FADRCAST_DATA_PATH:ro" \
+  -v "$FADRCAST_MEDIA_PATH:$FADRCAST_MEDIA_PATH:ro" \
+  "${LIQUIDSOAP_IMAGE:-savonet/liquidsoap:v2.4.7}" "$@"

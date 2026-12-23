@@ -1,53 +1,61 @@
 //! Audio engine abstraction. Liquidsoap + Icecast first; replaceable later by a pure Rust engine.
 
+pub mod files;
+pub mod icecast;
+mod liquidsoap;
+pub mod script;
+
+use async_trait::async_trait;
 use fadrcast_core::Result;
-use std::path::Path;
+use serde::{Deserialize, Serialize};
+use tokio::sync::{broadcast, watch};
+
+pub use icecast::{IcecastClient, IcecastConfig};
+pub use liquidsoap::{LiquidsoapConfig, LiquidsoapEngine};
 
 /// Anything able to play a playlist continuously to a stream.
-pub trait Engine {
-    /// Start streaming. Returns once the engine process is launched.
-    fn start(&mut self) -> impl std::future::Future<Output = Result<()>> + Send;
-    fn stop(&mut self) -> impl std::future::Future<Output = Result<()>> + Send;
+#[async_trait]
+pub trait Engine: Send + Sync {
+    /// Start streaming and wait until the stream is reachable. Does nothing when already running.
+    async fn start(&self) -> Result<()>;
+    /// Stop streaming. Does nothing when already stopped.
+    async fn stop(&self) -> Result<()>;
+    /// Current status, and every change after it.
+    fn status(&self) -> watch::Receiver<EngineStatus>;
+    /// What the engine reports while it plays.
+    fn events(&self) -> broadcast::Receiver<EngineEvent>;
 }
 
-/// Icecast target of the Liquidsoap output.
-#[derive(Debug, Clone)]
-pub struct IcecastConfig {
-    pub host: String,
-    pub port: u16,
-    pub mount: String,
-    pub source_password: String,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EngineState {
+    #[default]
+    Stopped,
+    Starting,
+    Running,
+    /// The stream is down. The engine keeps trying to bring it back until it is stopped.
+    Error,
 }
 
-/// Generate a minimal Liquidsoap script: loop a playlist file to Icecast (MP3).
-pub fn liquidsoap_script(playlist: &Path, icecast: &IcecastConfig) -> String {
-    format!(
-        r#"radio = playlist(mode="randomize", reload_mode="watch", "{playlist}")
-radio = mksafe(radio)
-output.icecast(%mp3(bitrate=128), host="{host}", port={port}, password="{password}", mount="{mount}", radio)
-"#,
-        playlist = playlist.display(),
-        host = icecast.host,
-        port = icecast.port,
-        password = icecast.source_password,
-        mount = icecast.mount,
-    )
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct EngineStatus {
+    pub state: EngineState,
+    /// Why the stream is down, when it is.
+    pub message: Option<String>,
+    /// Times the audio process was relaunched since the last start.
+    pub restarts: u32,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EngineEvent {
+    /// A new track went on air.
+    Track(TrackStarted),
+}
 
-    #[test]
-    fn script_contains_mount_and_playlist() {
-        let cfg = IcecastConfig {
-            host: "icecast".into(),
-            port: 8000,
-            mount: "/live".into(),
-            source_password: "pw".into(),
-        };
-        let s = liquidsoap_script(Path::new("/music/list.m3u"), &cfg);
-        assert!(s.contains("mount=\"/live\""));
-        assert!(s.contains("/music/list.m3u"));
-    }
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default)]
+pub struct TrackStarted {
+    pub title: String,
+    pub artist: String,
+    pub path: String,
 }

@@ -1,0 +1,206 @@
+//! Real Icecast and Liquidsoap, in containers. Needs Docker, ffmpeg and curl:
+//! `cargo test -p fadrcast-engine --test stream -- --ignored --test-threads=1`
+
+use fadrcast_engine::icecast::{FeedEvent, MountState};
+use fadrcast_engine::{Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, LiquidsoapConfig};
+use fadrcast_engine::{LiquidsoapEngine, TrackStarted};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+struct Lab {
+    folder: PathBuf,
+    config: LiquidsoapConfig,
+    icecast_container: String,
+}
+
+fn sh(command: &str) -> String {
+    let output = Command::new("sh").args(["-c", command]).output().unwrap();
+    assert!(output.status.success(), "{command}: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+impl Lab {
+    fn new(name: &str, port: u16) -> Self {
+        let folder = std::env::temp_dir().join(format!("fadrcast-it-{name}"));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("media")).unwrap();
+        // Quotes and an interpolation in the name: they must not break anything on the way.
+        for (file, tone) in [("first \"#{track}\".mp3", 440), ("second_track.mp3", 660)] {
+            let target = folder.join("media").join(file);
+            let status = Command::new("ffmpeg")
+                .args(["-v", "error", "-f", "lavfi", "-i", &format!("sine={tone}"), "-t", "4"])
+                .arg(target)
+                .status();
+            assert!(status.unwrap().success());
+        }
+        let config = LiquidsoapConfig {
+            command: vec![concat!(env!("CARGO_MANIFEST_DIR"), "/../../bin/liquidsoap-docker").into()],
+            data: folder.join("data"),
+            media: folder.join("media"),
+            icecast: IcecastConfig {
+                host: "127.0.0.1".into(),
+                port,
+                bind: "127.0.0.1".into(),
+                mount: "/live".into(),
+                station_name: "Test \"radio\"".into(),
+                source_password: "s<ource&".into(),
+                admin_password: "adm\"in".into(),
+                trusted_proxies: vec!["127.0.0.1".parse().unwrap()],
+                max_listeners: 10,
+            },
+            start_timeout: Duration::from_secs(20),
+        };
+        let lab = Self { config, icecast_container: format!("fadrcast-it-{name}"), folder };
+        let _ = Command::new("docker").args(["rm", "-f", &lab.icecast_container]).output();
+        lab
+    }
+
+    fn start_icecast(&self) {
+        let xml = self.folder.join("icecast/icecast.xml");
+        self.config.icecast.write_xml(&xml).unwrap();
+        sh(&format!(
+            "docker run -d --name {} --network host -v {}:/etc/icecast.xml:ro libretime/icecast:2.5.0",
+            self.icecast_container,
+            xml.display()
+        ));
+    }
+
+    fn listen(&self, seconds: u32, agent: &str, forwarded_for: &str) -> Child {
+        Command::new("curl")
+            .args(["-s", "-m", &seconds.to_string(), "-A", agent, "-H", &format!("X-Forwarded-For: {forwarded_for}")])
+            .args(["-o".into(), self.folder.join(format!("{agent}.mp3")).display().to_string()])
+            .arg(format!("http://127.0.0.1:{}/live", self.config.icecast.port))
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap()
+    }
+
+    fn liquidsoap_container(&self) -> String {
+        sh(&format!("docker ps -q --filter name=fadrcast-liquidsoap --filter volume={}", self.config.data.display()))
+    }
+}
+
+impl Drop for Lab {
+    fn drop(&mut self) {
+        let _ = Command::new("docker").args(["rm", "-f", &self.icecast_container]).output();
+    }
+}
+
+async fn wait_for(engine: &LiquidsoapEngine, state: EngineState) -> String {
+    let mut status = engine.status();
+    let status = tokio::time::timeout(Duration::from_secs(40), status.wait_for(|status| status.state == state))
+        .await
+        .unwrap_or_else(|_| panic!("never reached {state:?}, still {:?}", *engine.status().borrow()))
+        .unwrap();
+    status.message.clone().unwrap_or_default()
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn streams_reports_tracks_and_sees_listeners() {
+    let lab = Lab::new("stream", 18101);
+    lab.start_icecast();
+    let engine = LiquidsoapEngine::new(lab.config.clone());
+    let mut events = engine.events();
+
+    engine.start().await.unwrap();
+    engine.start().await.expect("starting twice changes nothing");
+    assert_eq!(engine.status().borrow().state, EngineState::Running);
+
+    // Both tracks go on air, titled after their file name, then the playlist loops.
+    let mut titles = Vec::new();
+    while titles.len() < 4 {
+        let event = tokio::time::timeout(Duration::from_secs(15), events.recv()).await.unwrap().unwrap();
+        let EngineEvent::Track(TrackStarted { title, path, .. }) = event;
+        assert!(path.starts_with(lab.config.media.to_str().unwrap()), "{path}");
+        titles.push(title);
+    }
+    assert!(titles.contains(&"first \"#{track}\"".to_owned()), "{titles:?}");
+    assert!(titles.contains(&"second track".to_owned()), "{titles:?}");
+
+    let icecast = IcecastClient::new(&lab.config.icecast);
+    let mut feed = icecast.feed().await.unwrap();
+    let mut player = lab.listen(6, "player", "203.0.113.9");
+    let attached = loop {
+        match tokio::time::timeout(Duration::from_secs(5), feed.next()).await.unwrap().unwrap().unwrap() {
+            FeedEvent::ListenerAttached { id, ip, user_agent, .. } => break (id, ip, user_agent),
+            _ => continue,
+        }
+    };
+    assert_eq!((attached.1, attached.2.as_deref()), ("203.0.113.9".parse().ok(), Some("player")));
+    let listeners = icecast.listeners("/live").await.unwrap();
+    assert_eq!(listeners.iter().map(|listener| listener.id).collect::<Vec<_>>(), [attached.0]);
+    player.wait().unwrap();
+    while !matches!(
+        tokio::time::timeout(Duration::from_secs(5), feed.next()).await.unwrap().unwrap(),
+        Some(FeedEvent::ListenersChanged { .. })
+    ) {}
+
+    let format = sh(&format!(
+        "ffprobe -v error -show_entries stream=codec_name,bit_rate -of csv=p=0 {}/player.mp3",
+        lab.folder.display()
+    ));
+    assert_eq!(format, "mp3,128000");
+    let logs = sh(&format!("docker logs {} 2>&1", lab.icecast_container));
+    assert!(!logs.contains("203.0.113.9"), "Icecast logged the address of a listener");
+
+    engine.stop().await.unwrap();
+    engine.stop().await.expect("stopping twice changes nothing");
+    assert_eq!(lab.liquidsoap_container(), "");
+    assert_eq!(icecast.mount("/live").await.unwrap(), MountState::Missing);
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn recovers_when_liquidsoap_dies() {
+    let lab = Lab::new("crash", 18102);
+    lab.start_icecast();
+    let engine = LiquidsoapEngine::new(lab.config.clone());
+    engine.start().await.unwrap();
+
+    sh(&format!("docker kill {}", lab.liquidsoap_container()));
+    let message = wait_for(&engine, EngineState::Error).await;
+    assert!(message.starts_with("Liquidsoap stopped"), "{message}");
+    let killed = Instant::now();
+    wait_for(&engine, EngineState::Running).await;
+    println!("back on air {:?} after the crash", killed.elapsed());
+    assert_eq!(engine.status().borrow().restarts, 1);
+    engine.stop().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn each_failure_has_its_own_message() {
+    let mut lab = Lab::new("failures", 18103);
+    lab.config.start_timeout = Duration::from_secs(6);
+
+    // Icecast is down, then comes back: the stream follows without a new start.
+    let engine = LiquidsoapEngine::new(lab.config.clone());
+    let error = engine.start().await.unwrap_err().to_string();
+    assert!(error.contains("Icecast does not answer"), "{error}");
+    lab.start_icecast();
+    wait_for(&engine, EngineState::Running).await;
+    engine.stop().await.unwrap();
+
+    let mut wrong = lab.config.clone();
+    wrong.icecast.source_password = "wrong".into();
+    let engine = LiquidsoapEngine::new(wrong);
+    let error = engine.start().await.unwrap_err().to_string();
+    assert!(error.contains("nothing is streaming on /live"), "{error}");
+    engine.stop().await.unwrap();
+
+    let mut wrong = lab.config.clone();
+    wrong.icecast.admin_password = "wrong".into();
+    let engine = LiquidsoapEngine::new(wrong);
+    let error = engine.start().await.unwrap_err().to_string();
+    assert!(error.contains("refused the admin password"), "{error}");
+    engine.stop().await.unwrap();
+
+    let mut wrong = lab.config.clone();
+    wrong.command = vec!["/nowhere/liquidsoap".into()];
+    let engine = LiquidsoapEngine::new(wrong);
+    let error = engine.start().await.unwrap_err().to_string();
+    assert!(error.contains("cannot run `/nowhere/liquidsoap`"), "{error}");
+    engine.stop().await.unwrap();
+}
