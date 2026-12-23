@@ -1,6 +1,6 @@
 [package]
 name = "fadrcast-stats"
-description = "Listener statistics: raw events to audience aggregates"
+description = "Listener statistics: from connections to audience figures"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,3 +8,7 @@ license.workspace = true
 
 [dependencies]
 fadrcast-core.workspace = true
+hmac.workspace = true
+maxminddb.workspace = true
+serde.workspace = true
+sha2.workspace = true
