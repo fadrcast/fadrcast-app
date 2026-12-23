@@ -1,0 +1,320 @@
+<script lang="ts">
+	import type { ScanStatus, Summary, Track } from '#lib/api.ts';
+	import { call, get, type Page } from '#lib/client.ts';
+	import Dialog from '#lib/components/Dialog.svelte';
+	import Field from '#lib/components/Field.svelte';
+	import Form from '#lib/components/Form.svelte';
+	import { clock, count, playable } from '#lib/format.ts';
+	import { attempt, toast } from '#lib/toast.svelte.ts';
+
+	let search = $state('');
+	let filter = $state('');
+	let number = $state(1);
+	let page = $state<Page<Track>>();
+	let scan = $state<ScanStatus>();
+	let playlists = $state<Summary[]>([]);
+	let selected = $state<number[]>([]);
+	let edited = $state<Track | null>(null);
+	let form = $state({ title: '', artist: '', album: '', genre: '' });
+	let sending = $state(false);
+	let picker = $state<HTMLInputElement>();
+	let request = 0;
+
+	async function load() {
+		const mine = ++request;
+		const query = new URLSearchParams({ page: String(number) });
+		if (search.trim()) query.set('search', search.trim());
+		if (filter) query.set('state', filter);
+		await attempt(async () => {
+			const answer = await get<Page<Track>>(`/tracks?${query}`);
+			// A slower, older answer must not replace a newer one.
+			if (mine === request) page = answer;
+		});
+	}
+
+	$effect(() => {
+		void [search, filter, number];
+		const timer = setTimeout(load, page ? 200 : 0);
+		return () => clearTimeout(timer);
+	});
+
+	const loadPlaylists = async () => (playlists = await get<Summary[]>('/playlists'));
+	attempt(loadPlaylists);
+
+	async function follow() {
+		scan = await get<ScanStatus>('/library/scan');
+		while (scan.running) {
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			scan = await get<ScanStatus>('/library/scan');
+			if (!scan.running) await load();
+		}
+	}
+	attempt(follow);
+
+	const rescan = () =>
+		attempt(async () => {
+			await call('POST', '/library/scan');
+			await follow();
+			if (!scan) return;
+			if (scan.message) return toast(`Analyse interrompue : ${scan.message}`, true);
+			const changes = [
+				scan.added && `${scan.added} de plus`,
+				scan.updated && `${scan.updated} modifiés`,
+				scan.moved && `${scan.moved} déplacés`,
+				scan.missing && `${scan.missing} absents`
+			].filter(Boolean);
+			toast(
+				changes.length ? `Analyse terminée : ${changes.join(', ')}.` : 'Rien n’a changé dans le dossier.'
+			);
+		});
+
+	async function send(files: FileList | null | undefined) {
+		if (!files?.length) return;
+		sending = true;
+		const body = new FormData();
+		for (const file of files) body.append('files[]', file);
+		const sent = await attempt(() => call('POST', '/library/files', body), 'Fichiers reçus.');
+		sending = false;
+		if (picker) picker.value = '';
+		if (sent) await attempt(follow);
+	}
+
+	function edit(track: Track) {
+		edited = track;
+		form = {
+			title: track.title,
+			artist: track.artist ?? '',
+			album: track.album ?? '',
+			genre: track.genre ?? ''
+		};
+	}
+
+	async function save() {
+		await call('PATCH', `/tracks/${edited!.id}`, form);
+		edited = null;
+		await load();
+	}
+
+	const forget = (track: Track) =>
+		attempt(async () => {
+			await call('DELETE', `/tracks/${track.id}`);
+			edited = null;
+			await load();
+		}, 'Morceau oublié.');
+
+	async function addTo(event: Event & { currentTarget: HTMLSelectElement }) {
+		const id = event.currentTarget.value;
+		event.currentTarget.value = '';
+		if (!id) return;
+		const name = playlists.find((playlist) => String(playlist.id) === id)?.name;
+		if (
+			await attempt(
+				() => call('POST', `/playlists/${id}/tracks`, { track_ids: selected }),
+				`Sélection ajoutée à « ${name} ».`
+			)
+		)
+			selected = [];
+	}
+
+	const shown = $derived(page?.data ?? []);
+	const allShown = $derived(shown.length > 0 && shown.every((track) => selected.includes(track.id)));
+	function toggleAll() {
+		const ids = shown.map((track) => track.id);
+		selected = allShown ? selected.filter((id) => !ids.includes(id)) : [...new Set([...selected, ...ids])];
+	}
+</script>
+
+<svelte:head><title>Bibliothèque · Fadrcast</title></svelte:head>
+<svelte:window
+	ondragover={(event) => event.dataTransfer?.types.includes('Files') && event.preventDefault()}
+	ondrop={(event) => {
+		if (!event.dataTransfer?.files.length) return;
+		event.preventDefault();
+		send(event.dataTransfer.files);
+	}}
+/>
+
+<div class="page">
+	<header class="page-head">
+		<h1>Bibliothèque</h1>
+		<div class="row">
+			<button class="button" onclick={rescan} disabled={scan?.running}>
+				{scan?.running ? 'Analyse en cours…' : 'Analyser le dossier'}
+			</button>
+			<button class="button button--primary" onclick={() => picker?.click()} disabled={sending}>
+				{sending ? 'Envoi en cours…' : 'Ajouter des fichiers'}
+			</button>
+			<input
+				bind:this={picker}
+				type="file"
+				accept="audio/*"
+				multiple
+				hidden
+				onchange={(event) => send(event.currentTarget.files)}
+			/>
+		</div>
+	</header>
+
+	{#if scan?.running && scan.total}
+		<div>
+			<progress value={scan.done} max={scan.total}></progress>
+			<p class="muted">{scan.done} fichiers lus sur {scan.total}</p>
+		</div>
+	{/if}
+
+	<div class="row">
+		<input
+			class="input search"
+			type="search"
+			placeholder="Titre, artiste, album ou fichier"
+			aria-label="Rechercher"
+			bind:value={search}
+			oninput={() => (number = 1)}
+		/>
+		<select class="input state" aria-label="Filtrer" bind:value={filter} onchange={() => (number = 1)}>
+			<option value="">Tous les morceaux</option>
+			<option value="missing">Fichiers absents</option>
+			<option value="error">Fichiers illisibles</option>
+		</select>
+		{#if selected.length}
+			<span>{count(selected.length, 'sélectionné')}</span>
+			<select class="input state" aria-label="Ajouter à une playlist" onchange={addTo}>
+				<option value="">Ajouter à…</option>
+				{#each playlists as playlist (playlist.id)}<option value={playlist.id}>{playlist.name}</option>{/each}
+			</select>
+			<button class="button button--quiet" onclick={() => (selected = [])}>Désélectionner</button>
+		{/if}
+	</div>
+
+	<section class="card">
+		{#if page && shown.length}
+			<div class="table-wrap">
+				<table class="table">
+					<thead>
+						<tr>
+							<th>
+								<input
+									type="checkbox"
+									aria-label="Tout sélectionner"
+									checked={allShown}
+									onchange={toggleAll}
+								/>
+							</th>
+							<th>Titre</th>
+							<th class="wide">Artiste</th>
+							<th class="wide">Fichier</th>
+							<th class="number">Durée</th>
+							<th></th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each shown as track (track.id)}
+							<tr>
+								<td>
+									<input
+										type="checkbox"
+										aria-label="Sélectionner {track.title}"
+										value={track.id}
+										bind:group={selected}
+									/>
+								</td>
+								<td>
+									{track.title}
+									{#if track.missing}<span class="tag tag--bad">Absent</span>{/if}
+									{#if track.error}<span class="tag tag--bad" title={track.error}>Illisible</span>{/if}
+								</td>
+								<td class="wide">{track.artist ?? '–'}</td>
+								<td class="wide path muted" title={track.path}>{track.path}</td>
+								<td class="number">{playable(track) ? clock(track.duration_ms / 1000) : '–'}</td>
+								<td class="number">
+									<button class="button button--quiet" onclick={() => edit(track)}>Modifier</button>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+			<div class="row pages">
+				<span class="muted">{count(page.total, 'morceau', 'morceaux')}</span>
+				{#if page.last_page > 1}
+					<button class="button" disabled={number <= 1} onclick={() => number--}>Précédents</button>
+					<span>Page {page.current_page} sur {page.last_page}</span>
+					<button class="button" disabled={number >= page.last_page} onclick={() => number++}>
+						Suivants
+					</button>
+				{/if}
+			</div>
+		{:else if page}
+			<p class="empty">
+				{search || filter
+					? 'Aucun morceau ne correspond.'
+					: 'La bibliothèque est vide. Ajoute des fichiers, ou dépose-les dans cette fenêtre.'}
+			</p>
+		{/if}
+	</section>
+</div>
+
+{#if edited}
+	{const track = $derived(edited!)}
+	<Dialog title="Modifier le morceau" onclose={() => (edited = null)}>
+		<Form submit={save} label="Enregistrer">
+			{#snippet children({ errors })}
+				<Field label="Titre" bind:value={form.title} error={errors.title} />
+				<Field label="Artiste" bind:value={form.artist} error={errors.artist} />
+				<Field label="Album" bind:value={form.album} error={errors.album} />
+				<Field label="Genre" bind:value={form.genre} error={errors.genre} />
+				<p class="muted details">
+					{track.path}{#if track.loudness !== null}<br />Volume mesuré : {track.loudness.toLocaleString(
+							'fr-FR',
+							{
+								maximumFractionDigits: 1
+							}
+						)} LUFS{/if}{#if track.error}<br />Illisible : {track.error}{/if}
+				</p>
+			{/snippet}
+			{#snippet extra()}
+				{#if track.missing}
+					<button class="button button--danger" type="button" onclick={() => forget(track)}>
+						Oublier ce morceau
+					</button>
+				{/if}
+			{/snippet}
+		</Form>
+	</Dialog>
+{/if}
+
+<style>
+	progress {
+		width: 100%;
+		accent-color: var(--accent);
+	}
+	.search {
+		flex: 1 1 16rem;
+		width: auto;
+	}
+	.state {
+		width: auto;
+	}
+	.path {
+		max-width: 18rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.pages {
+		justify-content: flex-end;
+		padding-top: 0.9rem;
+	}
+	.pages span:first-child {
+		margin-right: auto;
+	}
+	.details {
+		overflow-wrap: anywhere;
+		font-size: 0.87rem;
+	}
+	@media (max-width: 48rem) {
+		.wide {
+			display: none;
+		}
+	}
+</style>

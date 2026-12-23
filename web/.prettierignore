@@ -1,0 +1,4 @@
+build/
+.svelte-kit/
+src/lib/api.ts
+package-lock.json
