@@ -265,6 +265,12 @@
 			{/snippet}
 		</Form>
 	</section>
+
+	<p class="muted about">
+		Fadrcast est un logiciel libre, sous licence AGPL-3.0 :
+		<a href="https://github.com/fadrcast/fadrcast">code source</a>,
+		<a href="/licenses.txt" rel="external">licences des logiciels utilisés</a>.
+	</p>
 </div>
 
 {#if dj}
@@ -361,6 +367,9 @@
 	}
 	.when {
 		margin-left: auto;
+		font-size: 0.87rem;
+	}
+	.about {
 		font-size: 0.87rem;
 	}
 	.end {
