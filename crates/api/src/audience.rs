@@ -16,6 +16,8 @@ use std::time::Duration;
 
 /// How often open sessions are confirmed: the precision of a duration cut by a crash.
 const CONFIRM_EVERY: Duration = Duration::from_secs(15);
+/// Many people often leave together: the list of listeners is asked for once.
+const GATHER: Duration = Duration::from_secs(1);
 /// Without news of a listener for this long, the listening is over.
 const LOST_AFTER: i64 = 60;
 
@@ -76,6 +78,7 @@ impl Audience {
         self.synchronize(station.id, true).await?;
         let mut confirm = tokio::time::interval(CONFIRM_EVERY);
         confirm.tick().await;
+        let mut departures: Option<tokio::time::Instant> = None;
         loop {
             tokio::select! {
                 event = feed.next() => match event? {
@@ -83,11 +86,17 @@ impl Audience {
                         self.open(station.id, self.visitor(id, connected_at, ip, user_agent)).await?;
                     }
                     Some(FeedEvent::ListenersChanged { mount }) if mount == self.mount => {
-                        self.synchronize(station.id, false).await?;
+                        departures.get_or_insert_with(|| tokio::time::Instant::now() + GATHER);
                     }
                     Some(_) => {}
                     None => return Err(laravel::Error::msg("Icecast closed its event feed")),
                 },
+                () = tokio::time::sleep_until(departures.unwrap_or_else(tokio::time::Instant::now)),
+                    if departures.is_some() =>
+                {
+                    departures = None;
+                    self.synchronize(station.id, false).await?;
+                }
                 _ = confirm.tick() => self.synchronize(station.id, false).await?,
             }
         }
@@ -104,7 +113,11 @@ impl Audience {
     }
 
     async fn open(&self, station_id: i64, visitor: Visitor) -> laravel::Result<()> {
-        if open_sessions(station_id).await?.iter().any(|session| session.is(visitor.client, visitor.connected_at)) {
+        if open_sessions(station_id, Some(visitor.client))
+            .await?
+            .iter()
+            .any(|session| session.is(visitor.client, visitor.connected_at))
+        {
             return Ok(());
         }
         create!(ListenerSession {
@@ -126,7 +139,7 @@ impl Audience {
     async fn synchronize(&self, station_id: i64, after_a_gap: bool) -> laravel::Result<()> {
         let listeners = self.icecast.listeners(&self.mount).await?;
         let now = now();
-        let open = open_sessions(station_id).await?;
+        let open = open_sessions(station_id, None).await?;
         let connected: Vec<_> = listeners.iter().map(|listener| (listener.id, now - listener.connected)).collect();
         let differences = compare(&open, &connected);
 
@@ -156,11 +169,14 @@ impl Audience {
     }
 }
 
-async fn open_sessions(station_id: i64) -> laravel::Result<Vec<OpenSession>> {
-    let sessions = ListenerSession::query()
-        .filter(ListenerSession::station_id.eq(station_id) & ListenerSession::disconnected_at.is_null())
-        .get()
-        .await?;
+/// Everyone listening, or only this client of Icecast.
+async fn open_sessions(station_id: i64, client: Option<u64>) -> laravel::Result<Vec<OpenSession>> {
+    let mut sessions = ListenerSession::query()
+        .filter(ListenerSession::station_id.eq(station_id) & ListenerSession::disconnected_at.is_null());
+    if let Some(client) = client {
+        sessions = sessions.filter(ListenerSession::client_id.eq(client as i64));
+    }
+    let sessions = sessions.get().await?;
     Ok(sessions
         .into_iter()
         .map(|session| OpenSession {
