@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Settings of the radio, read from the environment.
 
 use fadrcast_core::Error;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use laravel::model::model;
 
 /// A listening, from connection to disconnection.

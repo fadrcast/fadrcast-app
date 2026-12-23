@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::models::{Play, Station};
 use laravel::pagination::Paginator;
 use laravel::prelude::*;

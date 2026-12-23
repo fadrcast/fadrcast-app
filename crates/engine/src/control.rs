@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Private HTTP server that the Liquidsoap script calls: only on the loopback interface, and only
 //! for who knows the token drawn at each start.
 

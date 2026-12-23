@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Reads audio files: tags, duration, loudness, and what changed in a folder.
 
 mod loudness;

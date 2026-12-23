@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Copies of the database, taken while the station is on air.
 
 use crate::config::Radio;

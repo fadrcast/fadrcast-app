@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # A complete station: docs/installation-docker.md
 # Settings go in a file named `.env` next to this one; every one of them is optional to try it on your computer.
 name: fadrcast-station

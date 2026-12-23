@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use laravel::db::Transaction;
 
 /// What remains of the audience once the listenings themselves are deleted. Nothing here is about a person.

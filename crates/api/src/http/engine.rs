@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use super::api_error;
 use crate::models::Station;
 use fadrcast_engine::{Engine, EngineState, EngineStatus};

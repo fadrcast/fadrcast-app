@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 type Cell = string | number | null | undefined;
 
 /** Save a table as a file that French spreadsheets open as it is. */

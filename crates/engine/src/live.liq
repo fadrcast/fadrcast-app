@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 
 # A person on air takes over at once, and gives the air back when they leave.
 settings.harbor.bind_addrs := [{bind}]

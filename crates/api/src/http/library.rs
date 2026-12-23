@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use super::api_error;
 use crate::library::{Library, ScanStatus};
 use laravel::http::Created;

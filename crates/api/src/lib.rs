@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! HTTP API and server: a Laravel Rust application backed by SQLite.
 //!
 //! Only this crate depends on the framework; the others stay independent of it.

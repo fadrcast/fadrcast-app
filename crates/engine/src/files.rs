@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Files handed over to the audio engine.
 
 use fadrcast_core::{Error, Result};

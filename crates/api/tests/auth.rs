@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use app::testing::{User, admin, create, editor};
 use laravel::testing::prelude::*;
 

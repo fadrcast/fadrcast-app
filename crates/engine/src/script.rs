@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Liquidsoap script generation.
 
 use crate::LiquidsoapConfig;

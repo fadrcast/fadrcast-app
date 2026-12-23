@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import type { Dj, Role, Station, Summary, User } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';

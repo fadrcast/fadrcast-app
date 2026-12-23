@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! How many people listen, when, and for how long.
 
 use crate::listens::{Ending, Listen};

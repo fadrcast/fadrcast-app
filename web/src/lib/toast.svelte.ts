@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 type Toast = { id: number; text: string; bad: boolean };
 
 export const toasts = $state<Toast[]>([]);

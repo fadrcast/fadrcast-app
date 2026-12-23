@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Types shared by every Fadrcast crate.
 
 pub type Result<T> = std::result::Result<T, Error>;

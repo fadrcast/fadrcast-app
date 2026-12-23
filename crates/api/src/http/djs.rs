@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::models::{Dj, Station};
 use laravel::http::Created;
 use laravel::http::NoContent;

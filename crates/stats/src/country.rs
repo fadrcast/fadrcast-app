@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Country of a listener, looked up before its address is forgotten.
 
 use fadrcast_core::{Error, Result};

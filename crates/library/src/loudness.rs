@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use ebur128::{EbuR128, Mode};
 use fadrcast_core::{Error, Result};
 use std::path::Path;

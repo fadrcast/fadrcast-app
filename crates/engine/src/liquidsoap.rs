@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Runs Liquidsoap as a child process and keeps the stream up.
 
 use crate::control::{Command as ControlCommand, Control};

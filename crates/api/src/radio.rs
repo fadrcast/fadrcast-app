@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Work of the server besides answering requests: the engine and what it reports.
 
 use crate::audience::{Audience, now};

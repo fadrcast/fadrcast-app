@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use app::testing::create;
 use laravel::db;
 use laravel::testing::prelude::*;

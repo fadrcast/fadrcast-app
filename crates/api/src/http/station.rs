@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::autodj::AutoDj;
 use crate::models::{JingleUnit, Playlist, Station};
 use laravel::model::update;

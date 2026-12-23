@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Chooses what goes on air: the schedule, playlists and jingles, one track ahead.
 
 use crate::audience::now;

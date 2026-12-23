@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Who is listening, without ever keeping an address.
 
 use fadrcast_core::{Error, Result};

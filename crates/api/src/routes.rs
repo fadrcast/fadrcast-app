@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::guard;
 use crate::http::auth::{self, admins_only};
 use crate::http::{

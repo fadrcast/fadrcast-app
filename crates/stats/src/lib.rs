@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Listener statistics: from connections to audience figures.
 //!
 //! Everything here is computed in memory from the listenings of a period. Moments are Unix timestamps in

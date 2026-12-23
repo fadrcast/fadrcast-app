@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::config::Radio;
 use crate::models::{Role, User};
 use laravel::config::Section;

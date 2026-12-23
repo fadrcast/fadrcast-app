@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Builds isolated applications for tests, each with its own SQLite database.
 
 pub use crate::models::User;

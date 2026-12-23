@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Keeps the station on air when it is meant to be, and tells someone when it is not.
 
 use crate::audience::now;

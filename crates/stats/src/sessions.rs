@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Compares the listening sessions known so far with the listeners Icecast reports.
 
 /// A session that is still open in the database.

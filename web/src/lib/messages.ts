@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** What the API says in English, for people who read French. */
 const exact: Record<string, string> = {
 	'These credentials do not match our records.': 'Adresse ou mot de passe incorrect.',

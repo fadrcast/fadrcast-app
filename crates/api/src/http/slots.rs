@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::autodj::AutoDj;
 use crate::models::{Playlist, Slot, Station};
 use laravel::http::Created;

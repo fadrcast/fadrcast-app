@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Track } from './api';
 
 const two = (n: number) => String(n).padStart(2, '0');

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::models::{Role, User};
 use laravel::auth::{Auth, Authenticated};
 use laravel::hash::Password;

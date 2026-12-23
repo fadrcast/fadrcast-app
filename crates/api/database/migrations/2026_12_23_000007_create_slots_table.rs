@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use laravel::db::Transaction;
 
 /// The weekly schedule, in the time zone of the station.

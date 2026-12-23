@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use laravel::db::Json;
 use laravel::model::model;
 use laravel::time::Timestamp;

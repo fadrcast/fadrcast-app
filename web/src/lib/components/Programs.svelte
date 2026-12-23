@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import type { ProgramNumbers, Programming, Slot, TrackNumbers } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';

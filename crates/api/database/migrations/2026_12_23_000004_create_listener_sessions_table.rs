@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use laravel::db::Transaction;
 
 /// One row per listening, from connection to disconnection. Never holds an address.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! What the engine asks Fadrcast while it plays.
 
 use async_trait::async_trait;

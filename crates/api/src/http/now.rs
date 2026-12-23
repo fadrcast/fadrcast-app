@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::audience;
 use crate::autodj::AutoDj;
 use crate::config::Radio;

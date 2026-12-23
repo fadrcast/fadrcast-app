@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Keeps the table of tracks in line with the music folder.
 
 use crate::audience::now;

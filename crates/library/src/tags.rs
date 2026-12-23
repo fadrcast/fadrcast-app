@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use fadrcast_core::{Error, Result};
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::tag::{Accessor, ItemKey};

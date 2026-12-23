@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use super::now::Now;
 use crate::radio::Pulse;
 use fadrcast_engine::Engine;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use app::testing::admin;
 use async_trait::async_trait;
 use fadrcast_core::{Error, Result};

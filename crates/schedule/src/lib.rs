@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Decides what goes on air: weekly time slots, and the choice of the next track.
 
 use serde::{Deserialize, Serialize};

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use laravel::db::Transaction;
 
 /// What went on air, and when. Moments are Unix timestamps in seconds: statistics compute on them.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::config::Radio;
 use fadrcast_schedule::JingleRule;
 use laravel::model::{create, model};

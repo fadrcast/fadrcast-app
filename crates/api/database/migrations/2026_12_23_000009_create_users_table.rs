@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use laravel::db::Transaction;
 
 /// People who sign in to the interface. DJs have their own accounts: see `djs`.

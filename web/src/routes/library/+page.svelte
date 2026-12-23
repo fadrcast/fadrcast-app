@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import type { ScanStatus, Summary, Track } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Days as text, `2026-12-23`: what the API speaks, whatever the time zone of the browser. */
 export type Day = string;
 

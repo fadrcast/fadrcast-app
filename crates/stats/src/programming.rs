@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! What the audience does during each track, compared to what it usually does.
 //!
 //! People leave all the time, more at some hours than others and mostly at the beginning of a listening. The

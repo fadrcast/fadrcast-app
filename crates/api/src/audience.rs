@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Records who listens, from what Icecast reports. A failure here never disturbs a listener.
 
 use crate::config::{Radio, absolute};

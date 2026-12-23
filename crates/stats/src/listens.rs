@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! From connections to listenings: what a person did, whatever their player and network did.
 
 /// A player that comes back within this time never left: the network failed, or the person paused.

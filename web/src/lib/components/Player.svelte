@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import { clock, named } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';

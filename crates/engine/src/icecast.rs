@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Icecast: its configuration file, and what it knows about the stream and its listeners.
 
 use crate::files::write_atomic;

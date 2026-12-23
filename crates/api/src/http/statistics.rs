@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 use crate::models::Station;
 use crate::statistics::{self, Programming, Report, Unit};
 use laravel::prelude::*;

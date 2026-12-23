@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Audience of a period: from the listenings while they are kept, then from what was saved before deleting them.
 
 use crate::audience::{Audience, now};

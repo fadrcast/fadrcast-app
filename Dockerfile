@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # docker build -t fadrcast .
 # For another architecture, without emulation: docker buildx build --platform linux/arm64 -t fadrcast .
 

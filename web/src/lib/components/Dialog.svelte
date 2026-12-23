@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	let { title, onclose, children }: { title: string; onclose: () => void; children: Snippet } = $props();

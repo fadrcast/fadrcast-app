@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Audio engine abstraction. Liquidsoap + Icecast first; replaceable later by a pure Rust engine.
 
 mod control;

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import type { PlaylistMode } from '#lib/api.ts';
 	let { value = $bindable(), onchange }: { value: PlaylistMode; onchange?: () => void } = $props();

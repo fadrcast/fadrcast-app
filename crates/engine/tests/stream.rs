@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Real Icecast and Liquidsoap, in containers. Needs Docker, ffmpeg and curl:
 //! `cargo test -p fadrcast-engine --test stream -- --ignored --test-threads=1`
 
