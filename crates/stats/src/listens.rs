@@ -6,7 +6,8 @@ const RECONNECTION: i64 = 120;
 const SHORTEST: i64 = 10;
 /// How far from the end of the stream a disconnection is still its consequence.
 const CUT_BEFORE: i64 = 5;
-const CUT_AFTER: i64 = 15;
+/// Without a stream, listeners are only looked for every 15 seconds.
+const CUT_AFTER: i64 = 20;
 
 /// A connection to the stream, as Icecast sees it.
 #[derive(Debug, Clone)]
@@ -137,7 +138,7 @@ mod tests {
         let mut lost = connection("d", 1000, 1500);
         lost.end_estimated = true;
         let connections =
-            vec![connection("a", 1000, 2003), connection("b", 1000, 1997), connection("c", 1000, 2030), lost];
+            vec![connection("a", 1000, 2017), connection("b", 1000, 1997), connection("c", 1000, 2030), lost];
         let endings: Vec<_> = listens(connections, &[500, 2000], 5000).iter().map(|listen| listen.ending).collect();
         assert_eq!(endings, [Ending::Interrupted, Ending::Interrupted, Ending::Left, Ending::Interrupted]);
     }
