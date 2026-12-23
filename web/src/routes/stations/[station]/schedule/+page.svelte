@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import type { Slot, Station, Summary } from '#lib/api.ts';
+	import type { Slot, StationDetails, Summary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import { DAYS, hour, minutes } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
+	import { own } from '#lib/station.svelte.ts';
 
 	const DAY = 1440;
 	/** Two weeks of categorical colours are not needed: past eight playlists, the name tells. */
@@ -14,7 +15,7 @@
 
 	let slots = $state<Slot[]>([]);
 	let playlists = $state<Summary[]>([]);
-	let station = $state<Station>();
+	let station = $state<StationDetails>();
 	let form = $state<{
 		id: number | null;
 		playlist_id: number | null;
@@ -27,9 +28,9 @@
 	const load = () =>
 		attempt(async () => {
 			[slots, playlists, station] = await Promise.all([
-				get<Slot[]>('/slots'),
-				get<Summary[]>('/playlists'),
-				get<Station>('/station')
+				get<Slot[]>(own('/slots')),
+				get<Summary[]>(own('/playlists')),
+				get<StationDetails>(own(''))
 			]);
 		});
 	load();
@@ -106,13 +107,13 @@
 			ends_at: minutes(form.ends),
 			on_time: form.on_time
 		};
-		await (form.id ? call('PUT', `/slots/${form.id}`, body) : call('POST', '/slots', body));
+		await (form.id ? call('PUT', own(`/slots/${form.id}`), body) : call('POST', own('/slots'), body));
 		form = null;
 		await load();
 	}
 
 	async function remove() {
-		if (await attempt(() => call('DELETE', `/slots/${form!.id}`), 'Créneau supprimé.')) form = null;
+		if (await attempt(() => call('DELETE', own(`/slots/${form!.id}`)), 'Créneau supprimé.')) form = null;
 		await load();
 	}
 </script>
@@ -140,7 +141,7 @@
 	</header>
 	{#if station && !playlists.length}
 		<p class="card empty">
-			Un créneau diffuse une playlist. <a href="/playlists">Crée d’abord une playlist</a>.
+			Un créneau diffuse une playlist. <a href={own('/playlists')}>Crée d’abord une playlist</a>.
 		</p>
 	{:else}
 		<div class="scroll">

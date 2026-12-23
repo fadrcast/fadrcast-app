@@ -6,6 +6,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import { clock, count, playable } from '#lib/format.ts';
+	import { own } from '#lib/station.svelte.ts';
 	import { attempt, toast } from '#lib/toast.svelte.ts';
 
 	let search = $state('');
@@ -29,7 +30,7 @@
 		if (search.trim()) query.set('search', search.trim());
 		if (filter) query.set('state', filter);
 		await attempt(async () => {
-			const answer = await get<Page<Track>>(`/tracks?${query}`);
+			const answer = await get<Page<Track>>(own(`/tracks?${query}`));
 			// A slower, older answer must not replace a newer one.
 			if (mine === request) page = answer;
 		});
@@ -41,14 +42,14 @@
 		return () => clearTimeout(timer);
 	});
 
-	const loadPlaylists = async () => (playlists = await get<Summary[]>('/playlists'));
+	const loadPlaylists = async () => (playlists = await get<Summary[]>(own('/playlists')));
 	attempt(loadPlaylists);
 
 	async function follow() {
-		scan = await get<ScanStatus>('/library/scan');
+		scan = await get<ScanStatus>(own('/library/scan'));
 		while (scan.running) {
 			await new Promise((resolve) => setTimeout(resolve, 1000));
-			scan = await get<ScanStatus>('/library/scan');
+			scan = await get<ScanStatus>(own('/library/scan'));
 			if (!scan.running) await load();
 		}
 	}
@@ -56,7 +57,7 @@
 
 	const rescan = () =>
 		attempt(async () => {
-			await call('POST', '/library/scan');
+			await call('POST', own('/library/scan'));
 			await follow();
 			if (!scan) return;
 			if (scan.message) return toast(`Analyse interrompue : ${scan.message}`, true);
@@ -76,7 +77,7 @@
 		sending = true;
 		const body = new FormData();
 		for (const file of files) body.append('files[]', file);
-		await attempt(() => call('POST', '/library/files', body), 'Fichiers reçus.');
+		await attempt(() => call('POST', own('/library/files'), body), 'Fichiers reçus.');
 		sending = false;
 		if (picker) picker.value = '';
 		// Even after a refusal, the other files were received.
@@ -95,14 +96,14 @@
 	}
 
 	async function save() {
-		await call('PATCH', `/tracks/${edited!.id}`, form);
+		await call('PATCH', own(`/tracks/${edited!.id}`), form);
 		edited = null;
 		await load();
 	}
 
 	const forget = (track: Track) =>
 		attempt(async () => {
-			await call('DELETE', `/tracks/${track.id}`);
+			await call('DELETE', own(`/tracks/${track.id}`));
 			edited = null;
 			await load();
 		}, 'Morceau oublié.');
@@ -114,7 +115,7 @@
 		const name = playlists.find((playlist) => String(playlist.id) === id)?.name;
 		if (
 			await attempt(
-				() => call('POST', `/playlists/${id}/tracks`, { track_ids: selected }),
+				() => call('POST', own(`/playlists/${id}/tracks`), { track_ids: selected }),
 				`Sélection ajoutée à « ${name} ».`
 			)
 		)

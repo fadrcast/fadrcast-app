@@ -1,14 +1,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import '../app.css';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Session } from '#lib/api.ts';
-	import { call, get } from '#lib/client.ts';
+	import { get } from '#lib/client.ts';
 	import Player from '#lib/components/Player.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { session, signedIn } from '#lib/session.svelte.ts';
-	import { attempt, dismiss, toasts } from '#lib/toast.svelte.ts';
+	import { current, own } from '#lib/station.svelte.ts';
+	import { dismiss, toasts } from '#lib/toast.svelte.ts';
 	import { untrack } from 'svelte';
 
 	let { children } = $props();
@@ -16,7 +18,7 @@
 
 	const pages = [
 		{
-			href: '/',
+			href: '',
 			name: 'Antenne',
 			icon: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7.800 16.200a6 6 0 0 1 0-8.400M16.200 7.800a6 6 0 0 1 0 8.400M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14'
 		},
@@ -31,8 +33,15 @@
 		{
 			href: '/settings',
 			name: 'Réglages',
+			managed: true,
 			icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 7m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M9 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0'
 		}
+	];
+
+	const around = [
+		{ href: '/teams', name: 'Équipes et stations' },
+		{ href: '/server', name: 'Serveur', server: true },
+		{ href: '/account', name: 'Mon compte' }
 	];
 
 	async function load() {
@@ -45,21 +54,19 @@
 	}
 	load();
 
-	const signed = $derived(!!session.user);
+	const station = $derived(session.user ? current.station?.id : undefined);
 	$effect(() => {
-		if (!signed) return;
-		untrack(() => live.start());
+		if (!station) return;
+		untrack(() => live.start(station));
 		return () => live.stop();
 	});
 
-	const logout = () =>
-		attempt(async () => {
-			await call('DELETE', '/session');
-			session.user = null;
-		});
+	/** The page of the station that is open: `/library`, for example. */
+	const section = $derived(page.url.pathname.match(/^\/stations\/\d+(\/[a-z]+)?/)?.[1] ?? '');
+	const here = (href: string) => !!page.params.station && section === href;
 
-	const here = (href: string) =>
-		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
+	/** Same page, another station. */
+	const change = (id: string) => goto(`/stations/${id}${section}`);
 </script>
 
 {#if unreachable}
@@ -67,6 +74,8 @@
 		<p>{unreachable}</p>
 		<button class="button" onclick={load}>Réessayer</button>
 	</main>
+{:else if session.user !== undefined && page.route.id === '/invitation'}
+	{@render children()}
 {:else if session.user === null}
 	<Welcome />
 {:else if session.user}
@@ -75,17 +84,37 @@
 			<a class="brand" href="/">
 				<img src="/favicon.svg" alt="" width="28" height="28" /> <span>Fadrcast</span>
 			</a>
-			<ul>
-				{#each pages as { href, name, icon } (href)}
+			{#if current.station}
+				<select
+					class="input station"
+					aria-label="Station"
+					value={String(current.station.id)}
+					onchange={(event) => change(event.currentTarget.value)}
+				>
+					{#each session.teams.filter((team) => team.stations.length) as team (team.id)}
+						<optgroup label={team.name}>
+							{#each team.stations as { id, name } (id)}<option value={String(id)}>{name}</option>{/each}
+						</optgroup>
+					{/each}
+				</select>
+				<ul>
+					{#each pages.filter((entry) => current.managed || !entry.managed) as { href, name, icon } (href)}
+						<li>
+							<a href={own(href)} aria-current={here(href) ? 'page' : undefined}>
+								<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
+								<span>{name}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			<ul class="around">
+				{#each around.filter((entry) => session.user?.is_admin || !entry.server) as { href, name } (href)}
 					<li>
-						<a {href} aria-current={here(href) ? 'page' : undefined}>
-							<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
-							<span>{name}</span>
-						</a>
+						<a {href} aria-current={page.url.pathname === href ? 'page' : undefined}>{name}</a>
 					</li>
 				{/each}
 			</ul>
-			<button class="button button--quiet leave" onclick={logout}>Se déconnecter</button>
 		</nav>
 		<main>
 			{#if live.stale}
@@ -95,7 +124,7 @@
 			{/if}
 			{@render children()}
 		</main>
-		<div class="bar"><Player /></div>
+		{#if current.station}<div class="bar"><Player /></div>{/if}
 	</div>
 {/if}
 
@@ -161,10 +190,9 @@
 	li a[aria-current] svg {
 		stroke: var(--accent);
 	}
-	.leave {
+	.around {
 		margin-top: auto;
-		justify-content: flex-start;
-		color: var(--ink-3);
+		font-size: 0.92rem;
 	}
 	main {
 		overflow-y: auto;
@@ -203,32 +231,45 @@
 	}
 	@media (max-width: 48rem) {
 		.app {
-			grid-template: 1fr auto auto / 1fr;
+			grid-template: auto auto 1fr auto auto / 1fr;
+		}
+		/* Its parts go above and below the page. */
+		nav {
+			display: contents;
+		}
+		.brand {
+			display: none;
+		}
+		.station {
+			grid-area: 1 / 1;
+			margin: 0.5rem 1rem 0;
+			width: auto;
+		}
+		.around {
+			grid-area: 2 / 1;
+			align-self: start;
+			justify-content: center;
+			padding: 0.3rem 0.5rem;
 		}
 		main {
-			grid-row: 1;
+			grid-row: 3;
 		}
 		.bar {
-			grid-row: 2;
+			grid-row: 4;
 		}
-		nav {
-			grid-row: 3;
+		ul:not(.around) {
+			grid-row: 5;
 			padding: 0.3rem;
-			border: 0;
 			border-top: 1px solid var(--line);
-		}
-		.brand,
-		.leave {
-			display: none;
 		}
 		ul {
 			display: flex;
 		}
-		li {
+		ul:not(.around) li {
 			flex: 1;
 			min-width: 0;
 		}
-		li a {
+		ul:not(.around) li a {
 			flex-direction: column;
 			gap: 0.15rem;
 			padding: 0.35rem 0.1rem;

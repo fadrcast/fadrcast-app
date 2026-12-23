@@ -10,8 +10,9 @@
 	import Mode from '#lib/components/Mode.svelte';
 	import { clock, count, length, named, playable } from '#lib/format.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
+	import { own } from '#lib/station.svelte.ts';
 
-	const url = $derived(`/playlists/${page.params.id}`);
+	const url = $derived(own(`/playlists/${page.params.id}`));
 	let playlist = $state<Details>();
 	let dialog = $state<'rename' | 'delete' | null>(null);
 	let name = $state('');
@@ -36,7 +37,7 @@
 		const query = new URLSearchParams({ outside: String(playlist.id), state: 'playable', per_page: '20' });
 		if (search.trim()) query.set('search', search.trim());
 		const timer = setTimeout(
-			() => attempt(async () => (found = await get<Page<Track>>(`/tracks?${query}`))),
+			() => attempt(async () => (found = await get<Page<Track>>(own(`/tracks?${query}`)))),
 			200
 		);
 		return () => clearTimeout(timer);
@@ -69,7 +70,7 @@
 	const remove = () =>
 		attempt(async () => {
 			await call('DELETE', url);
-			await goto('/playlists');
+			await goto(own('/playlists'));
 		}, 'Playlist supprimée.');
 </script>
 
@@ -79,7 +80,7 @@
 	<div class="page">
 		<header class="page-head">
 			<div>
-				<a class="muted" href="/playlists">Playlists</a>
+				<a class="muted" href={own('/playlists')}>Playlists</a>
 				<h1>{playlist.name}</h1>
 			</div>
 			<div class="row">

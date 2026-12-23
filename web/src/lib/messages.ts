@@ -12,7 +12,19 @@ const exact: Record<string, string> = {
 	'You cannot remove your own administrator role.':
 		'Tu ne peux pas retirer ton propre rôle d’administrateur.',
 	'You cannot delete your own account.': 'Tu ne peux pas supprimer ton propre compte.',
-	'Only an administrator can do this.': 'Seul un administrateur peut faire cela.',
+	'Only an administrator of the server can do this.': 'Seul un administrateur du serveur peut faire cela.',
+	'Your role in this team does not allow this.': 'Ton rôle dans cette équipe ne le permet pas.',
+	'Only an owner of the team can do this.': 'Seul un propriétaire de l’équipe peut faire cela.',
+	'A team always has an owner: choose another one first.':
+		'Une équipe a toujours un propriétaire : désignes-en un autre avant.',
+	'You are already in this team.': 'Tu fais déjà partie de cette équipe.',
+	'This invitation was used, removed or is too old. Ask for another one.':
+		'Cette invitation a déjà servi, a été annulée ou n’est plus valable. Demandes-en une autre.',
+	'Another station already has this address.': 'Une autre station a déjà cette adresse.',
+	'Expected something like /stream/my-radio: lowercase letters, digits and dashes.':
+		'Exemple attendu : /stream/ma-radio, en minuscules, chiffres et tirets.',
+	'Take the station off air to change its address.': 'Mets la station hors antenne pour changer son adresse.',
+	'there is no music to play yet': 'Il n’y a pas encore de musique à diffuser.',
 	'The file is still in the music folder: remove it there first.':
 		'Le fichier est encore dans le dossier de musique : retire-le d’abord de là.',
 	'The same track is there twice.': 'Le même morceau est présent deux fois.',
@@ -35,6 +47,14 @@ const patterns: [RegExp, (...parts: string[]) => string][] = [
 	[
 		/^(.+): not an audio file$/,
 		(name) => `« ${name} » n’est pas un fichier audio. Les autres fichiers de l’envoi sont gardés.`
+	],
+	[
+		/^Nobody else owns the team (.+): give it another owner first\.$/,
+		(name) => `L’équipe « ${name} » n’a pas d’autre propriétaire : il faut en désigner un avant.`
+	],
+	[
+		/^(\d+) stations are already on air/,
+		(n) => `Ce serveur ne peut pas diffuser plus de ${n} stations à la fois.`
 	],
 	[/Too many .*?(\d+) seconds?/i, (n) => `Trop d’essais. Réessaie dans ${n} secondes.`],
 	[/not reach|not answer/i, () => 'Icecast ne répond pas.']

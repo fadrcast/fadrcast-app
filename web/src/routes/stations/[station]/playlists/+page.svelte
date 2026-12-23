@@ -9,16 +9,17 @@
 	import Mode from '#lib/components/Mode.svelte';
 	import { count, length } from '#lib/format.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
+	import { own } from '#lib/station.svelte.ts';
 
 	let playlists = $state<Summary[]>();
 	let creating = $state(false);
 	let form = $state<Pick<Playlist, 'name' | 'mode'>>({ name: '', mode: 'shuffle' });
 
-	attempt(async () => (playlists = await get<Summary[]>('/playlists')));
+	attempt(async () => (playlists = await get<Summary[]>(own('/playlists'))));
 
 	async function create() {
-		const playlist = await call<Playlist>('POST', '/playlists', form);
-		await goto(`/playlists/${playlist.id}`);
+		const playlist = await call<Playlist>('POST', own('/playlists'), form);
+		await goto(own(`/playlists/${playlist.id}`));
 	}
 </script>
 
@@ -33,7 +34,7 @@
 		<ul class="list">
 			{#each playlists as playlist (playlist.id)}
 				<li>
-					<a class="card" href="/playlists/{playlist.id}">
+					<a class="card" href={own(`/playlists/${playlist.id}`)}>
 						<h2>{playlist.name}</h2>
 						<p class="muted">
 							{count(playlist.tracks_count, 'morceau', 'morceaux')} · {length(playlist.duration_ms)}

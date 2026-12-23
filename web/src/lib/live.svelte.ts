@@ -18,8 +18,13 @@ class Live {
 	#timer: ReturnType<typeof setInterval> | undefined;
 	#retry = 0;
 
-	start() {
+	#station = 0;
+
+	start(station: number) {
 		this.stop();
+		this.now = null;
+		this.stale = false;
+		this.#station = station;
 		this.#connect();
 		this.#timer = setInterval(() => {
 			this.time = Date.now() / 1000 + this.#offset;
@@ -36,7 +41,7 @@ class Live {
 	#connect() {
 		this.#heard = Date.now();
 		this.#source?.close();
-		this.#source = new EventSource('/api/events');
+		this.#source = new EventSource(`/api/stations/${this.#station}/events`);
 		this.#source.addEventListener('update', (event) => {
 			if (event.data === '</stream>') return this.#lost();
 			this.now = JSON.parse(event.data);
@@ -54,7 +59,7 @@ class Live {
 		clearTimeout(this.#retry);
 		// An expired session never comes back by itself: ask, so that the sign-in form shows up.
 		this.#retry = window.setTimeout(() => {
-			get('/engine')
+			get(`/stations/${this.#station}/engine`)
 				.then(() => this.#connect())
 				.catch(() => this.#lost());
 		}, 3000);

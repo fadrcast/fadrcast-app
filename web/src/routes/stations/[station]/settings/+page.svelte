@@ -1,40 +1,42 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import type { Dj, Role, Station, Summary, User } from '#lib/api.ts';
+	import { goto } from '$app/navigation';
+	import type { Dj, StationDetails, Summary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
+	import Confirm from '#lib/components/Confirm.svelte';
+	import Copy from '#lib/components/Copy.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import { at } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import { session } from '#lib/session.svelte.ts';
+	import { current, own, reload } from '#lib/station.svelte.ts';
 	import { attempt, toast } from '#lib/toast.svelte.ts';
 
-	const admin = session.user?.role === 'admin';
-	const roles: Record<Role, string> = { admin: 'Administrateur', editor: 'Programmateur' };
 	const timezones = Intl.supportedValuesOf('timeZone');
 
-	let station = $state<Station>();
+	let station = $state<StationDetails>();
 	let playlists = $state<Summary[]>([]);
 	let djs = $state<Dj[]>([]);
-	let users = $state<User[]>([]);
-	let password = $state({ current_password: '', password: '' });
-	type Person = { id: number | null; name: string; password: string };
-	let dj = $state<(Person & { username: string; enabled: boolean }) | null>(null);
-	let user = $state<(Person & { email: string; role: Role }) | null>(null);
-	let removing = $state<{ path: string; name: string } | null>(null);
+	type NewDj = { id: number | null; name: string; username: string; password: string; enabled: boolean };
+	let dj = $state<NewDj | null>(null);
+	let removing = $state<Dj | null>(null);
+	let deleting = $state(false);
 
-	const loadPeople = async () => {
-		[djs, users] = await Promise.all([get<Dj[]>('/djs'), get<User[]>('/users')]);
-	};
+	const loadDjs = async () => (djs = await get<Dj[]>(own('/djs')));
 	attempt(async () => {
-		[station, playlists] = await Promise.all([get<Station>('/station'), get<Summary[]>('/playlists')]);
-		if (admin) await loadPeople();
+		if (!current.managed) return;
+		[station, playlists] = await Promise.all([
+			get<StationDetails>(own('')),
+			get<Summary[]>(own('/playlists')),
+			loadDjs()
+		]);
 	});
 
 	async function saveStation() {
 		const {
 			name,
+			mount,
 			timezone,
 			playlist_id,
 			crossfade,
@@ -43,8 +45,9 @@
 			jingle_every,
 			jingle_unit
 		} = station!;
-		station = await call<Station>('PATCH', '/station', {
+		station = await call<StationDetails>('PATCH', own(''), {
 			name,
+			mount,
 			timezone,
 			playlist_id,
 			crossfade,
@@ -53,36 +56,32 @@
 			jingle_every,
 			jingle_unit
 		});
+		await reload();
 		toast('Réglages enregistrés. Ils s’appliquent au prochain morceau.');
 	}
 
-	async function savePassword() {
-		await call('PUT', '/password', password);
-		password = { current_password: '', password: '' };
-		toast('Mot de passe modifié.');
-	}
-
 	/** An empty password means: keep the current one. */
-	async function savePerson(kind: 'djs' | 'users', person: Person) {
-		const { id, password, ...rest } = person;
-		const body = password || !id ? { ...rest, password } : rest;
-		await (id ? call('PATCH', `/${kind}/${id}`, body) : call('POST', `/${kind}`, body));
-		dj = user = null;
-		await loadPeople();
+	async function saveDj() {
+		const { id, name, username, enabled, password } = dj!;
+		const body = { name, username, enabled, ...(password || !id ? { password } : {}) };
+		await (id ? call('PATCH', own(`/djs/${id}`), body) : call('POST', own('/djs'), body));
+		dj = null;
+		await loadDjs();
 	}
 
-	async function remove() {
-		if (await attempt(() => call('DELETE', removing!.path), 'Compte supprimé.')) {
-			removing = null;
-			await loadPeople();
-		}
-	}
-
-	const logout = () =>
+	const removeDj = () =>
 		attempt(async () => {
-			await call('DELETE', '/session');
-			session.user = null;
-		});
+			await call('DELETE', own(`/djs/${removing!.id}`));
+			removing = null;
+			await loadDjs();
+		}, 'DJ supprimé.');
+
+	const destroy = () =>
+		attempt(async () => {
+			await call('DELETE', own(''));
+			await goto('/teams');
+			await reload();
+		}, 'Station supprimée.');
 </script>
 
 <svelte:head><title>Réglages · Fadrcast</title></svelte:head>
@@ -90,7 +89,9 @@
 <div class="page">
 	<h1>Réglages</h1>
 
-	{#if admin && station}
+	{#if !current.managed}
+		<p class="muted">Ces réglages sont réservés aux administrateurs de l’équipe.</p>
+	{:else if station}
 		<section class="card">
 			<Form submit={saveStation} label="Enregistrer">
 				{#snippet children({ errors })}
@@ -104,6 +105,12 @@
 								bind:value={station.timezone}
 								error={errors.timezone}
 								hint="Le planning suit cette heure."
+							/>
+							<Field
+								label="Adresse du flux"
+								bind:value={station.mount}
+								error={errors.mount}
+								hint="Elle ne se change que hors antenne : les auditeurs devront prendre la nouvelle."
 							/>
 							<datalist id="timezones">
 								{#each timezones as zone (zone)}<option value={zone}></option>{/each}
@@ -167,12 +174,24 @@
 			</Form>
 		</section>
 
+		<section class="card addresses">
+			<h2>Adresses</h2>
+			<Copy label="Flux à donner aux auditeurs" value={station.stream_url} />
+			<Copy label="Dossier de musique sur le serveur" value={station.media} />
+		</section>
+
 		<section class="card">
 			<div class="page-head">
 				<div>
 					<h2>DJ</h2>
 					<p class="muted">
 						Ils prennent l’antenne en direct avec un logiciel de diffusion, comme BUTT ou Mixxx.
+						{#if station.live}
+							Réglages Icecast : port <strong>{station.live.port}</strong>, point de montage
+							<strong>{station.live.mount}</strong>, avec leur identifiant et leur mot de passe.
+						{:else}
+							Le direct n’est pas activé sur ce serveur.
+						{/if}
 					</p>
 				</div>
 				<button
@@ -196,10 +215,7 @@
 					<button class="button button--quiet" onclick={() => (dj = { ...person, password: '' })}>
 						Modifier
 					</button>
-					<button
-						class="button button--quiet button--danger"
-						onclick={() => (removing = { path: `/djs/${person.id}`, name: person.name })}
-					>
+					<button class="button button--quiet button--danger" onclick={() => (removing = person)}>
 						Supprimer
 					</button>
 				</div>
@@ -207,76 +223,22 @@
 		</section>
 
 		<section class="card">
-			<div class="page-head">
-				<div>
-					<h2>Utilisateurs</h2>
-					<p class="muted">Un programmateur gère la bibliothèque, les playlists et le planning.</p>
-				</div>
-				<button
-					class="button"
-					onclick={() => (user = { id: null, name: '', email: '', password: '', role: 'editor' })}
-				>
-					Ajouter un utilisateur
+			<h2>Supprimer la station</h2>
+			<p class="muted">
+				Son planning, ses playlists, son historique et ses statistiques disparaissent avec elle.
+			</p>
+			<div class="row">
+				<button class="button button--quiet button--danger" onclick={() => (deleting = true)}>
+					Supprimer la station
 				</button>
 			</div>
-			{#each users as person (person.id)}
-				<div class="person">
-					<span>{person.name} <span class="muted">{person.email}</span></span>
-					<span class="tag when">{roles[person.role]}</span>
-					<button class="button button--quiet" onclick={() => (user = { ...person, password: '' })}>
-						Modifier
-					</button>
-					{#if person.id !== session.user?.id}
-						<button
-							class="button button--quiet button--danger"
-							onclick={() => (removing = { path: `/users/${person.id}`, name: person.name })}
-						>
-							Supprimer
-						</button>
-					{/if}
-				</div>
-			{/each}
 		</section>
 	{/if}
-
-	<section class="card">
-		<Form submit={savePassword} label="Changer le mot de passe">
-			{#snippet children({ errors })}
-				<h2>Mon mot de passe</h2>
-				<div class="two">
-					<Field
-						label="Mot de passe actuel"
-						type="password"
-						autocomplete="current-password"
-						bind:value={password.current_password}
-						error={errors.current_password}
-					/>
-					<Field
-						label="Nouveau mot de passe"
-						type="password"
-						autocomplete="new-password"
-						bind:value={password.password}
-						error={errors.password}
-						hint="10 caractères au moins."
-					/>
-				</div>
-			{/snippet}
-			{#snippet extra()}
-				<button class="button button--quiet" type="button" onclick={logout}>Se déconnecter</button>
-			{/snippet}
-		</Form>
-	</section>
-
-	<p class="muted about">
-		Fadrcast est un logiciel libre, sous licence AGPL-3.0 :
-		<a href="https://github.com/fadrcast/fadrcast">code source</a>,
-		<a href="/licenses.txt" rel="external">licences des logiciels utilisés</a>.
-	</p>
 </div>
 
 {#if dj}
 	<Dialog title={dj.id ? 'Modifier le DJ' : 'Ajouter un DJ'} onclose={() => (dj = null)}>
-		<Form submit={() => savePerson('djs', dj!)} label="Enregistrer">
+		<Form submit={saveDj} label="Enregistrer">
 			{#snippet children({ errors })}
 				{#if dj}
 					<Field label="Nom à l’antenne" bind:value={dj.name} error={errors.name} />
@@ -298,50 +260,40 @@
 			{/snippet}
 		</Form>
 	</Dialog>
-{:else if user}
-	<Dialog title={user.id ? 'Modifier l’utilisateur' : 'Ajouter un utilisateur'} onclose={() => (user = null)}>
-		<Form submit={() => savePerson('users', user!)} label="Enregistrer">
-			{#snippet children({ errors })}
-				{#if user}
-					<Field label="Nom" bind:value={user.name} error={errors.name} />
-					<Field
-						label="Adresse e-mail"
-						type="email"
-						bind:value={user.email}
-						error={errors.email}
-						autocomplete="off"
-					/>
-					<Field
-						label="Mot de passe"
-						type="password"
-						bind:value={user.password}
-						error={errors.password}
-						autocomplete="new-password"
-						hint={user.id ? 'Laisse vide pour garder l’actuel.' : '10 caractères au moins.'}
-					/>
-					<label class="field">
-						<span>Rôle</span>
-						<select class="input" bind:value={user.role}>
-							{#each Object.entries(roles) as [role, label] (role)}<option value={role}>
-									{label}
-								</option>{/each}
-						</select>
-					</label>
-				{/if}
-			{/snippet}
-		</Form>
-	</Dialog>
 {:else if removing}
-	<Dialog title="Supprimer {removing.name} ?" onclose={() => (removing = null)}>
-		<p>Ce compte ne pourra plus se connecter.</p>
-		<div class="row end">
-			<button class="button" onclick={() => (removing = null)}>Annuler</button>
-			<button class="button button--primary" onclick={remove}>Supprimer le compte</button>
-		</div>
-	</Dialog>
+	<Confirm
+		title="Supprimer {removing.name} ?"
+		label="Supprimer le DJ"
+		onconfirm={removeDj}
+		onclose={() => (removing = null)}
+	>
+		<p>Il ne pourra plus prendre l’antenne.</p>
+	</Confirm>
+{:else if deleting && station}
+	<Confirm
+		title="Supprimer « {current.station?.name} » ?"
+		label="Supprimer la station"
+		expected={current.station?.name}
+		onconfirm={destroy}
+		onclose={() => (deleting = false)}
+	>
+		<p>
+			Elle quitte l’antenne et disparaît avec son planning, ses playlists, son historique et ses statistiques.
+			{#if station.owns_media}
+				Les fichiers de son dossier de musique sont supprimés aussi.
+			{:else}
+				Les fichiers de son dossier de musique restent sur le serveur.
+			{/if}
+			C’est définitif.
+		</p>
+	</Confirm>
 {/if}
 
 <style>
+	.addresses {
+		display: grid;
+		gap: 0.9rem;
+	}
 	.two {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
@@ -369,12 +321,5 @@
 	.when {
 		margin-left: auto;
 		font-size: 0.87rem;
-	}
-	.about {
-		font-size: 0.87rem;
-	}
-	.end {
-		justify-content: flex-end;
-		margin-top: 1.2rem;
 	}
 </style>

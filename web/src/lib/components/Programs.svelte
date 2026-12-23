@@ -5,6 +5,7 @@
 	import { download } from '#lib/csv.ts';
 	import { count, DAYS, hour, length, named } from '#lib/format.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
+	import { own } from '#lib/station.svelte.ts';
 
 	let { programming }: { programming: Programming } = $props();
 
@@ -13,7 +14,7 @@
 	let sort = $state<Sort>('listeners');
 	let everything = $state(false);
 	let slots = $state<Slot[]>([]);
-	attempt(async () => (slots = await get<Slot[]>('/slots')));
+	attempt(async () => (slots = await get<Slot[]>(own('/slots'))));
 
 	const decimal = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 	/** How much more, or less, people leave than usual. */

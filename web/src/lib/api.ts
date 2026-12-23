@@ -31,7 +31,30 @@ silent: boolean,
  */
 restarts: number, };
 
+/**
+ * A link that lets someone into a team, once.
+ */
+export type Invitation = { id: number, role: Role, email: string | null, expires_at: number, };
+
+export type InvitationLink = { 
+/**
+ * The secret part of the link: it is never shown again.
+ */
+token: string, id: number, role: Role, email: string | null, expires_at: number, };
+
+/**
+ * What someone who follows the link sees before accepting.
+ */
+export type Invited = { team: string, role: Role, expires_at: number, };
+
 export type JingleUnit = "tracks" | "minutes";
+
+export type LiveAccess = { port: number, mount: string, };
+
+/**
+ * A team of the person who is signed in.
+ */
+export type Membership = { id: number, name: string, role: Role, stations: Array<StationName>, };
 
 export type Next = { title: string, artist: string | null, kind: "music" | "jingle", };
 
@@ -98,6 +121,12 @@ mean: number | null, median: number | null,
  */
 peak: number, };
 
+export type Person = { 
+/**
+ * Of the membership, not of the account.
+ */
+id: number, user_id: number, name: string, email: string, role: Role, };
+
 /**
  * Something that went on air.
  */
@@ -162,7 +191,10 @@ day: number | null, listens: number,
  */
 shares: [number | null, number | null, number | null, number | null, number | null], };
 
-export type Role = "admin" | "editor";
+/**
+ * From the most powerful to the least.
+ */
+export type Role = "owner" | "admin" | "editor";
 
 /**
  * What a scan did so far.
@@ -188,7 +220,7 @@ export type Session = { user: User | null,
 /**
  * Nobody has an account yet: the first administrator is to be created.
  */
-setup: boolean, };
+setup: boolean, teams: Array<Membership>, };
 
 /**
  * A playlist at a time of the week.
@@ -210,7 +242,7 @@ on_time: boolean, created_at: string | null, updated_at: string | null, };
 /**
  * A radio station: one stream.
  */
-export type Station = { id: number, name: string, 
+export type Station = { id: number, team_id: number, name: string, 
 /**
  * Icecast mount point, such as `/live`.
  */
@@ -236,18 +268,71 @@ normalize: boolean,
  */
 jingle_playlist_id: number | null, jingle_every: number, jingle_unit: JingleUnit, created_at: string | null, updated_at: string | null, };
 
+/**
+ * The settings of a station, and what the server makes of them.
+ */
+export type StationDetails = { 
+/**
+ * Address of the stream for listeners.
+ */
+stream_url: string, 
+/**
+ * Folder of its music on the server.
+ */
+media: string, 
+/**
+ * The folder is only for this station: it goes away with it.
+ */
+owns_media: boolean, 
+/**
+ * Where DJs connect, when the server lets them in.
+ */
+live: LiveAccess | null, id: number, team_id: number, name: string, 
+/**
+ * Icecast mount point, such as `/live`.
+ */
+mount: string, 
+/**
+ * IANA name of its time zone, such as `Europe/Paris`.
+ */
+timezone: string, 
+/**
+ * What plays outside of the schedule. Without it, the whole library.
+ */
+playlist_id: number | null, 
+/**
+ * Seconds of mix between two tracks.
+ */
+crossfade: number, 
+/**
+ * Play every track at the same loudness.
+ */
+normalize: boolean, 
+/**
+ * Without it, no jingle.
+ */
+jingle_playlist_id: number | null, jingle_every: number, jingle_unit: JingleUnit, created_at: string | null, updated_at: string | null, };
+
+export type StationName = { id: number, name: string, };
+
 export type Summary = { tracks_count: number, 
 /**
  * Tracks that cannot play: file gone or unreadable.
  */
 unplayable_count: number, duration_ms: number, id: number, station_id: number, name: string, mode: PlaylistMode, created_at: string | null, updated_at: string | null, };
 
+export type TeamDetails = { id: number, name: string, members: Array<Person>, 
+/**
+ * Links nobody used yet. Only for those who may invite.
+ */
+invitations: Array<Invitation>, };
+
 /**
  * A file of the music folder.
  */
 export type Track = { id: number, 
 /**
- * Relative to the music folder.
+ * Relative to the music folder of the station.
  */
 path: string, title: string, artist: string | null, album: string | null, genre: string | null, duration_ms: number, 
 /**
@@ -282,6 +367,10 @@ export type Unit = "day" | "week" | "month";
 /**
  * Someone who signs in to the interface.
  */
-export type User = { id: number, name: string, email: string, role: Role, created_at: string | null, updated_at: string | null, };
+export type User = { id: number, name: string, email: string, 
+/**
+ * Manages the accounts of the server. The teams say who does what in a station.
+ */
+is_admin: boolean, created_at: string | null, updated_at: string | null, };
 
 export type Verdict = "not_enough_data" | "usual" | "loses" | "keeps";

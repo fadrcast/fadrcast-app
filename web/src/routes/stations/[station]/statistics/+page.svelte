@@ -7,6 +7,7 @@
 	import { monday, month, shift, show, today, type Day } from '#lib/dates.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
+	import { own } from '#lib/station.svelte.ts';
 
 	type Period = { from: Day; to: Day; unit?: Unit };
 
@@ -37,8 +38,8 @@
 		loading = true;
 		attempt(async () => {
 			const [audience, programs] = await Promise.all([
-				get<Report>(`/statistics?${query}`),
-				wanted === 'programming' ? get<Programming>(`/statistics/programming?${query}`) : undefined
+				get<Report>(own(`/statistics?${query}`)),
+				wanted === 'programming' ? get<Programming>(own(`/statistics/programming?${query}`)) : undefined
 			]);
 			// A slower, older answer must not replace a newer one.
 			if (mine !== request) return;

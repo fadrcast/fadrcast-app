@@ -3,6 +3,7 @@
 	import { clock, named } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
+	import { untrack } from 'svelte';
 
 	let audio = $state<HTMLAudioElement>();
 	let listening = $state(false);
@@ -16,15 +17,24 @@
 		if (audio) audio.volume = volume;
 	});
 
+	/** Leave for good: a paused stream would resume late, and count as someone listening. */
+	function leave() {
+		if (!audio || !listening) return;
+		audio.removeAttribute('src');
+		audio.load();
+		listening = false;
+	}
+
+	// Another station: what is heard must be what is shown.
+	const station = $derived(live.now?.station.id);
+	$effect(() => {
+		void station;
+		return () => untrack(leave);
+	});
+
 	async function toggle() {
 		if (!audio || !live.now) return;
-		if (listening) {
-			// Leave for good: a paused stream would resume late, and count as someone listening.
-			audio.removeAttribute('src');
-			audio.load();
-			listening = false;
-			return;
-		}
+		if (listening) return leave();
 		audio.src = `${live.now.stream_url}?t=${Date.now()}`;
 		listening = true;
 		try {
