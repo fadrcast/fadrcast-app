@@ -13,8 +13,9 @@ pub fn is_audio(path: &Path) -> bool {
         .is_some_and(|extension| AUDIO_EXTENSIONS.contains(&extension.to_lowercase().as_str()))
 }
 
-/// Every audio file under `dir`, subfolders included, sorted by path. Hidden files are skipped.
-pub fn audio_files(dir: &Path) -> Result<Vec<PathBuf>> {
+/// Every audio file under `dir`, subfolders included, sorted by path. Hidden files are skipped, and so are
+/// the folders of `except`.
+pub fn audio_files(dir: &Path, except: &[PathBuf]) -> Result<Vec<PathBuf>> {
     let unreadable = |folder: &Path, e| Error::Config(format!("cannot read {}: {e}", folder.display()));
     let mut files = Vec::new();
     let mut pending = vec![dir.to_owned()];
@@ -27,7 +28,9 @@ pub fn audio_files(dir: &Path) -> Result<Vec<PathBuf>> {
             let path = entry.path();
             // Symbolic links to folders are not followed: they could loop.
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                pending.push(path);
+                if !except.contains(&path) {
+                    pending.push(path);
+                }
             } else if is_audio(&path) && path.is_file() {
                 files.push(path);
             }
@@ -37,11 +40,11 @@ pub fn audio_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// Write an M3U playlist of every audio file under `media`. Returns the number of tracks.
-pub fn write_playlist(media: &Path, playlist: &Path) -> Result<usize> {
+/// Write an M3U playlist of these files. Returns the number of tracks.
+pub fn write_playlist(files: &[PathBuf], playlist: &Path) -> Result<usize> {
     let mut content = String::from("#EXTM3U\n");
     let mut count = 0;
-    for file in audio_files(media)? {
+    for file in files {
         // A line break in a file name would add a bogus entry.
         match file.to_str() {
             Some(path) if !path.contains(['\n', '\r']) => {
@@ -53,7 +56,7 @@ pub fn write_playlist(media: &Path, playlist: &Path) -> Result<usize> {
         }
     }
     if count == 0 {
-        return Err(Error::Config(format!("no audio file in {}", media.display())));
+        return Err(Error::Config("there is no music to play yet".into()));
     }
     write_atomic(playlist, &content, 0o644)?;
     Ok(count)
@@ -101,19 +104,19 @@ mod tests {
             std::fs::write(dir.join(file), "").unwrap();
         }
         let playlist = dir.join("out/list.m3u");
-        assert_eq!(write_playlist(&dir, &playlist).unwrap(), 2);
+        assert_eq!(write_playlist(&audio_files(&dir, &[]).unwrap(), &playlist).unwrap(), 2);
         let content = std::fs::read_to_string(&playlist).unwrap();
         let expected = format!("#EXTM3U\n{0}/b.mp3\n{0}/sub/a \"quoted\".FLAC\n", dir.display());
         assert_eq!(content, expected);
     }
 
     #[test]
-    fn empty_or_missing_folder_is_a_clear_error_and_writes_nothing() {
+    fn nothing_to_play_or_a_missing_folder_is_a_clear_error() {
         let dir = folder("empty");
         let playlist = dir.join("list.m3u");
-        let error = write_playlist(&dir, &playlist).unwrap_err().to_string();
-        assert!(error.contains("no audio file"), "{error}");
-        let error = write_playlist(&dir.join("missing"), &playlist).unwrap_err().to_string();
+        let error = write_playlist(&[], &playlist).unwrap_err().to_string();
+        assert!(error.contains("no music"), "{error}");
+        let error = audio_files(&dir.join("missing"), &[]).unwrap_err().to_string();
         assert!(error.contains("cannot read"), "{error}");
         assert!(!playlist.exists());
     }

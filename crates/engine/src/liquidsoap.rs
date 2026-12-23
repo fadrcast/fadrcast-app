@@ -4,9 +4,10 @@
 use crate::control::{Command as ControlCommand, Control};
 use crate::files::{write_atomic, write_playlist};
 use crate::icecast::{IcecastClient, IcecastConfig, MountState};
+use crate::live::{LiveDoor, OpenDoor};
 use crate::program::{Kind, Program};
-use crate::script::{CONTROL_VARIABLE, EVENT_PREFIX, PASSWORD_VARIABLE, liquidsoap_script};
-use crate::{Engine, EngineEvent, EngineState, EngineStatus, TrackStarted};
+use crate::script::{CONTROL_VARIABLE, EVENT_PREFIX, LIVE_PORT_VARIABLE, PASSWORD_VARIABLE, liquidsoap_script};
+use crate::{Engine, EngineEvent, EngineState, EngineStatus, Stream, TrackStarted};
 use async_trait::async_trait;
 use fadrcast_core::{Error, Result};
 use serde::Deserialize;
@@ -19,6 +20,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, broadcast, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
+use tracing::Instrument;
 
 /// Time left to Liquidsoap to stop by itself before it is killed.
 const STOP_TIMEOUT: Duration = Duration::from_secs(8);
@@ -30,25 +32,17 @@ const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
 pub struct LiquidsoapConfig {
     /// Program and arguments; the path of the script is added at the end.
     pub command: Vec<String>,
-    /// Folder of the generated files. Liquidsoap must be able to read it.
+    /// Folder of the generated files, for this engine only. Liquidsoap must be able to read it.
     pub data: PathBuf,
     /// Folder of the music. Liquidsoap must be able to read it.
     pub media: PathBuf,
     pub icecast: IcecastConfig,
     /// Lets people take the air with a broadcasting software.
-    pub live: Option<LiveConfig>,
+    pub live: Option<Arc<LiveDoor>>,
     /// Go to the next track after this much silence, and say so. Without it, silence goes unnoticed.
     pub max_silence: Option<Duration>,
     /// How long the stream may take to be reachable after a start.
     pub start_timeout: Duration,
-}
-
-#[derive(Debug, Clone)]
-pub struct LiveConfig {
-    /// Address the live port listens on.
-    pub bind: String,
-    pub port: u16,
-    pub mount: String,
 }
 
 #[cfg(test)]
@@ -109,14 +103,19 @@ impl LiquidsoapEngine {
 
 #[async_trait]
 impl Engine for LiquidsoapEngine {
-    async fn start(&self) -> Result<()> {
+    async fn start(&self, mut stream: Stream) -> Result<()> {
         let mut supervisor = self.supervisor.try_lock().map_err(|_| Error::Busy)?;
         if supervisor.as_ref().is_none_or(|running| running.task.is_finished()) {
-            self.shared.write_files()?;
+            if self.shared.config.live.is_none() {
+                stream.live_mount = None;
+            }
+            self.shared.write_files(&stream)?;
             self.shared.set(EngineState::Starting, None);
             self.shared.status.send_modify(|status| status.restarts = 0);
             let (stop, stopped) = oneshot::channel();
-            let task = tokio::spawn(supervise(self.shared.clone(), stopped));
+            // Several engines share the log.
+            let span = tracing::info_span!("engine", mount = %stream.mount);
+            let task = tokio::spawn(supervise(self.shared.clone(), stream, stopped).instrument(span));
             *supervisor = Some(Supervisor { stop, task });
         }
         let mut status = self.shared.status.subscribe();
@@ -168,10 +167,13 @@ impl Shared {
         self.config.data.join("radio.liq")
     }
 
-    fn write_files(&self) -> Result<()> {
+    fn write_files(&self, stream: &Stream) -> Result<()> {
+        // For instance a disk that is not there: better say it than play nothing.
+        std::fs::read_dir(&self.config.media)
+            .map_err(|e| Error::Config(format!("cannot read {}: {e}", self.config.media.display())))?;
         let backup = self.config.data.join("backup.m3u");
-        let tracks = write_playlist(&self.config.media, &backup)?;
-        write_atomic(&self.script_path(), &liquidsoap_script(&backup, &self.config), 0o644)?;
+        let tracks = write_playlist(&stream.backup, &backup)?;
+        write_atomic(&self.script_path(), &liquidsoap_script(&backup, stream, &self.config), 0o644)?;
         tracing::info!(tracks, "backup playlist and Liquidsoap script written");
         Ok(())
     }
@@ -203,7 +205,7 @@ impl Shared {
         });
     }
 
-    fn spawn(&self, control: &Control) -> Result<Child> {
+    fn spawn(&self, control: &Control, live: Option<&OpenDoor>) -> Result<Child> {
         let (program, arguments) =
             self.config.command.split_first().ok_or_else(|| Error::Config("the Liquidsoap command is empty".into()))?;
         Command::new(program)
@@ -211,6 +213,7 @@ impl Shared {
             .arg(self.script_path())
             .env(PASSWORD_VARIABLE, &self.config.icecast.source_password)
             .env(CONTROL_VARIABLE, &control.url)
+            .env(LIVE_PORT_VARIABLE, live.map(|live| live.port.to_string()).unwrap_or_default())
             // For a command that runs Liquidsoap in a container, like `bin/liquidsoap-docker`.
             .env("FADRCAST_DATA_PATH", &self.config.data)
             .env("FADRCAST_MEDIA_PATH", &self.config.media)
@@ -225,8 +228,7 @@ impl Shared {
     }
 
     /// Why nobody can hear the stream, or `None` when all is well.
-    async fn problem(&self) -> Option<String> {
-        let mount = &self.config.icecast.mount;
+    async fn problem(&self, mount: &str) -> Option<String> {
         match self.icecast.mount(mount).await {
             Ok(MountState::Live) => None,
             Ok(MountState::Missing) => Some(format!("Icecast answers, but nothing is streaming on {mount}")),
@@ -236,12 +238,12 @@ impl Shared {
     }
 
     /// Watch the mount point for as long as the process lives. Never returns.
-    async fn watch_mount(&self) {
+    async fn watch_mount(&self, mount: &str) {
         let started = Instant::now();
         let mut live = false;
         let mut failures = 0;
         loop {
-            match self.problem().await {
+            match self.problem(mount).await {
                 None => {
                     live = true;
                     failures = 0;
@@ -283,7 +285,7 @@ impl Shared {
     }
 
     /// Run Liquidsoap once. `Ok` when asked to stop, `Err` with the reason when it died.
-    async fn run(&self, stop: &mut oneshot::Receiver<()>) -> std::result::Result<(), String> {
+    async fn run(&self, stream: &Stream, stop: &mut oneshot::Receiver<()>) -> std::result::Result<(), String> {
         let reason = |error| match error {
             Error::Engine(message) => message,
             other => other.to_string(),
@@ -293,7 +295,11 @@ impl Shared {
             while received.try_recv().is_ok() {}
         }
         let control = Control::listen(self.program.clone(), self.received.clone()).await.map_err(reason)?;
-        let mut child = self.spawn(&control).map_err(reason)?;
+        let live = match (&self.config.live, &stream.live_mount) {
+            (Some(door), Some(mount)) => Some(door.open_to(mount).map_err(reason)?),
+            _ => None,
+        };
+        let mut child = self.spawn(&control, live.as_ref()).map_err(reason)?;
         let (sender, mut lines) = mpsc::channel(256);
         if let Some(output) = child.stdout.take() {
             forward_lines(output, sender.clone());
@@ -304,7 +310,7 @@ impl Shared {
         let mut last_error = None;
         self.live.store(false, Ordering::Relaxed);
         let mut silence = tokio::time::interval(self.config.max_silence.unwrap_or(Duration::from_secs(3600)));
-        let watcher = self.watch_mount();
+        let watcher = self.watch_mount(&stream.mount);
         tokio::pin!(watcher);
         let exit = loop {
             tokio::select! {
@@ -390,11 +396,11 @@ fn forward_lines(output: impl AsyncRead + Unpin + Send + 'static, sender: mpsc::
     });
 }
 
-async fn supervise(shared: Arc<Shared>, mut stop: oneshot::Receiver<()>) {
+async fn supervise(shared: Arc<Shared>, stream: Stream, mut stop: oneshot::Receiver<()>) {
     let mut delay = Duration::from_secs(1);
     loop {
         let started = Instant::now();
-        let Err(reason) = shared.run(&mut stop).await else { break };
+        let Err(reason) = shared.run(&stream, &mut stop).await else { break };
         if started.elapsed() >= HEALTHY_AFTER {
             delay = Duration::from_secs(1);
         }

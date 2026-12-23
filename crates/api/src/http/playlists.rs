@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::autodj::AutoDj;
+use crate::channels::Channels;
 use crate::models::{Playlist, PlaylistMode, PlaylistTrack, Station, Track};
 use laravel::db;
 use laravel::http::Created;
@@ -16,7 +16,7 @@ const MAX_TRACKS: usize = 20_000;
 #[laravel::input(fills = Playlist)]
 #[validate(authenticated)]
 pub struct NewPlaylist {
-    #[validate(required, max_length(255), unique(Playlist::name))]
+    #[validate(required, max_length(255), unique(Playlist::name, filter = Playlist::station_id.eq(route::<Station>())))]
     name: String,
     #[validate(required)]
     mode: PlaylistMode,
@@ -25,7 +25,7 @@ pub struct NewPlaylist {
 #[laravel::input(fills = Playlist)]
 #[validate(authenticated)]
 pub struct EditPlaylist {
-    #[validate(required, max_length(255), unique(Playlist::name, ignore = route))]
+    #[validate(required, max_length(255), unique(Playlist::name, ignore = route("playlist"), filter = Playlist::station_id.eq(route::<Station>())))]
     name: Sometimes<String>,
     mode: Sometimes<PlaylistMode>,
 }
@@ -64,8 +64,7 @@ struct Totals {
     duration_ms: i64,
 }
 
-pub async fn index() -> laravel::Result<Json<Vec<Summary>>> {
-    let station = Station::current().await?;
+pub async fn index(station: Station) -> laravel::Result<Json<Vec<Summary>>> {
     let playlists =
         Playlist::query().filter(Playlist::station_id.eq(station.id)).order_by(Playlist::name.asc()).get().await?;
     let totals = db::query!(
@@ -88,8 +87,7 @@ pub async fn index() -> laravel::Result<Json<Vec<Summary>>> {
     Ok(Json(playlists.into_iter().map(summary).collect()))
 }
 
-pub async fn store(Valid(input): Valid<NewPlaylist>) -> laravel::Result<Created<Playlist>> {
-    let station = Station::current().await?;
+pub async fn store(station: Station, Valid(input): Valid<NewPlaylist>) -> laravel::Result<Created<Playlist>> {
     Ok(Created(create!(Playlist { station_id: station.id, ..input }).await?))
 }
 
@@ -105,36 +103,39 @@ pub async fn show(playlist: Playlist) -> laravel::Result<Json<Details>> {
 }
 
 pub async fn update(
-    autodj: Inject<AutoDj>,
+    channels: Inject<Channels>,
+    station: Station,
     mut playlist: Playlist,
     Valid(input): Valid<EditPlaylist>,
 ) -> laravel::Result<Json<Playlist>> {
     update!(playlist { ..input }).await?;
-    autodj.refresh();
+    channels.of(&station).refresh();
     Ok(Json(playlist))
 }
 
 /// Its slots go with it; the settings of the station that used it are emptied.
-pub async fn destroy(autodj: Inject<AutoDj>, playlist: Playlist) -> laravel::Result<NoContent> {
+pub async fn destroy(channels: Inject<Channels>, station: Station, playlist: Playlist) -> laravel::Result<NoContent> {
     playlist.delete().await?;
-    autodj.refresh();
+    channels.of(&station).refresh();
     Ok(NoContent)
 }
 
 /// Set the whole list, in this order.
 pub async fn replace_tracks(
-    autodj: Inject<AutoDj>,
+    channels: Inject<Channels>,
+    station: Station,
     playlist: Playlist,
     Valid(input): Valid<TrackList>,
 ) -> laravel::Result<Json<Details>> {
     write_tracks(&playlist, input.track_ids).await?;
-    autodj.refresh();
+    channels.of(&station).refresh();
     show(playlist).await
 }
 
 /// Add tracks at the end. Those already in the playlist stay where they are.
 pub async fn add_tracks(
-    autodj: Inject<AutoDj>,
+    channels: Inject<Channels>,
+    station: Station,
     playlist: Playlist,
     Valid(input): Valid<TrackList>,
 ) -> laravel::Result<Json<Details>> {
@@ -142,7 +143,7 @@ pub async fn add_tracks(
     let present: HashSet<_> = ids.iter().copied().collect();
     ids.extend(input.track_ids.into_iter().filter(|id| !present.contains(id)));
     write_tracks(&playlist, ids).await?;
-    autodj.refresh();
+    channels.of(&station).refresh();
     show(playlist).await
 }
 
@@ -164,7 +165,8 @@ async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()>
     }
     let mut known = 0;
     for ids in ids.chunks(1000) {
-        known += Track::query().filter(Track::id.is_in(ids.to_vec())).count().await?;
+        let known_ids = Track::id.is_in(ids.to_vec()) & Track::station_id.eq(playlist.station_id);
+        known += Track::query().filter(known_ids).count().await?;
     }
     if known != ids.len() as u64 {
         invalid!(track_ids => "One of the tracks does not exist.");

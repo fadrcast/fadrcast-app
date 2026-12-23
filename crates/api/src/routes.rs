@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::guard;
 use crate::http::auth::{self, admins_only};
+use crate::http::teams::{station_member, team_member};
 use crate::http::{
-    djs, engine, events, history, interface, library, now, playlists, slots, station, statistics, tracks, users,
+    djs, engine, events, history, interface, invitations, library, now, playlists, slots, stations, statistics, teams,
+    tracks, users,
 };
+use crate::models::Role;
 use laravel::auth::Authenticate;
 use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
@@ -13,18 +16,25 @@ use serde_json::json;
 pub fn public(route: &mut Router) {
     route.get("/health", health);
     route.get("/health/stream", guard::health);
+    route.get("/health/stream/{station}", guard::station_health);
     // Everything else is a file or a page of the interface.
     route.fallback(interface::show);
 }
 
-/// With session and protection against forged requests. A test checks that guests are refused everywhere
-/// except on the routes of `guests`.
+/// With session and protection against forged requests. Tests read the groups below in this file: each route is
+/// refused to those who are not in its group, and to the members of other teams.
 pub fn api(route: &mut Router) {
     route.prefix("/api").group(|route| {
         guests(route);
-        route.middleware(Authenticate).group(|route| {
-            editors(route);
-            route.middleware(admins_only).group(admins);
+        // Whatever comes after a station or a team in the address belongs to it, or is not found.
+        route.middleware(Authenticate).scope_bindings().group(|route| {
+            people(route);
+            route.middleware(team_member(Role::Editor)).group(members);
+            route.middleware(team_member(Role::Admin)).group(team_admins);
+            route.middleware(team_member(Role::Owner)).group(team_owners);
+            route.middleware(station_member(Role::Editor)).group(editors);
+            route.middleware(station_member(Role::Admin)).group(admins);
+            route.middleware(admins_only).group(server_admins);
         });
     });
 }
@@ -33,55 +43,84 @@ fn guests(route: &mut Router) {
     route.get("/session", auth::session);
     route.post("/session", auth::login);
     route.post("/setup", auth::setup);
+    route.get("/invitations/{token}", invitations::show);
+    route.post("/invitations/{token}/account", invitations::register);
+}
+
+/// Anyone who is signed in, about themselves.
+fn people(route: &mut Router) {
+    route.delete("/session", auth::logout);
+    route.put("/password", auth::change_password);
+    route.post("/invitations/{token}", invitations::accept);
+    route.get("/teams", teams::index);
+    route.post("/teams", teams::store);
+}
+
+fn members(route: &mut Router) {
+    route.get("/teams/{team}", teams::show);
+    route.delete("/teams/{team}/membership", teams::leave);
+}
+
+fn team_admins(route: &mut Router) {
+    route.patch("/teams/{team}", teams::update);
+    route.patch("/teams/{team}/members/{member}", teams::update_member);
+    route.delete("/teams/{team}/members/{member}", teams::destroy_member);
+    route.post("/teams/{team}/invitations", invitations::store);
+    route.delete("/teams/{team}/invitations/{invitation}", invitations::destroy);
+    route.post("/teams/{team}/stations", stations::store);
+}
+
+fn team_owners(route: &mut Router) {
+    route.delete("/teams/{team}", teams::destroy);
 }
 
 fn editors(route: &mut Router) {
-    route.delete("/session", auth::logout);
-    route.put("/password", auth::change_password);
+    route.get("/stations/{station}", stations::show);
+    route.get("/stations/{station}/now", now::show);
+    route.get("/stations/{station}/events", events::follow);
+    route.get("/stations/{station}/history", history::index);
+    route.get("/stations/{station}/engine", engine::status);
+    route.post("/stations/{station}/engine/skip", engine::skip);
 
-    route.get("/now", now::show);
-    route.get("/events", events::follow);
-    route.get("/history", history::index);
-    route.get("/engine", engine::status);
-    route.post("/engine/skip", engine::skip);
+    route.get("/stations/{station}/library/scan", library::status);
+    route.post("/stations/{station}/library/scan", library::scan);
+    route.post("/stations/{station}/library/files", library::upload).middleware(LimitUploads::megabytes(500));
+    route.get("/stations/{station}/tracks", tracks::index);
+    route.get("/stations/{station}/tracks/{track}", tracks::show);
+    route.patch("/stations/{station}/tracks/{track}", tracks::update);
+    route.delete("/stations/{station}/tracks/{track}", tracks::destroy);
 
-    route.get("/library/scan", library::status);
-    route.post("/library/scan", library::scan);
-    route.post("/library/files", library::upload).middleware(LimitUploads::megabytes(500));
-    route.get("/tracks", tracks::index);
-    route.get("/tracks/{track}", tracks::show);
-    route.patch("/tracks/{track}", tracks::update);
-    route.delete("/tracks/{track}", tracks::destroy);
+    route.get("/stations/{station}/playlists", playlists::index);
+    route.post("/stations/{station}/playlists", playlists::store);
+    route.get("/stations/{station}/playlists/{playlist}", playlists::show);
+    route.patch("/stations/{station}/playlists/{playlist}", playlists::update);
+    route.delete("/stations/{station}/playlists/{playlist}", playlists::destroy);
+    route.put("/stations/{station}/playlists/{playlist}/tracks", playlists::replace_tracks);
+    route.post("/stations/{station}/playlists/{playlist}/tracks", playlists::add_tracks);
 
-    route.get("/playlists", playlists::index);
-    route.post("/playlists", playlists::store);
-    route.get("/playlists/{playlist}", playlists::show);
-    route.patch("/playlists/{playlist}", playlists::update);
-    route.delete("/playlists/{playlist}", playlists::destroy);
-    route.put("/playlists/{playlist}/tracks", playlists::replace_tracks);
-    route.post("/playlists/{playlist}/tracks", playlists::add_tracks);
+    route.get("/stations/{station}/slots", slots::index);
+    route.post("/stations/{station}/slots", slots::store);
+    route.put("/stations/{station}/slots/{slot}", slots::update);
+    route.delete("/stations/{station}/slots/{slot}", slots::destroy);
 
-    route.get("/slots", slots::index);
-    route.post("/slots", slots::store);
-    route.put("/slots/{slot}", slots::update);
-    route.delete("/slots/{slot}", slots::destroy);
-
-    route.get("/station", station::show);
-
-    route.get("/statistics", statistics::audience);
-    route.get("/statistics/programming", statistics::programming);
+    route.get("/stations/{station}/statistics", statistics::audience);
+    route.get("/stations/{station}/statistics/programming", statistics::programming);
 }
 
 fn admins(route: &mut Router) {
-    route.post("/engine/start", engine::start);
-    route.post("/engine/stop", engine::stop);
-    route.patch("/station", station::update);
+    route.patch("/stations/{station}", stations::update);
+    route.delete("/stations/{station}", stations::destroy);
+    route.post("/stations/{station}/engine/start", engine::start);
+    route.post("/stations/{station}/engine/stop", engine::stop);
 
-    route.get("/djs", djs::index);
-    route.post("/djs", djs::store);
-    route.patch("/djs/{dj}", djs::update);
-    route.delete("/djs/{dj}", djs::destroy);
+    route.get("/stations/{station}/djs", djs::index);
+    route.post("/stations/{station}/djs", djs::store);
+    route.patch("/stations/{station}/djs/{dj}", djs::update);
+    route.delete("/stations/{station}/djs/{dj}", djs::destroy);
+}
 
+/// Those who manage the accounts of the server, and nothing in the teams of the others.
+fn server_admins(route: &mut Router) {
     route.get("/users", users::index);
     route.post("/users", users::store);
     route.patch("/users/{user}", users::update);

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Keeps the station on air when it is meant to be, and tells someone when it is not.
+//! Keeps each station on air when it is meant to be, and tells someone when it is not.
 
 use crate::audience::now;
+use crate::channels::{Channel, Channels};
 use crate::config::Radio;
 use crate::models::Station;
-use crate::radio::stopping;
-use fadrcast_engine::{Engine, EngineState, EngineStatus};
-use laravel::config::Section;
+use fadrcast_engine::{EngineState, EngineStatus};
 use laravel::http::client;
 use laravel::prelude::*;
 use serde::Serialize;
@@ -39,14 +38,10 @@ impl Trouble {
     }
 }
 
-pub async fn keep_on_air(engine: Inject<dyn Engine>, radio: Section<Radio>) -> laravel::Result<()> {
-    tokio::select! {
-        result = stopping() => result,
-        () = watch(&*engine, radio.alert_webhook_url.as_deref()) => Ok(()),
-    }
-}
-
-async fn watch(engine: &dyn Engine, webhook: Option<&str>) {
+/// Watch a station for as long as it exists.
+pub async fn keep_on_air(channels: &Channels, channel: &Channel) {
+    let config = laravel::config();
+    let webhook = config.section::<Radio>().alert_webhook_url.as_deref();
     let mut ticks = tokio::time::interval(EVERY);
     let mut station = None;
     let mut alarm = Alarm::default();
@@ -54,20 +49,21 @@ async fn watch(engine: &dyn Engine, webhook: Option<&str>) {
     let mut stopped_ticks = 2;
     loop {
         ticks.tick().await;
-        match Station::current().await {
-            Ok(current) => station = Some(current),
+        match Station::find(channel.station_id).await {
+            Ok(Some(current)) => station = Some(current),
+            Ok(None) => return,
             Err(error) => tracing::error!(%error, "cannot read the station"),
         }
         let Some(station) = &station else { continue };
-        let mut status = engine.status().borrow().clone();
+        let mut status = channel.status();
         if station.on_air && status.state == EngineState::Stopped {
             stopped_ticks += 1;
             // Then every 30 seconds, for instance while a disk of music is missing.
             if stopped_ticks == 3 || stopped_ticks % 6 == 0 {
-                if let Err(error) = engine.start().await {
-                    tracing::error!(%error, "cannot go back on air");
+                if let Err(error) = channels.start(station).await {
+                    tracing::error!(station = station.id, %error, "cannot go back on air");
                 }
-                status = engine.status().borrow().clone();
+                status = channel.status();
             }
         } else {
             stopped_ticks = 0;
@@ -154,15 +150,39 @@ async fn send(webhook: &str, station: &Station, alert: &Alert) -> laravel::Resul
 }
 
 /// For a monitoring service: an error when a station that should be on air cannot be heard.
-pub async fn health(engine: Inject<dyn Engine>) -> laravel::Result<Response> {
-    let status = engine.status().borrow().clone();
-    let station = Station::current().await?;
-    Ok(match Trouble::of(&station, &status) {
-        Some(Trouble::Silent) => Json(json!({ "status": "silent" })).with_status(503).into_response(),
-        Some(Trouble::Down { .. }) => Json(json!({ "status": "down" })).with_status(503).into_response(),
-        None if station.on_air => Json(json!({ "status": "on_air" })).into_response(),
-        None => Json(json!({ "status": "stopped" })).into_response(),
-    })
+pub async fn health(channels: Inject<Channels>) -> laravel::Result<Response> {
+    let states = Station::query().get().await?.into_iter().map(|station| state(&station, &channels));
+    // The worst one speaks for all.
+    Ok(answer(states.max().unwrap_or(State::Stopped)))
+}
+
+/// The same for a single station.
+pub async fn station_health(channels: Inject<Channels>, station: Station) -> Response {
+    answer(state(&station, &channels))
+}
+
+/// From the best to the worst.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum State {
+    Stopped,
+    OnAir,
+    Silent,
+    Down,
+}
+
+fn state(station: &Station, channels: &Channels) -> State {
+    match Trouble::of(station, &channels.of(station).status()) {
+        Some(Trouble::Down { .. }) => State::Down,
+        Some(Trouble::Silent) => State::Silent,
+        None if station.on_air => State::OnAir,
+        None => State::Stopped,
+    }
+}
+
+fn answer(state: State) -> Response {
+    let status = if state >= State::Silent { 503 } else { 200 };
+    Json(json!({ "status": state })).with_status(status).into_response()
 }
 
 #[cfg(test)]
@@ -202,7 +222,7 @@ mod tests {
     #[laravel::test(app = crate::testing::create)]
     async fn the_message_suits_chat_services(_app: Application) -> laravel::Result<()> {
         let http = client::fake().with("hooks.example.com/*", 200);
-        let station = Station::current().await?;
+        let station = crate::testing::station().await?;
         let trouble = Trouble::Down { reason: Some("Icecast does not answer".into()) };
         send("https://hooks.example.com/abc", &station, &Alert::Raised(trouble)).await?;
         http.assert_sent(|request| {

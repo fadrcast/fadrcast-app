@@ -1,11 +1,43 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+use app::channels::Launcher;
 use app::testing::admin;
 use async_trait::async_trait;
 use fadrcast_core::{Error, Result};
-use fadrcast_engine::{Engine, EngineEvent, EngineState, EngineStatus};
+use fadrcast_engine::{Engine, EngineEvent, EngineState, EngineStatus, Program, Stream};
 use laravel::testing::prelude::*;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use tokio::sync::{broadcast, watch};
+
+/// Makes the same kind of engine for each station.
+struct Fakes {
+    failure: Option<fn() -> Error>,
+    engines: Mutex<Vec<Arc<FakeEngine>>>,
+}
+
+impl Fakes {
+    fn swap_into(app: &Application, failure: Option<fn() -> Error>) -> Arc<Self> {
+        let fakes = Arc::new(Self { failure, engines: Mutex::default() });
+        app.swap_as(fakes.clone() as Arc<dyn Launcher>);
+        fakes
+    }
+
+    fn engine(&self, index: usize) -> Arc<FakeEngine> {
+        self.engines.lock().unwrap()[index].clone()
+    }
+}
+
+impl Launcher for Fakes {
+    fn engine(&self, _: i64, _: PathBuf, _: Arc<dyn Program>) -> Arc<dyn Engine> {
+        let engine = Arc::new(FakeEngine {
+            failure: self.failure,
+            status: watch::Sender::default(),
+            events: broadcast::Sender::new(1),
+        });
+        self.engines.lock().unwrap().push(engine.clone());
+        engine
+    }
+}
 
 /// An engine that answers what it is told to.
 struct FakeEngine {
@@ -15,13 +47,6 @@ struct FakeEngine {
 }
 
 impl FakeEngine {
-    fn swap_into(app: &Application, failure: Option<fn() -> Error>) -> Arc<Self> {
-        let engine = Self { failure, status: watch::Sender::default(), events: broadcast::Sender::new(1) };
-        let engine = Arc::new(engine);
-        app.swap_as(engine.clone() as Arc<dyn Engine>);
-        engine
-    }
-
     fn go(&self, state: EngineState) -> Result<()> {
         if let Some(failure) = self.failure {
             return Err(failure());
@@ -33,7 +58,7 @@ impl FakeEngine {
 
 #[async_trait]
 impl Engine for FakeEngine {
-    async fn start(&self) -> Result<()> {
+    async fn start(&self, _: Stream) -> Result<()> {
         self.go(EngineState::Running)
     }
     async fn stop(&self) -> Result<()> {
@@ -54,16 +79,20 @@ impl Engine for FakeEngine {
 #[laravel::test(app = app::testing::create)]
 async fn the_engine_starts_and_stops(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
-    let engine = FakeEngine::swap_into(&app, None);
-    app.get("/api/engine")
+    let fakes = Fakes::swap_into(&app, None);
+    app.get("/api/stations/1/engine")
         .acting_as(&admin)
         .await
         .assert_ok()
         .assert_json(json!({ "state": "stopped", "message": null, "silent": false }));
     // Never started: silence is what is expected.
     app.get("/health/stream").await.assert_ok().assert_json(json!({ "status": "stopped" }));
-    app.post("/api/engine/start").acting_as(&admin).await.assert_ok().assert_json(json!({ "state": "running" }));
-    app.get("/api/now").acting_as(&admin).await.assert_ok().assert_json(json!({
+    app.post("/api/stations/1/engine/start")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "state": "running" }));
+    app.get("/api/stations/1/now").acting_as(&admin).await.assert_ok().assert_json(json!({
         "station": { "name": "Test radio", "mount": "/live" },
         "engine": { "state": "running" },
         "on_air": null,
@@ -72,11 +101,16 @@ async fn the_engine_starts_and_stops(app: Application) -> laravel::Result<()> {
         "listeners": 0,
     }));
     app.get("/health/stream").await.assert_ok().assert_json(json!({ "status": "on_air" }));
+    let engine = fakes.engine(0);
     engine.status.send_modify(|status| status.silent = true);
     app.get("/health/stream").await.assert_status(503).assert_json(json!({ "status": "silent" }));
     engine.status.send_modify(|status| status.state = EngineState::Error);
     app.get("/health/stream").await.assert_status(503).assert_json(json!({ "status": "down" }));
-    app.post("/api/engine/stop").acting_as(&admin).await.assert_ok().assert_json(json!({ "state": "stopped" }));
+    app.post("/api/stations/1/engine/stop")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "state": "stopped" }));
     app.get("/health/stream").await.assert_ok().assert_json(json!({ "status": "stopped" }));
     Ok(())
 }
@@ -84,8 +118,8 @@ async fn the_engine_starts_and_stops(app: Application) -> laravel::Result<()> {
 #[laravel::test(app = app::testing::create)]
 async fn a_second_command_at_the_same_time_is_refused(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
-    FakeEngine::swap_into(&app, Some(|| Error::Busy));
-    app.post("/api/engine/start")
+    Fakes::swap_into(&app, Some(|| Error::Busy));
+    app.post("/api/stations/1/engine/start")
         .acting_as(&admin)
         .header("accept", "application/json")
         .await
@@ -97,8 +131,8 @@ async fn a_second_command_at_the_same_time_is_refused(app: Application) -> larav
 #[laravel::test(app = app::testing::create)]
 async fn a_failure_of_the_engine_is_explained(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
-    FakeEngine::swap_into(&app, Some(|| Error::Engine("Icecast does not answer".into())));
-    app.post("/api/engine/start")
+    Fakes::swap_into(&app, Some(|| Error::Engine("Icecast does not answer".into())));
+    app.post("/api/stations/1/engine/start")
         .acting_as(&admin)
         .header("accept", "application/json")
         .await
@@ -106,5 +140,41 @@ async fn a_failure_of_the_engine_is_explained(app: Application) -> laravel::Resu
         .assert_json(json!({ "message": "Icecast does not answer" }));
     // Nothing was launched: a restart of the server must not launch it either.
     app.get("/health/stream").await.assert_ok().assert_json(json!({ "status": "stopped" }));
+    Ok(())
+}
+
+fn small_server() -> Application {
+    app::testing::configure().with_envs([("STATIONS_ON_AIR", "2")]).create()
+}
+
+#[laravel::test(app = small_server)]
+async fn stations_go_on_air_separately_up_to_what_the_server_carries(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    let fakes = Fakes::swap_into(&app, None);
+    let post = async |path: &str| {
+        let new = json!({ "name": "Rock", "timezone": "UTC" });
+        app.post(path).acting_as(&admin).header("accept", "application/json").json(new).await
+    };
+    for id in [2, 3] {
+        post("/api/teams/1/stations").await.assert_status(201).assert_json(json!({ "id": id }));
+    }
+    post("/api/stations/1/engine/start").await.assert_ok();
+    post("/api/stations/2/engine/start").await.assert_ok();
+    post("/api/stations/2/engine/start").await.assert_ok();
+    let refused = post("/api/stations/3/engine/start").await;
+    refused.assert_status(409).assert_see("this server is set to carry no more");
+    app.get("/api/stations/3/now").acting_as(&admin).await.assert_json(json!({ "engine": { "state": "stopped" } }));
+
+    // One in trouble says so without a word about the other. Engines come in the order they were asked for.
+    fakes.engine(0).status.send_modify(|status| status.state = EngineState::Error);
+    app.get("/health/stream").await.assert_status(503).assert_json(json!({ "status": "down" }));
+    app.get("/health/stream/1").await.assert_ok().assert_json(json!({ "status": "on_air" }));
+    app.get("/health/stream/2").await.assert_status(503);
+    app.get("/health/stream/3").await.assert_ok().assert_json(json!({ "status": "stopped" }));
+
+    // The one that is deleted leaves its place.
+    app.delete("/api/stations/2").acting_as(&admin).await.assert_status(204);
+    post("/api/stations/3/engine/start").await.assert_ok();
+    app.get("/health/stream").await.assert_ok();
     Ok(())
 }

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::audience;
-use crate::autodj::AutoDj;
+use crate::channels::{Channel, Channels};
 use crate::config::Radio;
 use crate::models::{ListenerSession, Play, Playlist, Slot, Station};
 use crate::radio::current_play;
-use fadrcast_engine::{Engine, EngineStatus};
+use fadrcast_engine::EngineStatus;
 use laravel::prelude::*;
 use serde::Serialize;
 
@@ -53,9 +53,8 @@ pub struct CurrentSlot {
 }
 
 impl Now {
-    pub async fn load(engine: &dyn Engine) -> laravel::Result<Self> {
-        let station = Station::current().await?;
-        let engine = engine.status().borrow().clone();
+    pub async fn load(station: Station, channel: &Channel) -> laravel::Result<Self> {
+        let engine = channel.status();
         let time = audience::now();
         let on_air = match current_play(station.id).await? {
             Some(play) => {
@@ -90,8 +89,8 @@ impl Now {
             .await?;
         Ok(Self {
             time,
-            stream_url: laravel::config().section::<Radio>().stream_url(),
-            next: laravel::resolve::<AutoDj>().await?.planned(),
+            stream_url: laravel::config().section::<Radio>().stream_url(&station.mount),
+            next: channel.autodj.planned(),
             station,
             engine,
             on_air,
@@ -101,6 +100,7 @@ impl Now {
     }
 }
 
-pub async fn show(engine: Inject<dyn Engine>) -> laravel::Result<Json<Now>> {
-    Ok(Json(Now::load(&*engine).await?))
+pub async fn show(channels: Inject<Channels>, station: Station) -> laravel::Result<Json<Now>> {
+    let channel = channels.of(&station);
+    Ok(Json(Now::load(station, &channel).await?))
 }

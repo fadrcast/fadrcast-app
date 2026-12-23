@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::models::{Role, User};
+use super::teams::{Membership, memberships};
+use crate::accounts::{self, NewAccount};
+use crate::models::User;
 use laravel::auth::{Auth, Authenticated};
 use laravel::hash::Password;
 use laravel::http::{Next, NoContent, Request, Response, middleware};
-use laravel::model::create;
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 use laravel::validation::invalid;
@@ -17,6 +18,13 @@ pub struct Session {
     user: Option<User>,
     /// Nobody has an account yet: the first administrator is to be created.
     setup: bool,
+    teams: Vec<Membership>,
+}
+
+impl Session {
+    pub async fn of(user: User) -> laravel::Result<Self> {
+        Ok(Self { teams: memberships(user.id).await?, user: Some(user), setup: false })
+    }
 }
 
 #[laravel::input]
@@ -56,15 +64,16 @@ pub struct ChangePassword {
 }
 
 pub async fn session(auth: Auth<User>) -> laravel::Result<Json<Session>> {
-    let user = auth.user().await?;
-    let setup = user.is_none() && nobody_yet().await?;
-    Ok(Json(Session { user, setup }))
+    match auth.user().await? {
+        Some(user) => Session::of(user).await.map(Json),
+        None => Ok(Json(Session { user: None, setup: nobody_yet().await?, teams: Vec::new() })),
+    }
 }
 
 pub async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Json<Session>> {
     let attempt = auth.attempt(&form.email, &form.password).remember(form.remember);
     let user = attempt.throttle(Limit::per_minute(5)).await?;
-    Ok(Json(Session { user: Some(user), setup: false }))
+    Session::of(user).await.map(Json)
 }
 
 pub async fn logout(auth: Auth<User>) -> laravel::Result<NoContent> {
@@ -81,9 +90,10 @@ pub async fn setup(auth: Auth<User>, Valid(form): Valid<Setup>) -> laravel::Resu
     if form.code.trim() != setup_code() {
         invalid!(code => "This is not the code shown in the log of the server.");
     }
-    let user = create!(User { name: form.name, email: form.email, password: form.password, role: Role::Admin }).await?;
+    let Setup { name, email, password, .. } = form;
+    let user = accounts::create(NewAccount { name, email, password, is_admin: true }).await?;
     auth.login(&user).await?;
-    Ok(Json(Session { user: Some(user), setup: false }))
+    Session::of(user).await.map(Json)
 }
 
 pub async fn change_password(auth: Auth<User>, Valid(form): Valid<ChangePassword>) -> laravel::Result<NoContent> {
@@ -101,11 +111,11 @@ pub fn setup_code() -> &'static str {
     CODE.get_or_init(|| laravel::str::random(12))
 }
 
-/// Lets administrators only through.
+/// Lets the administrators of the server only through.
 #[middleware]
 pub async fn admins_only(user: Authenticated<User>, request: Request, next: Next) -> laravel::Result<Response> {
-    if user.role != Role::Admin {
-        return Err(laravel::abort_with(403, "Only an administrator can do this."));
+    if !user.is_admin {
+        return Err(laravel::abort_with(403, "Only an administrator of the server can do this."));
     }
     Ok(next.run(request).await)
 }

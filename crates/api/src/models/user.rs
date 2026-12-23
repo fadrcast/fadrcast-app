@@ -2,9 +2,7 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::model;
-use laravel::prelude::*;
 use laravel::time::Timestamp;
-use serde::{Deserialize, Serialize};
 
 /// Someone who signs in to the interface.
 #[model]
@@ -16,22 +14,13 @@ pub struct User {
     pub email: String,
     #[serde(skip)]
     pub password: PasswordHash,
+    /// Manages the accounts of the server. The teams say who does what in a station.
     #[default]
-    pub role: Role,
+    pub is_admin: bool,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
     #[cfg_attr(test, ts(type = "string | null"))]
     pub created_at: Option<Timestamp>,
     #[cfg_attr(test, ts(type = "string | null"))]
     pub updated_at: Option<Timestamp>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
-pub enum Role {
-    /// Everything, people and settings included.
-    Admin,
-    /// The program: library, playlists, schedule, and statistics.
-    Editor,
 }

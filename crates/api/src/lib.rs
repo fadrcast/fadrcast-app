@@ -3,9 +3,11 @@
 //!
 //! Only this crate depends on the framework; the others stay independent of it.
 
+mod accounts;
 mod audience;
 mod autodj;
 mod backup;
+pub mod channels;
 mod config;
 mod console;
 mod guard;
@@ -33,11 +35,10 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_services(|app| {
-            app.singleton_as(radio::engine);
+            app.singleton(channels::live_door);
+            app.singleton_as(channels::launcher);
+            app.singleton(channels::service);
             app.singleton(audience::service);
-            app.singleton(library::service);
-            app.singleton(async |_| laravel::Result::Ok(autodj::AutoDj::default()));
-            app.singleton(async |_| laravel::Result::Ok(radio::Pulse::default()));
         })
         .with_routing(|routing, _| {
             routing.routes(routes::public).web(routes::api);
@@ -51,19 +52,23 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_ticks(|ticks, _| {
             // The first three run for as long as the server does; the interval is the pause after a failure.
-            ticks.every(3.seconds(), radio::run_engine).name("engine").immediately().when(|host| host.is_server());
+            ticks.every(3.seconds(), radio::run_stations).name("stations").immediately().when(|host| host.is_server());
+            ticks.every(10.seconds(), radio::open_live_door).name("live").immediately().when(|host| host.is_server());
             ticks
                 .every(3.seconds(), radio::follow_audience)
                 .name("audience")
                 .immediately()
                 .when(|host| host.is_server());
-            ticks.every(3.seconds(), guard::keep_on_air).name("guard").immediately().when(|host| host.is_server());
             ticks.every(1.hour(), backup::daily).name("backup").immediately().when(|host| host.is_server());
             ticks
                 .every(1.hour(), statistics::consolidate)
                 .name("statistics")
                 .immediately()
                 .when(|host| host.is_server());
-            ticks.every(10.minutes(), radio::scan_library).name("library").immediately().when(|host| host.is_server());
+            ticks
+                .every(10.minutes(), radio::scan_libraries)
+                .name("library")
+                .immediately()
+                .when(|host| host.is_server());
         })
 }

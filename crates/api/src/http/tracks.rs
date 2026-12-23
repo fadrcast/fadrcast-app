@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::autodj::AutoDj;
-use crate::models::Track;
+use crate::channels::Channels;
+use crate::models::{Station, Track};
 use laravel::db;
 use laravel::http::NoContent;
 use laravel::model::update;
@@ -59,8 +59,9 @@ pub struct Texts {
     genre: Sometimes<Option<String>>,
 }
 
-pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Json<Paginator<Track>>> {
+pub async fn index(station: Station, Query(filters): Query<Filters>) -> laravel::Result<Json<Paginator<Track>>> {
     let tracks = Track::query()
+        .filter(Track::station_id.eq(station.id))
         .when_some(filters.search, |query, text| {
             query.filter(
                 Track::title.contains(&text)
@@ -101,12 +102,13 @@ pub async fn show(track: Track) -> Json<Track> {
 }
 
 pub async fn update(
-    autodj: Inject<AutoDj>,
+    channels: Inject<Channels>,
+    station: Station,
     mut track: Track,
     Valid(input): Valid<Texts>,
 ) -> laravel::Result<Json<Track>> {
     update!(track { edited: true, ..input }).await?;
-    autodj.refresh();
+    channels.of(&station).refresh();
     Ok(Json(track))
 }
 

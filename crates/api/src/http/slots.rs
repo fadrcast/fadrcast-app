@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::autodj::AutoDj;
+use crate::channels::Channels;
 use crate::models::{Playlist, Slot, Station};
 use laravel::http::Created;
 use laravel::http::NoContent;
@@ -10,7 +10,7 @@ use laravel::validation::invalid;
 #[laravel::input(fills = Slot)]
 #[validate(authenticated)]
 pub struct SlotInput {
-    #[validate(required, exists(Playlist::id))]
+    #[validate(required, exists(Playlist::id, filter = Playlist::station_id.eq(route::<Station>())))]
     playlist_id: i64,
     /// From 0 (Monday) to 6 (Sunday).
     #[validate(required, max_items(7))]
@@ -24,34 +24,37 @@ pub struct SlotInput {
     on_time: bool,
 }
 
-pub async fn index() -> laravel::Result<Json<Vec<Slot>>> {
-    let station = Station::current().await?;
+pub async fn index(station: Station) -> laravel::Result<Json<Vec<Slot>>> {
     let slots = Slot::query().filter(Slot::station_id.eq(station.id)).order_by(Slot::starts_at.asc()).get().await?;
     Ok(Json(slots))
 }
 
-pub async fn store(autodj: Inject<AutoDj>, Valid(input): Valid<SlotInput>) -> laravel::Result<Created<Slot>> {
-    let station = Station::current().await?;
+pub async fn store(
+    channels: Inject<Channels>,
+    station: Station,
+    Valid(input): Valid<SlotInput>,
+) -> laravel::Result<Created<Slot>> {
     check(&input, station.id, None).await?;
     let slot = create!(Slot { station_id: station.id, ..input }).await?;
-    autodj.refresh();
+    channels.of(&station).refresh();
     Ok(Created(slot))
 }
 
 pub async fn update(
-    autodj: Inject<AutoDj>,
+    channels: Inject<Channels>,
+    station: Station,
     mut slot: Slot,
     Valid(input): Valid<SlotInput>,
 ) -> laravel::Result<Json<Slot>> {
     check(&input, slot.station_id, Some(slot.id)).await?;
     update!(slot { ..input }).await?;
-    autodj.refresh();
+    channels.of(&station).refresh();
     Ok(Json(slot))
 }
 
-pub async fn destroy(autodj: Inject<AutoDj>, slot: Slot) -> laravel::Result<NoContent> {
+pub async fn destroy(channels: Inject<Channels>, station: Station, slot: Slot) -> laravel::Result<NoContent> {
     slot.delete().await?;
-    autodj.refresh();
+    channels.of(&station).refresh();
     Ok(NoContent)
 }
 

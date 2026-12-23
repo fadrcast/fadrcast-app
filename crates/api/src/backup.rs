@@ -78,12 +78,11 @@ fn outdated(folder: &Path, keep: usize) -> std::io::Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::Station;
     use laravel::Application;
 
     #[laravel::test(app = crate::testing::create)]
     async fn a_copy_is_complete_and_the_oldest_ones_go(_app: Application) -> laravel::Result<()> {
-        Station::current().await?;
+        crate::testing::station().await?;
         let folder = std::env::temp_dir().join("fadrcast-backup-test");
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder)?;

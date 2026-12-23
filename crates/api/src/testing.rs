@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Builds isolated applications for tests, each with its own SQLite database.
 
-pub use crate::models::User;
+pub use crate::models::{Role, Station, User};
 
-use crate::models::Role;
+use crate::accounts::{self, NewAccount};
+use crate::models::Member;
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::model::create;
 
 pub fn configure() -> ApplicationBuilder {
+    // Stations create folders.
+    let folder = std::env::temp_dir().join(format!("fadrcast-tests-{}", std::process::id()));
     crate::configure()
         .for_testing(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
         .with_envs([
@@ -23,6 +26,8 @@ pub fn configure() -> ApplicationBuilder {
             ("STATION_NAME", "Test radio"),
             ("ICECAST_SOURCE_PASSWORD", "source"),
             ("ICECAST_ADMIN_PASSWORD", "admin"),
+            ("DATA_PATH", &folder.join("data").to_string_lossy()),
+            ("MEDIA_PATH", &folder.join("media").to_string_lossy()),
         ])
         .refresh_database()
 }
@@ -31,18 +36,42 @@ pub fn create() -> Application {
     configure().create()
 }
 
-/// Someone signed in, for `acting_as`.
+/// The first station, which comes with the first account.
+pub async fn station() -> laravel::Result<Station> {
+    if let Some(station) = Station::query().first().await? {
+        return Ok(station);
+    }
+    account("ada", true).await?;
+    Station::query().first_or_fail().await
+}
+
+/// Someone who owns the team of the first station and manages the server, for `acting_as`.
 pub async fn admin() -> laravel::Result<User> {
-    someone(Role::Admin).await
+    station().await?;
+    User::query().filter(User::is_admin.eq(true)).first_or_fail().await
 }
 
+/// Someone else in that team.
 pub async fn editor() -> laravel::Result<User> {
-    someone(Role::Editor).await
+    member(Role::Editor).await
 }
 
-async fn someone(role: Role) -> laravel::Result<User> {
-    let name = laravel::str::random(8).to_lowercase();
-    create!(User { email: format!("{name}@example.com"), name, password: "a long password", role }).await
+pub async fn member(role: Role) -> laravel::Result<User> {
+    let team_id = station().await?.team_id;
+    let user = account(&laravel::str::random(8).to_lowercase(), false).await?;
+    create!(Member { team_id, user_id: user.id, role }).await?;
+    Ok(user)
+}
+
+/// Someone who is in no other team than their own.
+pub async fn stranger() -> laravel::Result<User> {
+    station().await?;
+    account(&laravel::str::random(8).to_lowercase(), false).await
+}
+
+async fn account(name: &str, is_admin: bool) -> laravel::Result<User> {
+    let (name, email) = (name.to_owned(), format!("{name}@example.com"));
+    accounts::create(NewAccount { name, email, password: "a long password".into(), is_admin }).await
 }
 
 pub fn setup_code() -> &'static str {

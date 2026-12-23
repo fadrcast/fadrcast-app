@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Liquidsoap script generation.
 
-use crate::LiquidsoapConfig;
+use crate::{LiquidsoapConfig, Stream};
 use std::path::Path;
 
 /// Prefix of the lines the script prints for [`crate::LiquidsoapEngine`].
@@ -9,6 +9,8 @@ pub(crate) const EVENT_PREFIX: &str = "FADRCAST ";
 /// The script reads its secrets here, so that they are never written to disk.
 pub(crate) const PASSWORD_VARIABLE: &str = "FADRCAST_SOURCE_PASSWORD";
 pub(crate) const CONTROL_VARIABLE: &str = "FADRCAST_CONTROL_URL";
+/// Another port each time: the door of [`crate::live`] is the only one people know.
+pub(crate) const LIVE_PORT_VARIABLE: &str = "FADRCAST_LIVE_PORT";
 
 /// A Liquidsoap string literal.
 fn quoted(value: &str) -> String {
@@ -31,13 +33,12 @@ fn quoted(value: &str) -> String {
 /// Ask Fadrcast for each track, mix them, and send the result to Icecast in MP3 128 kb/s.
 ///
 /// `backup` is a playlist used while Fadrcast has nothing to play or does not answer.
-pub fn liquidsoap_script(backup: &Path, config: &LiquidsoapConfig) -> String {
+pub fn liquidsoap_script(backup: &Path, stream: &Stream, config: &LiquidsoapConfig) -> String {
     let icecast = &config.icecast;
-    let live = match &config.live {
-        Some(live) => LIVE
-            .replace("{bind}", &quoted(&live.bind))
-            .replace("{port}", &live.port.to_string())
-            .replace("{mount}", &quoted(live.mount.trim_start_matches('/'))),
+    let live = match &stream.live_mount {
+        Some(mount) => LIVE
+            .replace("{port_variable}", &quoted(LIVE_PORT_VARIABLE))
+            .replace("{mount}", &quoted(mount.trim_start_matches('/'))),
         None => String::new(),
     };
     let silence = match config.max_silence {
@@ -54,9 +55,9 @@ pub fn liquidsoap_script(backup: &Path, config: &LiquidsoapConfig) -> String {
         .replace("{icecast_port}", &icecast.port.to_string())
         // Free text comes last: nothing replaces what it contains.
         .replace("{host}", &quoted(&icecast.host))
-        .replace("{icecast_mount}", &quoted(&icecast.mount))
+        .replace("{icecast_mount}", &quoted(&stream.mount))
         .replace("{backup}", &quoted(&backup.to_string_lossy()))
-        .replace("{name}", &quoted(&icecast.station_name))
+        .replace("{name}", &quoted(&stream.name))
 }
 
 const SCRIPT: &str = include_str!("radio.liq");
@@ -66,11 +67,14 @@ const SILENCE: &str = include_str!("silence.liq");
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::LiveConfig;
+
+    fn stream() -> Stream {
+        Stream { mount: "/live".into(), name: "Radio".into(), ..Stream::default() }
+    }
 
     #[test]
     fn script_contains_mount_and_playlist_but_no_password() {
-        let script = liquidsoap_script(Path::new("/music/list.m3u"), &LiquidsoapConfig::for_tests());
+        let script = liquidsoap_script(Path::new("/music/list.m3u"), &stream(), &LiquidsoapConfig::for_tests());
         assert!(script.contains("mount=\"/live\""));
         assert!(script.contains("\"/music/list.m3u\""));
         assert!(!script.contains("source-secret"));
@@ -79,23 +83,10 @@ mod tests {
 
     #[test]
     fn nothing_is_left_to_replace() {
-        let mut config = LiquidsoapConfig::for_tests();
-        config.live = Some(LiveConfig { bind: "127.0.0.1".into(), port: 8005, mount: "/dj".into() });
-        config.icecast.station_name = "{backup} radio".into();
-        let script = liquidsoap_script(Path::new("/music/list.m3u"), &config);
+        let stream = Stream { name: "{backup} radio".into(), live_mount: Some("/dj".into()), ..stream() };
+        let script = liquidsoap_script(Path::new("/music/list.m3u"), &stream, &LiquidsoapConfig::for_tests());
         assert!(script.contains("name=\"{backup} radio\""));
-        for name in [
-            "{live}",
-            "{silence}",
-            "{seconds}",
-            "_variable}",
-            "{prefix}",
-            "{port}",
-            "{mount}",
-            "{bind}",
-            "{host}",
-            "{name}",
-        ] {
+        for name in ["{live}", "{silence}", "{seconds}", "_variable}", "{prefix}", "{mount}", "{host}", "{name}"] {
             assert!(!script.contains(name), "{name}");
         }
     }

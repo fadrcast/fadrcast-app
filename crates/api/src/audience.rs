@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Records who listens, from what Icecast reports. A failure here never disturbs a listener.
 
+use crate::channels::Channels;
 use crate::config::{Radio, absolute};
 use crate::models::{ListenerSession, Station};
-use crate::radio::Pulse;
 use fadrcast_engine::IcecastClient;
 use fadrcast_engine::icecast::FeedEvent;
 use fadrcast_stats::country::Countries;
@@ -11,6 +11,7 @@ use fadrcast_stats::identity::{IpHasher, is_bot};
 use fadrcast_stats::sessions::{OpenSession, compare};
 use laravel::db;
 use laravel::model::create;
+use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -33,10 +34,9 @@ struct Visitor {
 
 pub struct Audience {
     icecast: IcecastClient,
-    mount: String,
     hasher: IpHasher,
     countries: Option<Countries>,
-    pulse: Arc<Pulse>,
+    channels: Arc<Channels>,
 }
 
 pub async fn service(container: laravel::container::Container) -> laravel::Result<Audience> {
@@ -45,13 +45,12 @@ pub async fn service(container: laravel::container::Container) -> laravel::Resul
     let icecast = radio.icecast()?;
     Ok(Audience {
         icecast: IcecastClient::new(&icecast),
-        mount: icecast.mount,
         hasher: IpHasher::from_file(&app.storage_path("app/statistics.key"))?,
         countries: match &radio.geoip_database {
             Some(file) => Some(Countries::open(&absolute(app, file))?),
             None => None,
         },
-        pulse: container.resolve::<Pulse>().await?,
+        channels: container.resolve::<Channels>().await?,
     })
 }
 
@@ -67,38 +66,46 @@ impl Audience {
 
     /// Follow the listeners until Icecast goes away.
     pub async fn follow(&self) -> laravel::Result<()> {
-        let station = Station::current().await?;
         let mut feed = match self.icecast.feed().await {
             Ok(feed) => feed,
             Err(error) => {
-                close_lost(station.id).await?;
+                close_lost().await?;
                 return Err(error.into());
             }
         };
         // Whoever left before this point did so while nobody was watching.
-        self.synchronize(station.id, true).await?;
+        self.synchronize_all(true).await?;
         let mut confirm = tokio::time::interval(CONFIRM_EVERY);
         confirm.tick().await;
-        let mut departures: Option<tokio::time::Instant> = None;
+        // Stations someone came to or left, and when to look at who is there.
+        let mut changed = HashSet::new();
+        let mut look_at: Option<tokio::time::Instant> = None;
         loop {
             tokio::select! {
                 event = feed.next() => match event? {
-                    Some(FeedEvent::ListenerAttached { mount, id, ip, user_agent, connected_at }) if mount == self.mount => {
-                        self.open(station.id, self.visitor(id, connected_at, ip, user_agent)).await?;
+                    Some(FeedEvent::ListenerAttached { mount, id, ip, user_agent, connected_at }) => {
+                        if let Some(station) = streaming_on(&mount).await? {
+                            self.open(station.id, self.visitor(id, connected_at, ip, user_agent)).await?;
+                        }
                     }
-                    Some(FeedEvent::ListenersChanged { mount }) if mount == self.mount => {
-                        departures.get_or_insert_with(|| tokio::time::Instant::now() + GATHER);
+                    Some(FeedEvent::ListenersChanged { mount }) => {
+                        changed.insert(mount);
+                        look_at.get_or_insert_with(|| tokio::time::Instant::now() + GATHER);
                     }
-                    Some(_) => {}
+                    Some(FeedEvent::Other) => {}
                     None => return Err(laravel::Error::msg("Icecast closed its event feed")),
                 },
-                () = tokio::time::sleep_until(departures.unwrap_or_else(tokio::time::Instant::now)),
-                    if departures.is_some() =>
+                () = tokio::time::sleep_until(look_at.unwrap_or_else(tokio::time::Instant::now)),
+                    if look_at.is_some() =>
                 {
-                    departures = None;
-                    self.synchronize(station.id, false).await?;
+                    look_at = None;
+                    for mount in changed.drain() {
+                        if let Some(station) = streaming_on(&mount).await? {
+                            self.synchronize(&station, false).await?;
+                        }
+                    }
                 }
-                _ = confirm.tick() => self.synchronize(station.id, false).await?,
+                _ = confirm.tick() => self.synchronize_all(false).await?,
             }
         }
     }
@@ -132,13 +139,37 @@ impl Audience {
             user_agent: visitor.user_agent,
         })
         .await?;
-        self.pulse.beat();
+        self.beat(station_id);
+        Ok(())
+    }
+
+    fn beat(&self, station_id: i64) {
+        if let Some(channel) = self.channels.get(station_id) {
+            channel.pulse.beat();
+        }
+    }
+
+    /// Every station where someone may be listening.
+    async fn synchronize_all(&self, after_a_gap: bool) -> laravel::Result<()> {
+        let listened: HashSet<i64> =
+            db::query!("SELECT DISTINCT station_id FROM listener_sessions WHERE disconnected_at IS NULL")
+                .select_as::<(i64,)>()
+                .await?
+                .into_iter()
+                .map(|(id,)| id)
+                .collect();
+        for station in Station::query().get().await? {
+            if station.on_air || listened.contains(&station.id) {
+                self.synchronize(&station, after_a_gap).await?;
+            }
+        }
         Ok(())
     }
 
     /// Make the open sessions match the listeners Icecast has right now.
-    async fn synchronize(&self, station_id: i64, after_a_gap: bool) -> laravel::Result<()> {
-        let listeners = self.icecast.listeners(&self.mount).await?;
+    async fn synchronize(&self, station: &Station, after_a_gap: bool) -> laravel::Result<()> {
+        let station_id = station.id;
+        let listeners = self.icecast.listeners(&station.mount).await?;
         let now = now();
         let open = open_sessions(station_id, None).await?;
         let connected: Vec<_> = listeners.iter().map(|listener| (listener.id, now - listener.connected)).collect();
@@ -153,7 +184,7 @@ impl Audience {
             )
             .update()
             .await?;
-            self.pulse.beat();
+            self.beat(station_id);
         }
         db::query!(
             "UPDATE listener_sessions SET last_seen_at = {now}
@@ -168,6 +199,10 @@ impl Audience {
         }
         Ok(())
     }
+}
+
+async fn streaming_on(mount: &str) -> laravel::Result<Option<Station>> {
+    Station::query().filter(Station::mount.eq(mount)).first().await
 }
 
 /// Everyone listening, or only this client of Icecast.
@@ -189,11 +224,11 @@ async fn open_sessions(station_id: i64, client: Option<u64>) -> laravel::Result<
 }
 
 /// Close the sessions nobody confirmed for a while, at the last moment they were seen.
-async fn close_lost(station_id: i64) -> laravel::Result<()> {
+async fn close_lost() -> laravel::Result<()> {
     let limit = now() - LOST_AFTER;
     db::query!(
         "UPDATE listener_sessions SET disconnected_at = last_seen_at, end_estimated = TRUE
-         WHERE station_id = {station_id} AND disconnected_at IS NULL AND last_seen_at < {limit}"
+         WHERE disconnected_at IS NULL AND last_seen_at < {limit}"
     )
     .update()
     .await?;

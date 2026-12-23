@@ -7,7 +7,9 @@ use laravel::model::model;
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Track {
     pub id: i64,
-    /// Relative to the music folder.
+    #[serde(skip)]
+    pub station_id: i64,
+    /// Relative to the music folder of the station.
     pub path: String,
     pub title: String,
     pub artist: Option<String>,

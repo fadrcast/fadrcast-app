@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # A person on air takes over at once, and gives the air back when they leave.
-settings.harbor.bind_addrs := [{bind}]
+# Only Fadrcast connects here: it sends each person to the station they asked for.
+settings.harbor.bind_addrs := ["127.0.0.1"]
 def allowed(who) =
   try
     response = http.post(
@@ -14,7 +15,7 @@ def allowed(who) =
     false
   end
 end
-live = input.harbor(id="live", port={port}, auth=allowed, buffer=3., max=15., timeout=10., {mount})
+live = input.harbor(id="live", port=int_of_string(environment.get({port_variable})), auth=allowed, buffer=3., max=15., timeout=10., {mount})
 live.on_connect(synchronous=false, fun (_) -> report("live_started", []))
 live.on_disconnect(synchronous=false, fun () -> report("live_stopped", []))
 live = metadata.map(fun (_) -> [("fadrcast_kind", "live"), ("fadrcast_id", "")], live)

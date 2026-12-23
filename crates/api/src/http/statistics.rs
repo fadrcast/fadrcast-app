@@ -18,8 +18,8 @@ pub struct Period {
 const LONGEST: i32 = 3 * 366;
 
 impl Period {
-    async fn bounds(&self) -> laravel::Result<(Date, Date)> {
-        let today = Station::current().await?.today();
+    fn bounds(&self, station: &Station) -> laravel::Result<(Date, Date)> {
+        let today = station.today();
         let to = self.to.unwrap_or(today).min(today);
         let from = self.from.unwrap_or(to - 6.days());
         if from > to {
@@ -32,17 +32,17 @@ impl Period {
     }
 }
 
-pub async fn audience(Query(period): Query<Period>) -> laravel::Result<Json<Report>> {
-    let (from, to) = period.bounds().await?;
+pub async fn audience(station: Station, Query(period): Query<Period>) -> laravel::Result<Json<Report>> {
+    let (from, to) = period.bounds(&station)?;
     let unit = period.unit.unwrap_or(match (to - from).get_days() {
         0..=31 => Unit::Day,
         32..=183 => Unit::Week,
         _ => Unit::Month,
     });
-    Ok(Json(statistics::report(from, to, unit).await?))
+    Ok(Json(statistics::report(station, from, to, unit).await?))
 }
 
-pub async fn programming(Query(period): Query<Period>) -> laravel::Result<Json<Programming>> {
-    let (from, to) = period.bounds().await?;
-    Ok(Json(statistics::programming(from, to).await?))
+pub async fn programming(station: Station, Query(period): Query<Period>) -> laravel::Result<Json<Programming>> {
+    let (from, to) = period.bounds(&station)?;
+    Ok(Json(statistics::programming(station, from, to).await?))
 }

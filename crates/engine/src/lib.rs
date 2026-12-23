@@ -5,23 +5,26 @@ mod control;
 pub mod files;
 pub mod icecast;
 mod liquidsoap;
+pub mod live;
 pub mod program;
 pub mod script;
 
 use async_trait::async_trait;
 use fadrcast_core::Result;
 use serde::Serialize;
+use std::path::PathBuf;
 use tokio::sync::{broadcast, watch};
 
 pub use icecast::{IcecastClient, IcecastConfig};
-pub use liquidsoap::{LiquidsoapConfig, LiquidsoapEngine, LiveConfig};
+pub use liquidsoap::{LiquidsoapConfig, LiquidsoapEngine};
+pub use live::LiveDoor;
 pub use program::{Item, Kind, Program};
 
 /// Anything able to play a playlist continuously to a stream.
 #[async_trait]
 pub trait Engine: Send + Sync {
     /// Start streaming and wait until the stream is reachable. Does nothing when already running.
-    async fn start(&self) -> Result<()>;
+    async fn start(&self, stream: Stream) -> Result<()>;
     /// Stop streaming. Does nothing when already stopped.
     async fn stop(&self) -> Result<()>;
     /// Go to the next track.
@@ -32,6 +35,18 @@ pub trait Engine: Send + Sync {
     fn status(&self) -> watch::Receiver<EngineStatus>;
     /// What the engine reports while it plays.
     fn events(&self) -> broadcast::Receiver<EngineEvent>;
+}
+
+/// What a station broadcasts. It applies from one start to the next.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Stream {
+    /// Icecast mount point, such as `/live`.
+    pub mount: String,
+    pub name: String,
+    /// Mount point DJs type in their streaming software. Without it, nobody can take the air.
+    pub live_mount: Option<String>,
+    /// Files played while the program does not answer or has nothing to play.
+    pub backup: Vec<PathBuf>,
 }
 
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export_to = "api.ts"))]

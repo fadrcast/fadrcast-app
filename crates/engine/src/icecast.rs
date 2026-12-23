@@ -10,20 +10,20 @@ use std::net::IpAddr;
 use std::path::Path;
 use std::time::Duration;
 
-/// Icecast server, and the target of the Liquidsoap output.
+/// Icecast server, shared by every station.
 #[derive(Debug, Clone)]
 pub struct IcecastConfig {
     pub host: String,
     pub port: u16,
     /// Address Icecast listens on.
     pub bind: String,
-    pub mount: String,
-    pub station_name: String,
     pub source_password: String,
     pub admin_password: String,
     /// Reverse proxies allowed to give the address of the listener (`X-Forwarded-For`).
     pub trusted_proxies: Vec<IpAddr>,
     pub max_listeners: u32,
+    /// Stations and people on air at the same time.
+    pub max_sources: u32,
 }
 
 impl IcecastConfig {
@@ -33,12 +33,11 @@ impl IcecastConfig {
             host: "icecast".into(),
             port: 8000,
             bind: "127.0.0.1".into(),
-            mount: "/live".into(),
-            station_name: "Radio".into(),
             source_password: "source-secret".into(),
             admin_password: "admin-secret".into(),
             trusted_proxies: vec!["127.0.0.1".parse().unwrap()],
             max_listeners: 100,
+            max_sources: 10,
         }
     }
 
@@ -61,7 +60,7 @@ impl IcecastConfig {
   <admin>admin@localhost</admin>
   <limits>
     <clients>{clients}</clients>
-    <sources>10</sources>
+    <sources>{sources}</sources>
     <source-timeout>10</source-timeout>
     <burst-size>65535</burst-size>
   </limits>
@@ -97,6 +96,7 @@ impl IcecastConfig {
 "#,
             // Fadrcast itself and the sources count as clients.
             clients = self.max_listeners.saturating_add(20),
+            sources = self.max_sources,
             source = xml_text(&self.source_password),
             admin = xml_text(&self.admin_password),
             port = self.port,

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+use crate::accounts::{self, NewAccount};
 use crate::config::Radio;
-use crate::models::{Role, User};
+use crate::models::User;
 use laravel::config::Section;
 use laravel::config::app::App;
 use laravel::console::{Console, command};
-use laravel::model::{create, update};
+use laravel::model::update;
 
 /// Write the configuration file of Icecast.
 #[command("icecast:config")]
@@ -31,7 +32,7 @@ pub async fn backup(
     Ok(())
 }
 
-/// Create an administrator, or give an account a new password.
+/// Create an administrator of the server, or give an account a new password.
 #[command("admin:password")]
 pub async fn admin_password(
     /// E-mail address of the account.
@@ -46,7 +47,8 @@ pub async fn admin_password(
         if !email.contains('@') {
             return Err(laravel::Error::msg(format!("{email} is not an e-mail address")));
         }
-        create!(User { name: &email, email: &email, password: &password, role: Role::Admin }).await?;
+        let (name, password) = (email.clone(), password.clone().into());
+        accounts::create(NewAccount { name, email: email.clone(), password, is_admin: true }).await?;
     }
     console.success(format!("Password of {email}: {password}"));
     Ok(())

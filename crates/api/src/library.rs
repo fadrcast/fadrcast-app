@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Keeps the table of tracks in line with the music folder.
+//! Keeps the tracks of a station in line with its music folder.
 
 use crate::audience::now;
-use crate::config::Radio;
-use crate::models::Track;
+use crate::models::{Station, Track};
 use crate::radio::stopping;
 use fadrcast_core::{Error, Result};
 use fadrcast_engine::files::audio_files;
@@ -44,6 +43,7 @@ pub struct ScanStatus {
 /// Clones share the same state.
 #[derive(Clone)]
 pub struct Library {
+    station_id: i64,
     pub media: PathBuf,
     status: watch::Sender<ScanStatus>,
     again: Arc<AtomicBool>,
@@ -66,14 +66,9 @@ struct Content {
     error: Option<String>,
 }
 
-pub async fn service(container: laravel::container::Container) -> laravel::Result<Library> {
-    let config = container.config();
-    Ok(Library::new(config.section::<Radio>().media(&config.app)))
-}
-
 impl Library {
-    pub fn new(media: PathBuf) -> Self {
-        Self { media, status: watch::Sender::default(), again: Arc::default() }
+    pub fn new(station_id: i64, media: PathBuf) -> Self {
+        Self { station_id, media, status: watch::Sender::default(), again: Arc::default() }
     }
 
     pub fn status(&self) -> ScanStatus {
@@ -134,9 +129,16 @@ impl Library {
     }
 
     async fn synchronize(&self) -> laravel::Result<()> {
+        let station = Station::find_or_fail(self.station_id).await?;
+        // The first station has the folder where those of the others are.
+        let mut others = Vec::new();
+        if station.folder.is_empty() {
+            others = Station::query().filter(Station::folder.ne("")).get().await?;
+        }
+        let others: Vec<_> = others.into_iter().map(|station| self.media.join(station.folder)).collect();
         let media = self.media.clone();
-        let found = tokio::task::spawn_blocking(move || find(&media)).await??;
-        let tracks = Track::query().get().await?;
+        let found = tokio::task::spawn_blocking(move || find(&media, &others)).await??;
+        let tracks = Track::query().filter(Track::station_id.eq(self.station_id)).get().await?;
         let known: Vec<_> = tracks
             .iter()
             .map(|track| KnownFile {
@@ -188,7 +190,7 @@ impl Library {
                 Outcome::Read { job, content } => {
                     let failed = content.error.is_some();
                     let added = matches!(job, Job::New { .. });
-                    store(job, content).await?;
+                    store(self.station_id, job, content).await?;
                     self.status.send_modify(|status| {
                         status.added += usize::from(added);
                         status.updated += usize::from(!added);
@@ -248,9 +250,9 @@ impl Library {
 /// Subfolder of the music folder for the files sent from the interface.
 const UPLOADS: &str = "uploads";
 
-fn find(media: &Path) -> Result<Vec<FoundFile>> {
+fn find(media: &Path, except: &[PathBuf]) -> Result<Vec<FoundFile>> {
     let mut found = Vec::new();
-    for file in audio_files(media)? {
+    for file in audio_files(media, except)? {
         // A name that is not valid text cannot be stored nor given to the engine.
         let Some(path) = file.strip_prefix(media).ok().and_then(Path::to_str) else {
             tracing::warn!(file = %file.display(), "file ignored: its name is not valid text");
@@ -301,7 +303,7 @@ fn read(media: &Path, job: Job, moved: &HashMap<String, i64>) -> Outcome {
     Outcome::Read { job, content }
 }
 
-async fn store(job: Job, content: Content) -> laravel::Result<()> {
+async fn store(station_id: i64, job: Job, content: Content) -> laravel::Result<()> {
     let Content { fingerprint, tags, loudness, error } = content;
     let duration_ms = loudness.map_or(tags.duration_ms, |loudness| loudness.duration_ms);
     let peak = loudness.map(|loudness| loudness.peak);
@@ -310,6 +312,7 @@ async fn store(job: Job, content: Content) -> laravel::Result<()> {
         Job::New { file, .. } => {
             let title = tags.title.unwrap_or_else(|| title_from_path(Path::new(&file.path)));
             create!(Track {
+                station_id,
                 path: file.path,
                 title,
                 artist: tags.artist,
@@ -368,6 +371,7 @@ async fn set_missing(ids: Vec<i64>, missing: bool) -> laravel::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::station;
     use laravel::testing::prelude::*;
 
     struct Folder(PathBuf);
@@ -405,12 +409,13 @@ mod tests {
 
     #[laravel::test(app = crate::testing::create)]
     async fn a_scan_follows_the_folder(_app: Application) -> laravel::Result<()> {
+        let station = station().await?;
         let folder = Folder::new("follow");
         folder.sound("first-song.wav", 8000);
         folder.sound("sub/second.wav", 16000);
         folder.sound("copy.wav", 16000);
         std::fs::write(folder.0.join("broken.mp3"), "not music")?;
-        let library = Library::new(folder.0.clone());
+        let library = Library::new(station.id, folder.0.clone());
 
         let status = library.scan().await?;
         assert_eq!((status.added, status.failed, status.done, status.total), (4, 1, 4, 4), "{status:?}");
@@ -444,11 +449,12 @@ mod tests {
 
     #[laravel::test(app = crate::testing::create)]
     async fn a_missing_folder_changes_nothing(_app: Application) -> laravel::Result<()> {
+        let station = station().await?;
         let folder = Folder::new("unplugged");
         folder.sound("song.wav", 100);
-        Library::new(folder.0.clone()).scan().await?;
+        Library::new(station.id, folder.0.clone()).scan().await?;
         std::fs::remove_dir_all(&folder.0)?;
-        let status = Library::new(folder.0.clone()).scan().await?;
+        let status = Library::new(station.id, folder.0.clone()).scan().await?;
         assert!(status.message.is_some() && !status.running);
         assert!(!track("song.wav").await?.missing);
         Ok(())
@@ -458,7 +464,7 @@ mod tests {
     fn received_files_stay_in_the_folder_and_replace_nothing() {
         let folder = Folder::new("receive");
         folder.sound("sent", 100);
-        let library = Library::new(folder.0.clone());
+        let library = Library::new(1, folder.0.clone());
         let sent = folder.0.join("sent");
         assert_eq!(library.receive("../../etc/song.wav", &sent).unwrap(), "uploads/song.wav");
         assert_eq!(library.receive("song.wav", &sent).unwrap(), "uploads/song (2).wav");

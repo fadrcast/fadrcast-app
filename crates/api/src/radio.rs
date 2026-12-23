@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Work of the server besides answering requests: the engine and what it reports.
+//! Work of the server besides answering requests: the engine of each station and what it reports.
 
 use crate::audience::{Audience, now};
 use crate::autodj::{AutoDj, Planner, Request};
-use crate::config::Radio;
+use crate::channels::{Channel, Channels};
+use crate::guard;
 use crate::http::auth::{nobody_yet, setup_code};
-use crate::library::Library;
 use crate::models::{Dj, Play, Slot, Station};
 use fadrcast_core::Error;
-use fadrcast_engine::{Engine, EngineEvent, EngineState, Kind, LiquidsoapEngine, TrackStarted};
+use fadrcast_engine::{Engine, EngineEvent, EngineState, Kind, LiveDoor, TrackStarted};
 use laravel::db;
 use laravel::hash;
 use laravel::model::{create, update};
@@ -19,13 +19,6 @@ use std::time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
-
-pub async fn engine(container: laravel::container::Container) -> laravel::Result<Arc<dyn Engine>> {
-    let config = container.config();
-    let config = config.section::<Radio>().liquidsoap(&config.app)?;
-    let program = container.resolve::<AutoDj>().await?;
-    Ok(Arc::new(LiquidsoapEngine::new(config, program)))
-}
 
 /// Beats when something the home screen shows has changed.
 #[derive(Default)]
@@ -51,15 +44,67 @@ pub async fn stopping() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Run every station, those created later included, for as long as the server does.
+pub async fn run_stations(channels: Inject<Channels>) -> laravel::Result<()> {
+    if nobody_yet().await? {
+        tracing::warn!(code = setup_code(), "no account yet: open the interface and enter this code");
+    }
+    for station in Station::query().get().await? {
+        channels.of(&station);
+    }
+    let mut opened = channels.opened();
+    let mut stations = Vec::new();
+    let stopping = stopping();
+    tokio::pin!(stopping);
+    loop {
+        opened.mark_unchanged();
+        for channel in channels.all().into_iter().filter(|channel| channel.claim()) {
+            stations.push(laravel::task::spawn(keep_running(channels.clone(), channel)));
+        }
+        tokio::select! {
+            result = &mut stopping => {
+                result?;
+                // Each one leaves the air by itself.
+                for station in stations {
+                    let _ = station.await;
+                }
+                return Ok(());
+            }
+            _ = opened.changed() => {}
+        }
+    }
+}
+
+/// A station in trouble starts again, and disturbs no other.
+async fn keep_running(channels: Inject<Channels>, channel: Arc<Channel>) {
+    loop {
+        let result = tokio::select! {
+            result = run(&channel) => result,
+            () = guard::keep_on_air(&channels, &channel) => return,
+            () = channel.closed() => return,
+        };
+        match result {
+            Ok(()) => return,
+            Err(error) => tracing::error!(station = channel.station_id, %error, "a station stopped by itself"),
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+}
+
+/// Let the DJs of every station in.
+pub async fn open_live_door(door: Inject<Option<Arc<LiveDoor>>>) -> laravel::Result<()> {
+    let Some(door) = &*door else { return stopping().await };
+    tokio::select! {
+        result = stopping() => result,
+        result = door.serve() => Ok(result?),
+    }
+}
+
 /// Choose and record what goes on air, for as long as the server runs, then leave the air with it.
-pub async fn run_engine(
-    engine: Inject<dyn Engine>,
-    autodj: Inject<AutoDj>,
-    library: Inject<Library>,
-    pulse: Inject<Pulse>,
-) -> laravel::Result<()> {
-    let station = Station::current().await?;
-    let mut planner = Planner::new(library.media.clone());
+async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
+    let Channel { station_id, engine, autodj, library, pulse, .. } = &**channel;
+    let (station_id, engine) = (*station_id, &**engine);
+    let mut planner = Planner::new(station_id, library.media.clone());
     let mut requests = autodj.inbox.lock().await;
     let mut events = engine.events();
     let mut status = engine.status();
@@ -67,10 +112,7 @@ pub async fn run_engine(
     let mut seconds = tokio::time::interval(Duration::from_secs(1));
     let stopping = stopping();
     tokio::pin!(stopping);
-    end_play(station.id).await?;
-    if nobody_yet().await? {
-        tracing::warn!(code = setup_code(), "no account yet: open the interface and enter this code");
-    }
+    end_play(station_id).await?;
     loop {
         tokio::select! {
             result = &mut stopping => {
@@ -80,7 +122,7 @@ pub async fn run_engine(
                     tokio::time::sleep(Duration::from_millis(100)).await;
                 }
                 planner.reset().await?;
-                return end_play(station.id).await;
+                return end_play(station_id).await;
             }
             Some(request) = requests.recv() => match request {
                 Request::Next(answer) => {
@@ -95,9 +137,9 @@ pub async fn run_engine(
                 }
                 // Checking a password takes time, on purpose: the next track must not wait for it.
                 Request::Live { user, password, answer } => {
-                    let autodj = laravel::resolve::<AutoDj>().await?;
+                    let channel = channel.clone();
                     laravel::task::spawn(async move {
-                        let _ = answer.send(authorize(&autodj, &user, &password).await);
+                        let _ = answer.send(authorize(&channel, &user, &password).await);
                     });
                 }
                 Request::Refresh => {
@@ -107,14 +149,14 @@ pub async fn run_engine(
             },
             event = events.recv() => {
                 match event {
-                    Ok(EngineEvent::Track(track)) => carry_on(start_play(station.id, track, &autodj).await),
+                    Ok(EngineEvent::Track(track)) => carry_on(start_play(station_id, track, autodj).await),
                     Ok(EngineEvent::LiveStarted) => {
                         clock.live = true;
-                        carry_on(start_live(station.id, &autodj).await);
+                        carry_on(start_live(station_id, autodj).await);
                     }
                     Ok(EngineEvent::LiveStopped) => {
                         clock.live = false;
-                        carry_on(end_play(station.id).await);
+                        carry_on(end_play(station_id).await);
                     }
                     Err(RecvError::Lagged(missed)) => tracing::warn!(missed, "tracks missing from the history"),
                     Err(RecvError::Closed) => return Ok(()),
@@ -127,12 +169,12 @@ pub async fn run_engine(
                     clock.live = false;
                     carry_on(planner.reset().await);
                     autodj.set_planned(None);
-                    carry_on(end_play(station.id).await);
+                    carry_on(end_play(station_id).await);
                     pulse.beat();
                 }
             }
             _ = seconds.tick() => {
-                if carry_on(clock.tick(&mut planner, &*engine).await) {
+                if carry_on(clock.tick(station_id, &mut planner, engine).await) {
                     pulse.beat();
                 }
             }
@@ -158,13 +200,13 @@ struct Clock {
 
 impl Clock {
     /// Returns whether another slot started.
-    async fn tick(&mut self, planner: &mut Planner, engine: &dyn Engine) -> laravel::Result<bool> {
+    async fn tick(&mut self, station_id: i64, planner: &mut Planner, engine: &dyn Engine) -> laravel::Result<bool> {
         let minute = now() / 60;
         if minute == self.minute {
             return Ok(false);
         }
         let first_time = std::mem::replace(&mut self.minute, minute) == 0;
-        let station = Station::current().await?;
+        let station = Station::find_or_fail(station_id).await?;
         let slot = Slot::at(station.id, station.local_minute(now())).await?;
         let before = std::mem::replace(&mut self.slot, slot.as_ref().map(|slot| slot.id));
         let changed = before != self.slot;
@@ -190,23 +232,22 @@ impl Clock {
 }
 
 /// Whether this person may take the air live.
-async fn authorize(autodj: &AutoDj, username: &str, password: &str) -> bool {
+async fn authorize(channel: &Channel, username: &str, password: &str) -> bool {
     let check = async || -> laravel::Result<bool> {
         // The port is open to the world: guessing passwords must take forever.
-        let attempts = format!("live:{}", username.chars().take(100).collect::<String>());
+        let attempts = format!("live:{}:{}", channel.station_id, username.chars().take(100).collect::<String>());
         if rate_limit::attempt(&attempts, Limit::per_minute(10)).await?.is_err() {
             tracing::warn!(username, "too many attempts to go live");
             return Ok(false);
         }
-        let Some(mut dj) = Dj::query().filter(Dj::username.eq(username) & Dj::enabled.eq(true)).first().await? else {
-            return Ok(false);
-        };
+        let known = Dj::station_id.eq(channel.station_id) & Dj::username.eq(username) & Dj::enabled.eq(true);
+        let Some(mut dj) = Dj::query().filter(known).first().await? else { return Ok(false) };
         if !hash::check(password, &dj.password).await {
             return Ok(false);
         }
         rate_limit::clear(&attempts).await?;
         update!(dj { last_live_at: now() }).await?;
-        *autodj.dj.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(dj);
+        *channel.autodj.dj.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(dj);
         Ok(true)
     };
     check().await.unwrap_or_else(|error| {
@@ -236,7 +277,7 @@ async fn start_play(station_id: i64, track: TrackStarted, autodj: &AutoDj) -> la
         }
     }
     end_play(station_id).await?;
-    let station = Station::current().await?;
+    let station = Station::find_or_fail(station_id).await?;
     // A track of the previous slot often ends after the start of the next one.
     let slot = Slot::at(station_id, station.local_minute(now()))
         .await?
@@ -274,12 +315,16 @@ async fn end_play(station_id: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Keep the library in line with the music folder.
-pub async fn scan_library(library: Inject<Library>) -> laravel::Result<()> {
-    match library.scan().await {
-        Ok(status) if status.done + status.missing > 0 => tracing::info!(?status, "library updated"),
-        // Someone else started one.
-        _ => {}
+/// Keep the libraries in line with the music folders, one after the other.
+pub async fn scan_libraries(channels: Inject<Channels>) -> laravel::Result<()> {
+    for station in Station::query().get().await? {
+        match channels.of(&station).library.scan().await {
+            Ok(status) if status.done + status.missing > 0 => {
+                tracing::info!(station = station.id, ?status, "library updated");
+            }
+            // Someone else started one.
+            _ => {}
+        }
     }
     Ok(())
 }

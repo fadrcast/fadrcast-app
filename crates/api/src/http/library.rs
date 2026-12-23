@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use super::api_error;
-use crate::library::{Library, ScanStatus};
+use crate::channels::Channels;
+use crate::library::ScanStatus;
+use crate::models::Station;
 use laravel::http::Created;
 use laravel::http::UploadedFile;
 use laravel::prelude::*;
@@ -20,17 +22,23 @@ pub struct Received {
     files: Vec<String>,
 }
 
-pub async fn status(library: Inject<Library>) -> Json<ScanStatus> {
-    Json(library.status())
+pub async fn status(channels: Inject<Channels>, station: Station) -> Json<ScanStatus> {
+    Json(channels.of(&station).library.status())
 }
 
-pub async fn scan(library: Inject<Library>) -> laravel::Result<Json<ScanStatus>> {
+pub async fn scan(channels: Inject<Channels>, station: Station) -> laravel::Result<Json<ScanStatus>> {
+    let library = channels.of(&station).library.clone();
     library.start()?;
     Ok(Json(library.status()))
 }
 
 /// Receive music files, then scan the library.
-pub async fn upload(library: Inject<Library>, Valid(input): Valid<Upload>) -> laravel::Result<Created<Received>> {
+pub async fn upload(
+    channels: Inject<Channels>,
+    station: Station,
+    Valid(input): Valid<Upload>,
+) -> laravel::Result<Created<Received>> {
+    let library = channels.of(&station).library.clone();
     let files: Vec<_> =
         input.files.iter().map(|file| (file.client_name().to_owned(), file.path().to_owned())).collect();
     let stored = laravel::task::spawn_blocking({

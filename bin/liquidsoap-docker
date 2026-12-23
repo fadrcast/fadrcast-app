@@ -10,7 +10,7 @@ name="fadrcast-liquidsoap-$(printf %s "$FADRCAST_DATA_PATH" | cksum | cut -d' ' 
 docker rm -f "$name" >/dev/null 2>&1 || true
 
 exec docker run --rm --init --name "$name" --network host \
-  -e FADRCAST_SOURCE_PASSWORD -e FADRCAST_CONTROL_URL \
+  -e FADRCAST_SOURCE_PASSWORD -e FADRCAST_CONTROL_URL -e FADRCAST_LIVE_PORT \
   -v "$FADRCAST_DATA_PATH:$FADRCAST_DATA_PATH:ro" \
   -v "$FADRCAST_MEDIA_PATH:$FADRCAST_MEDIA_PATH:ro" \
   "${LIQUIDSOAP_IMAGE:-savonet/liquidsoap:v2.4.7}" "$@"

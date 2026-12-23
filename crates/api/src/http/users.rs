@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::models::{Role, User};
+use crate::accounts::{self, NewAccount};
+use crate::channels::Channels;
+use crate::models::User;
 use laravel::auth::Authenticated;
 use laravel::hash::Password;
 use laravel::http::{Created, NoContent};
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
 
-#[laravel::input(fills = User)]
+#[laravel::input]
 #[validate(authenticated)]
 pub struct NewUser {
     #[validate(required, max_length(100))]
@@ -17,8 +19,8 @@ pub struct NewUser {
     email: String,
     #[validate(required, min_length(10))]
     password: Password,
-    #[validate(required)]
-    role: Role,
+    #[serde(default)]
+    is_admin: bool,
 }
 
 #[laravel::input(fills = User)]
@@ -31,7 +33,7 @@ pub struct EditUser {
     email: Sometimes<String>,
     #[validate(required, min_length(10))]
     password: Sometimes<Password>,
-    role: Sometimes<Role>,
+    is_admin: Sometimes<bool>,
 }
 
 pub async fn index() -> laravel::Result<Json<Vec<User>>> {
@@ -39,7 +41,8 @@ pub async fn index() -> laravel::Result<Json<Vec<User>>> {
 }
 
 pub async fn store(Valid(input): Valid<NewUser>) -> laravel::Result<Created<User>> {
-    Ok(Created(create!(User { ..input }).await?))
+    let NewUser { name, email, password, is_admin } = input;
+    Ok(Created(accounts::create(NewAccount { name, email, password, is_admin }).await?))
 }
 
 pub async fn update(
@@ -48,17 +51,18 @@ pub async fn update(
     Valid(input): Valid<EditUser>,
 ) -> laravel::Result<Json<User>> {
     // There is always an administrator: the one who is doing this.
-    if me.id == user.id && matches!(input.role, Sometimes::Present(role) if role != Role::Admin) {
+    if me.id == user.id && matches!(input.is_admin, Sometimes::Present(false)) {
         return Err(laravel::abort_with(409, "You cannot remove your own administrator role."));
     }
     update!(user { ..input }).await?;
     Ok(Json(user))
 }
 
-pub async fn destroy(me: Authenticated<User>, user: User) -> laravel::Result<NoContent> {
+/// The teams where nobody else is left go with it.
+pub async fn destroy(me: Authenticated<User>, channels: Inject<Channels>, user: User) -> laravel::Result<NoContent> {
     if me.id == user.id {
         return Err(laravel::abort_with(409, "You cannot delete your own account."));
     }
-    user.delete().await?;
+    accounts::delete(user, &channels).await?;
     Ok(NoContent)
 }

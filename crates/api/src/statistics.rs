@@ -355,8 +355,7 @@ async fn cuts(station_id: i64, from: i64) -> laravel::Result<Vec<i64>> {
     Ok(ends.filter_map(|(end, next)| end.filter(|end| next - end > OFF_AIR)).collect())
 }
 
-pub async fn report(from: Date, to: Date, unit: Unit) -> laravel::Result<Report> {
-    let station = Station::current().await?;
+pub async fn report(station: Station, from: Date, to: Date, unit: Unit) -> laravel::Result<Report> {
     let calendar = Calendar::of(&station);
     let (start, end) = (calendar.start(from), calendar.start(to + 1.day()));
     let previous = from - (to + 1.day() - from);
@@ -530,8 +529,8 @@ async fn plays(history: &History, from: i64) -> laravel::Result<Vec<(PlayRow, Re
     Ok(rows.into_iter().zip(reactions).collect())
 }
 
-pub async fn programming(from: Date, to: Date) -> laravel::Result<Programming> {
-    let station = Station::current().await?;
+pub async fn programming(station: Station, from: Date, to: Date) -> laravel::Result<Programming> {
+    let station_id = station.id;
     let calendar = Calendar::of(&station);
     let (start, end) = (calendar.start(from), calendar.start(to + 1.day()));
     let history = History::load(station, 0).await?;
@@ -571,7 +570,7 @@ pub async fn programming(from: Date, to: Date) -> laravel::Result<Programming> {
     let average = |seconds: i64, airtime: i64| if airtime > 0 { seconds as f64 / airtime as f64 } else { 0. };
 
     let mut found = Vec::new();
-    for track in Track::query().get().await? {
+    for track in Track::query().filter(Track::station_id.eq(station_id)).get().await? {
         let Some(indexes) = tracks.get(&track.id) else { continue };
         let (airtime, Reaction { seconds, departures, expected }) = total(indexes);
         found.push(TrackNumbers {
@@ -609,15 +608,20 @@ pub async fn programming(from: Date, to: Date) -> laravel::Result<Programming> {
             stay: survival.share_after(15 * 60).filter(|_| !listens.is_empty()),
         }
     };
-    let names: HashMap<_, _> =
-        Playlist::query().get().await?.into_iter().map(|playlist| (playlist.id, playlist.name)).collect();
+    let names: HashMap<_, _> = Playlist::query()
+        .filter(Playlist::station_id.eq(station_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|playlist| (playlist.id, playlist.name))
+        .collect();
     let name = |id: i64| names.get(&id).cloned().unwrap_or_default();
     let mut result = Programming {
         tracks: found,
         playlists: playlists.iter().map(|(id, indexes)| program(*id, name(*id), indexes)).collect(),
         slots: Vec::new(),
     };
-    for slot in Slot::query().get().await? {
+    for slot in Slot::query().filter(Slot::station_id.eq(station_id)).get().await? {
         if let Some(indexes) = slots.get(&slot.id) {
             result.slots.push(program(slot.id, name(slot.playlist_id), indexes));
         }
@@ -632,14 +636,24 @@ pub async fn programming(from: Date, to: Date) -> laravel::Result<Programming> {
 /// Save the figures of the past, then delete the listenings that are too old to be kept.
 pub async fn consolidate() -> laravel::Result<()> {
     let days = laravel::config().section::<Radio>().audience_retention()?;
-    let station = Station::current().await?;
+    for station in Station::query().get().await? {
+        let id = station.id;
+        // The figures of the others must not wait for those of one station.
+        if let Err(error) = consolidate_station(station, days).await {
+            tracing::error!(station = id, %error, "statistics not consolidated");
+        }
+    }
+    delete().await
+}
+
+async fn consolidate_station(station: Station, days: i64) -> laravel::Result<()> {
     save_periods(&station).await?;
     let calendar = Calendar::of(&station);
     let limit = calendar.start(calendar.date(now()) - days.days());
     if limit > station.audience_since.unwrap_or(0) {
         close(station, limit).await?;
     }
-    delete().await
+    Ok(())
 }
 
 /// Days, weeks and months are saved as soon as they are over, while all their listenings are there.
@@ -776,7 +790,7 @@ mod tests {
     const HOUR: i64 = 3600;
 
     async fn station() -> laravel::Result<i64> {
-        let station = Station::current().await?;
+        let station = crate::testing::station().await?;
         db::query!("UPDATE stations SET timezone = 'Europe/Paris'").update().await?;
         Ok(station.id)
     }
@@ -826,7 +840,7 @@ mod tests {
         listen(id, "carl", MONDAY - 2 * DAY + 9 * HOUR, 600).await?;
 
         let listeners = async |unit, from, to| -> laravel::Result<Vec<_>> {
-            let report = report(date(from), date(to), unit).await?;
+            let report = report(crate::testing::station().await?, date(from), date(to), unit).await?;
             let periods = report.periods.iter();
             Ok(periods.map(|period| (period.starts_on.to_string(), period.numbers.listeners.unwrap())).collect())
         };
@@ -837,7 +851,8 @@ mod tests {
         let months = listeners(Unit::Month, "2026-02-01", "2026-03-31").await?;
         assert_eq!(months, [("2026-02-01".into(), 1), ("2026-03-01".into(), 2)]);
 
-        let report = report(date("2026-03-02"), date("2026-03-08"), Unit::Day).await?;
+        let report =
+            report(crate::testing::station().await?, date("2026-03-02"), date("2026-03-08"), Unit::Day).await?;
         assert_eq!((report.current.listeners, report.current.listens, report.current.seconds), (Some(2), 3, 1800));
         assert_eq!(report.previous.unwrap().listeners, Some(1));
         assert_eq!(report.week[1][9], Some(600. / 3600.));
@@ -861,9 +876,9 @@ mod tests {
         listen(id, "anna", recent, 600).await?;
 
         let (from, to) = (date("2026-03-02"), date("2026-04-01"));
-        let before = report(from, to, Unit::Week).await?;
+        let before = report(crate::testing::station().await?, from, to, Unit::Week).await?;
         let reactions = async || -> laravel::Result<(f64, i64)> {
-            let plays = plays(&History::load(Station::current().await?, 0).await?, MONDAY).await?;
+            let plays = plays(&History::load(crate::testing::station().await?, 0).await?, MONDAY).await?;
             let old = plays.iter().filter(|(play, _)| play.started_at < MONDAY + 31 * DAY);
             Ok(old.fold((0., 0), |sum, (_, own)| (sum.0 + own.expected, sum.1 + own.seconds)))
         };
@@ -875,7 +890,7 @@ mod tests {
 
         let left = db::query!("SELECT COUNT(*) FROM listener_sessions").scalar::<i64>().await?;
         assert_eq!(left, Some(1), "only the recent one is left");
-        let after = report(from, to, Unit::Week).await?;
+        let after = report(crate::testing::station().await?, from, to, Unit::Week).await?;
         assert_eq!(after.current.listeners, None);
         assert_eq!(after.current.seconds, before.current.seconds);
         assert_eq!((after.current.listens, after.current.peak), (62, 2));

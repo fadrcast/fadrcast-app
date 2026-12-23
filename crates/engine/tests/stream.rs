@@ -3,9 +3,10 @@
 //! `cargo test -p fadrcast-engine --test stream -- --ignored --test-threads=1`
 
 use async_trait::async_trait;
+use fadrcast_engine::files::audio_files;
 use fadrcast_engine::icecast::{FeedEvent, MountState};
 use fadrcast_engine::{Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, Item, Kind, LiquidsoapConfig};
-use fadrcast_engine::{LiquidsoapEngine, LiveConfig, Program, TrackStarted};
+use fadrcast_engine::{LiquidsoapEngine, LiveDoor, Program, Stream, TrackStarted};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -123,12 +124,11 @@ impl Lab {
                 host: "127.0.0.1".into(),
                 port,
                 bind: "127.0.0.1".into(),
-                mount: "/live".into(),
-                station_name: "Test \"radio\"".into(),
                 source_password: "s<ource&".into(),
                 admin_password: "adm\"in".into(),
                 trusted_proxies: vec!["127.0.0.1".parse().unwrap()],
                 max_listeners: 10,
+                max_sources: 10,
             },
             live: None,
             max_silence: None,
@@ -137,6 +137,15 @@ impl Lab {
         let lab = Self { config, icecast_container: format!("fadrcast-it-{name}"), folder };
         let _ = Command::new("docker").args(["rm", "-f", &lab.icecast_container]).output();
         lab
+    }
+
+    fn stream(&self) -> Stream {
+        Stream {
+            mount: "/live".into(),
+            name: "Test \"radio\"".into(),
+            live_mount: Some("/dj".into()),
+            backup: audio_files(&self.config.media, &[]).unwrap(),
+        }
     }
 
     fn start_icecast(&self) {
@@ -187,8 +196,8 @@ async fn streams_reports_tracks_and_sees_listeners() {
     let engine = LiquidsoapEngine::new(lab.config.clone(), Arc::new(NoProgram));
     let mut events = engine.events();
 
-    engine.start().await.unwrap();
-    engine.start().await.expect("starting twice changes nothing");
+    engine.start(lab.stream()).await.unwrap();
+    engine.start(lab.stream()).await.expect("starting twice changes nothing");
     assert_eq!(engine.status().borrow().state, EngineState::Running);
 
     // Both tracks go on air, titled after their file name, then the playlist loops.
@@ -239,7 +248,7 @@ async fn recovers_when_liquidsoap_dies() {
     let lab = Lab::new("crash", 18102);
     lab.start_icecast();
     let engine = LiquidsoapEngine::new(lab.config.clone(), Arc::new(NoProgram));
-    engine.start().await.unwrap();
+    engine.start(lab.stream()).await.unwrap();
 
     sh(&format!("docker kill {}", lab.liquidsoap_container()));
     let message = wait_for(&engine, EngineState::Error).await;
@@ -270,7 +279,7 @@ async fn silence_and_broken_files_do_not_stay_on_air() {
     let engine = LiquidsoapEngine::new(lab.config.clone(), program);
     let mut events = engine.events();
     let mut status = engine.status();
-    engine.start().await.unwrap();
+    engine.start(lab.stream()).await.unwrap();
     // Any other file covers the time to ask again.
     let mut heard = Vec::new();
     while heard.iter().filter(|path| **path == silent).count() < 2 {
@@ -293,7 +302,7 @@ async fn each_failure_has_its_own_message() {
 
     // Icecast is down, then comes back: the stream follows without a new start.
     let engine = LiquidsoapEngine::new(lab.config.clone(), Arc::new(NoProgram));
-    let error = engine.start().await.unwrap_err().to_string();
+    let error = engine.start(lab.stream()).await.unwrap_err().to_string();
     assert!(error.contains("Icecast does not answer"), "{error}");
     lab.start_icecast();
     wait_for(&engine, EngineState::Running).await;
@@ -302,21 +311,21 @@ async fn each_failure_has_its_own_message() {
     let mut wrong = lab.config.clone();
     wrong.icecast.source_password = "wrong".into();
     let engine = LiquidsoapEngine::new(wrong, Arc::new(NoProgram));
-    let error = engine.start().await.unwrap_err().to_string();
+    let error = engine.start(lab.stream()).await.unwrap_err().to_string();
     assert!(error.contains("nothing is streaming on /live"), "{error}");
     engine.stop().await.unwrap();
 
     let mut wrong = lab.config.clone();
     wrong.icecast.admin_password = "wrong".into();
     let engine = LiquidsoapEngine::new(wrong, Arc::new(NoProgram));
-    let error = engine.start().await.unwrap_err().to_string();
+    let error = engine.start(lab.stream()).await.unwrap_err().to_string();
     assert!(error.contains("refused the admin password"), "{error}");
     engine.stop().await.unwrap();
 
     let mut wrong = lab.config.clone();
     wrong.command = vec!["/nowhere/liquidsoap".into()];
     let engine = LiquidsoapEngine::new(wrong, Arc::new(NoProgram));
-    let error = engine.start().await.unwrap_err().to_string();
+    let error = engine.start(lab.stream()).await.unwrap_err().to_string();
     assert!(error.contains("cannot run `/nowhere/liquidsoap`"), "{error}");
     engine.stop().await.unwrap();
 }
@@ -333,7 +342,7 @@ async fn plays_what_the_program_chooses() {
     });
     let engine = LiquidsoapEngine::new(lab.config.clone(), program.clone());
     let mut events = engine.events();
-    engine.start().await.unwrap();
+    engine.start(lab.stream()).await.unwrap();
 
     let first = next_track(&mut events).await;
     assert_eq!((first.track_id, first.playlist_id, first.kind), (Some(1), Some(5), Kind::Music));
@@ -355,11 +364,13 @@ async fn plays_what_the_program_chooses() {
     engine.stop().await.unwrap();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Docker"]
 async fn a_person_takes_the_air_and_gives_it_back() {
     let mut lab = Lab::new("live", 18105);
-    lab.config.live = Some(LiveConfig { bind: "127.0.0.1".into(), port: 18106, mount: "/dj".into() });
+    let door = Arc::new(LiveDoor::new("127.0.0.1", 18106));
+    lab.config.live = Some(door.clone());
+    tokio::spawn(async move { door.serve().await });
     lab.start_icecast();
     let program = Arc::new(Numbered {
         path: lab.config.media.join("second_track.mp3"),
@@ -368,7 +379,7 @@ async fn a_person_takes_the_air_and_gives_it_back() {
     });
     let engine = LiquidsoapEngine::new(lab.config.clone(), program);
     let mut events = engine.events();
-    engine.start().await.unwrap();
+    engine.start(lab.stream()).await.unwrap();
     next_track(&mut events).await;
 
     let broadcast = |password: &str| {

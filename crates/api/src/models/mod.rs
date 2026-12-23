@@ -5,6 +5,7 @@ mod play;
 mod playlist;
 mod slot;
 mod station;
+mod team;
 mod track;
 mod user;
 
@@ -14,5 +15,6 @@ pub use play::Play;
 pub use playlist::{Playlist, PlaylistMode, PlaylistTrack};
 pub use slot::Slot;
 pub use station::{JingleUnit, Station};
+pub use team::{Invitation, Member, Role, Team};
 pub use track::Track;
-pub use user::{Role, User};
+pub use user::User;

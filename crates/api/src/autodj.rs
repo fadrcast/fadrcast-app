@@ -102,14 +102,15 @@ struct Planned {
 }
 
 pub struct Planner {
+    station_id: i64,
     media: PathBuf,
     progress: Progress,
     planned: Option<Planned>,
 }
 
 impl Planner {
-    pub fn new(media: PathBuf) -> Self {
-        Self { media, progress: Progress::default(), planned: None }
+    pub fn new(station_id: i64, media: PathBuf) -> Self {
+        Self { station_id, media, progress: Progress::default(), planned: None }
     }
 
     /// Choose the next item. The engine asks as soon as the previous one goes on air.
@@ -119,7 +120,7 @@ impl Planner {
             self.progress.ends_at = now + on_air.seconds;
         }
         let starts_at = self.progress.ends_at.max(now);
-        let station = Station::current().await?;
+        let station = Station::find_or_fail(self.station_id).await?;
         let last_jingle_at = *self.progress.last_jingle_at.get_or_insert(starts_at);
 
         let jingle_is_due = station.jingle_rule().is_due(self.progress.tracks_since_jingle, starts_at - last_jingle_at);
@@ -170,7 +171,7 @@ impl Planner {
     pub async fn is_outdated(&mut self) -> laravel::Result<bool> {
         let Some(planned) = &mut self.planned else { return Ok(false) };
         planned.before.ends_at = now();
-        Ok(scheduled_playlist(&Station::current().await?, now()).await? != planned.scheduled)
+        Ok(scheduled_playlist(&Station::find_or_fail(self.station_id).await?, now()).await? != planned.scheduled)
     }
 
     async fn choose(&self, playlist: Option<&Playlist>) -> laravel::Result<Option<Track>> {
@@ -210,9 +211,10 @@ impl Planner {
             }
             None => {
                 // Jingles are not music, even when nothing is scheduled.
-                let jingles = Station::current().await?.jingle_playlist_id;
+                let id = self.station_id;
+                let jingles = Station::find_or_fail(id).await?.jingle_playlist_id;
                 db::query!(
-                    "SELECT id, artist, chosen_at FROM tracks WHERE NOT missing AND error IS NULL
+                    "SELECT id, artist, chosen_at FROM tracks WHERE station_id = {id} AND NOT missing AND error IS NULL
                      AND id NOT IN (SELECT track_id FROM playlist_tracks WHERE playlist_id = {jingles})"
                 )
                 .select_as::<Row>()
@@ -311,6 +313,7 @@ async fn next_in_order(playlist: &Playlist) -> laravel::Result<Option<i64>> {
 mod tests {
     use super::*;
     use crate::models::{JingleUnit, PlaylistTrack};
+    use crate::testing::station;
     use laravel::model::create;
     use laravel::testing::prelude::*;
 
@@ -329,6 +332,7 @@ mod tests {
             for name in names {
                 std::fs::write(self.0.join(name), "")?;
                 let track = create!(Track {
+                    station_id: station().await?.id,
                     path: *name,
                     title: *name,
                     duration_ms: 60_000,
@@ -352,7 +356,7 @@ mod tests {
     }
 
     async fn playlist(name: &str, mode: PlaylistMode, tracks: &[i64]) -> laravel::Result<i64> {
-        let station_id = Station::current().await?.id;
+        let station_id = station().await?.id;
         let id = create!(Playlist { station_id, name, mode }).await?.id;
         for (position, track_id) in tracks.iter().enumerate() {
             create!(PlaylistTrack { playlist_id: id, track_id: *track_id, position: position as i64 }).await?;
@@ -373,9 +377,9 @@ mod tests {
         let music = Music::new("order");
         let tracks = music.tracks(&["a", "b", "c"]).await?;
         let id = playlist("In order", PlaylistMode::Sequential, &tracks).await?;
-        let mut station = Station::current().await?;
+        let mut station = station().await?;
         update!(station { playlist_id: id }).await?;
-        let mut planner = Planner::new(music.0.clone());
+        let mut planner = Planner::new(station.id, music.0.clone());
         assert_eq!(titles(&mut planner, 4).await?, ["a", "b", "c", "a"]);
         std::fs::remove_file(music.0.join("b"))?;
         assert_eq!(titles(&mut planner, 2).await?, ["c", "a"]);
@@ -388,9 +392,9 @@ mod tests {
         let music = Music::new("undo");
         let tracks = music.tracks(&["a", "b", "c"]).await?;
         let id = playlist("In order", PlaylistMode::Sequential, &tracks).await?;
-        let mut station = Station::current().await?;
+        let mut station = station().await?;
         update!(station { playlist_id: id }).await?;
-        let mut planner = Planner::new(music.0.clone());
+        let mut planner = Planner::new(station.id, music.0.clone());
         assert_eq!(titles(&mut planner, 2).await?, ["a", "b"]);
         planner.forget_planned().await?;
         assert_eq!(Track::find_or_fail(tracks[1]).await?.chosen_at, None);
@@ -404,7 +408,7 @@ mod tests {
         let tracks = music.tracks(&["usual", "morning"]).await?;
         let usual = playlist("Usual", PlaylistMode::Shuffle, &tracks[..1]).await?;
         let morning = playlist("Morning", PlaylistMode::Shuffle, &tracks[1..]).await?;
-        let mut station = Station::current().await?;
+        let mut station = station().await?;
         update!(station { playlist_id: usual }).await?;
         // The slot starts a minute from now: during the first track, which lasts a minute.
         let minute = i64::from(station.local_minute(now() + 60));
@@ -416,7 +420,7 @@ mod tests {
             ends_at: (minute + 60) % 1440,
         })
         .await?;
-        let mut planner = Planner::new(music.0.clone());
+        let mut planner = Planner::new(station.id, music.0.clone());
         assert_eq!(titles(&mut planner, 2).await?, ["usual", "morning"]);
         Ok(())
     }
@@ -426,9 +430,9 @@ mod tests {
         let music = Music::new("jingles");
         let tracks = music.tracks(&["song", "other song", "jingle"]).await?;
         let jingles = playlist("Jingles", PlaylistMode::Shuffle, &tracks[2..]).await?;
-        let mut station = Station::current().await?;
+        let mut station = station().await?;
         update!(station { jingle_playlist_id: jingles, jingle_every: 2, jingle_unit: JingleUnit::Tracks }).await?;
-        let mut planner = Planner::new(music.0.clone());
+        let mut planner = Planner::new(station.id, music.0.clone());
         let mut played = Vec::new();
         for _ in 0..6 {
             let item = planner.next().await?.expect("something to play");
@@ -442,7 +446,7 @@ mod tests {
 
     #[laravel::test(app = crate::testing::create)]
     async fn an_empty_library_has_nothing_to_play(_app: Application) -> laravel::Result<()> {
-        assert_eq!(Planner::new("/nowhere".into()).next().await?, None);
+        assert_eq!(Planner::new(station().await?.id, "/nowhere".into()).next().await?, None);
         Ok(())
     }
 }

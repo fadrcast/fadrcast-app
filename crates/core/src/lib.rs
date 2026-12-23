@@ -11,6 +11,8 @@ pub enum Error {
     Engine(String),
     #[error("another operation is in progress")]
     Busy,
+    #[error("{0} stations are already on air: this server is set to carry no more")]
+    Full(usize),
     #[error("storage error: {0}")]
     Storage(String),
 }

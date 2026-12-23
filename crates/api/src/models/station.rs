@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::config::Radio;
+use crate::models::{Dj, Playlist, Slot, Track};
 use fadrcast_schedule::JingleRule;
-use laravel::model::{create, model};
+use laravel::model::{HasMany, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Station {
     pub id: i64,
+    pub team_id: i64,
     pub name: String,
     /// Icecast mount point, such as `/live`.
     pub mount: String,
@@ -31,6 +32,10 @@ pub struct Station {
     pub jingle_every: i64,
     #[default]
     pub jingle_unit: JingleUnit,
+    /// Its music, relative to the music folder of the server. Empty: that folder itself.
+    #[default]
+    #[serde(skip)]
+    pub folder: String,
     /// Someone put it on air and nobody stopped it since: it goes back there when the server restarts.
     #[default]
     #[serde(skip)]
@@ -42,6 +47,20 @@ pub struct Station {
     pub created_at: Option<Timestamp>,
     #[cfg_attr(test, ts(type = "string | null"))]
     pub updated_at: Option<Timestamp>,
+
+    // What a route may name after the station: anything of another one is not found.
+    #[has_many]
+    #[cfg_attr(test, ts(skip))]
+    pub playlists: HasMany<Playlist>,
+    #[has_many]
+    #[cfg_attr(test, ts(skip))]
+    pub tracks: HasMany<Track>,
+    #[has_many]
+    #[cfg_attr(test, ts(skip))]
+    pub slots: HasMany<Slot>,
+    #[has_many]
+    #[cfg_attr(test, ts(skip))]
+    pub djs: HasMany<Dj>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -53,17 +72,6 @@ pub enum JingleUnit {
 }
 
 impl Station {
-    /// The station of this installation, created at the first call.
-    pub async fn current() -> laravel::Result<Self> {
-        let config = laravel::config();
-        let radio = config.section::<Radio>();
-        Self::first_or_create(
-            Self::mount.eq(&radio.icecast_mount),
-            create!(Station { name: &radio.station_name, timezone: &radio.station_timezone, .. }),
-        )
-        .await
-    }
-
     pub fn jingle_rule(&self) -> JingleRule {
         match (self.jingle_playlist_id, self.jingle_unit) {
             (None, _) => JingleRule::Never,
@@ -89,12 +97,11 @@ impl Station {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use laravel::Application;
 
     #[laravel::test(app = crate::testing::create)]
     async fn the_schedule_follows_daylight_saving_time(_app: Application) -> laravel::Result<()> {
-        let mut station = Station::current().await?;
+        let mut station = crate::testing::station().await?;
         station.timezone = "Europe/Paris".into();
         // Monday 2026-03-23 and Monday 2026-03-30, both at 08:00 UTC, before and after the change of hour.
         assert_eq!(station.local_minute(1_774_252_800), 9 * 60);

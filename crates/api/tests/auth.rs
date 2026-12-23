@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use app::testing::{User, admin, create, editor};
+use app::testing::{Role, User, admin, create, editor, member, stranger};
+use laravel::db::{self, values};
 use laravel::testing::prelude::*;
 
 /// Every route of the file, with the group it belongs to.
-fn routes() -> Vec<(&'static str, &'static str, String)> {
+fn routes() -> Vec<(&'static str, &'static str, &'static str)> {
     let mut group = "";
     let mut routes = Vec::new();
     for line in include_str!("../src/routes.rs").lines() {
-        for name in ["guests", "editors", "admins"] {
+        for name in ["guests", "people", "members", "team_admins", "team_owners", "editors", "admins", "server_admins"]
+        {
             if line.starts_with(&format!("fn {name}(")) {
                 group = name;
             }
@@ -17,12 +19,22 @@ fn routes() -> Vec<(&'static str, &'static str, String)> {
                 && let Some((path, _)) = rest.split_once('"')
                 && !group.is_empty()
             {
-                let path = path.split('/').map(|part| if part.starts_with('{') { "1" } else { part });
-                routes.push((group, method, format!("/api{}", path.collect::<Vec<_>>().join("/"))));
+                routes.push((group, method, path));
             }
         }
     }
     routes
+}
+
+/// The address of a route, with `team` and `station` for theirs, and `other` for everything inside.
+fn address(path: &str, team: i64, station: i64, other: i64) -> String {
+    let parts = path.split('/').map(|part| match part {
+        "{team}" => team.to_string(),
+        "{station}" => station.to_string(),
+        part if part.starts_with('{') => other.to_string(),
+        part => part.to_owned(),
+    });
+    format!("/api{}", parts.collect::<Vec<_>>().join("/"))
 }
 
 fn request(app: &Application, method: &str, path: &str) -> laravel::testing::TestRequest {
@@ -39,10 +51,10 @@ fn request(app: &Application, method: &str, path: &str) -> laravel::testing::Tes
 #[laravel::test(app = create)]
 async fn guests_are_refused_everywhere(app: Application) {
     let routes = routes();
-    assert!(routes.len() > 35, "the routes were found");
+    assert!(routes.len() > 45, "the routes were found");
     for (group, method, path) in routes {
         if group != "guests" {
-            request(&app, method, &path).await.assert_unauthorized();
+            request(&app, method, &address(path, 1, 1, 1)).await.assert_unauthorized();
         }
     }
     app.get("/health").await.assert_ok();
@@ -50,16 +62,165 @@ async fn guests_are_refused_everywhere(app: Application) {
 }
 
 #[laravel::test(app = create)]
-async fn editors_do_not_touch_people_nor_settings(app: Application) -> laravel::Result<()> {
+async fn each_role_has_its_limits(app: Application) -> laravel::Result<()> {
     let editor = editor().await?;
+    let admin = member(Role::Admin).await?;
     for (group, method, path) in routes() {
-        if group == "admins" {
-            // `404` when the record is looked up first: nothing was done either.
-            let status = request(&app, method, &path).acting_as(&editor).await.status().as_u16();
-            assert!(status == 403 || status == 404, "{method} {path}: {status}");
+        let path = address(path, 1, 1, 1);
+        if ["team_admins", "team_owners", "admins", "server_admins"].contains(&group) {
+            request(&app, method, &path).acting_as(&editor).await.assert_forbidden();
+        }
+        if ["team_owners", "server_admins"].contains(&group) {
+            request(&app, method, &path).acting_as(&admin).await.assert_forbidden();
         }
     }
-    app.get("/api/playlists").acting_as(&editor).await.assert_ok();
+    app.get("/api/stations/1/playlists").acting_as(&editor).await.assert_ok();
+    app.patch("/api/stations/1").acting_as(&admin).json(json!({ "name": "New name" })).await.assert_ok();
+    Ok(())
+}
+
+/// Fill a station with one of everything that a route may name.
+async fn furnish(station_id: i64, team_id: i64) -> laravel::Result<()> {
+    let table = db::table;
+    table("tracks")
+        .insert(values! {
+            station_id: station_id, path: "a.mp3", title: "a", size: 1, modified_at: 1, fingerprint: "a", added_at: 1
+        })
+        .await?;
+    table("playlists").insert(values! { station_id: station_id, name: "Songs" }).await?;
+    table("slots")
+        .insert(values! { station_id: station_id, playlist_id: station_id, days: "[0]", starts_at: 0, ends_at: 60 })
+        .await?;
+    table("djs").insert(values! { station_id: station_id, name: "Zoé", username: "zoe", password: "x" }).await?;
+    table("invitations")
+        .insert(
+            values! { team_id: team_id, role: "editor", token: format!("{team_id}"), expires_at: 9_999_999_999_i64 },
+        )
+        .await?;
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn teams_see_nothing_of_each_other(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    let other = stranger().await?;
+    let session = app.get("/api/session").acting_as(&other).await;
+    session.assert_json_path("teams.0.id", 2).assert_json_count_at("teams", 1).assert_dont_see("Test radio");
+    let new = json!({ "name": "Rock été", "timezone": "Europe/Paris" });
+    app.post("/api/teams/2/stations")
+        .acting_as(&other)
+        .json(new)
+        .await
+        .assert_status(201)
+        .assert_json(json!({ "id": 2, "mount": "/stream/rock-ete" }));
+    furnish(1, 1).await?;
+    furnish(2, 2).await?;
+
+    let mut checked = 0;
+    for (_, method, path) in routes() {
+        let mut wrong = Vec::new();
+        if path.contains("{team}") || path.contains("{station}") {
+            // Everything of the other team, then the thing of the other team as if it were in mine.
+            wrong.push(address(path, 1, 1, 1));
+            if path.matches('{').count() > 1 {
+                wrong.push(address(path, 2, 2, 1));
+            }
+        }
+        for path in wrong {
+            request(&app, method, &path).acting_as(&other).await.assert_not_found();
+            checked += 1;
+        }
+    }
+    assert!(checked > 45, "{checked}");
+
+    // Neither in a list nor through what a request contains.
+    for (list, count) in [("tracks", 1), ("playlists", 1), ("slots", 1), ("djs", 1)] {
+        let answer = app.get(format!("/api/stations/2/{list}")).acting_as(&other).await;
+        let ids: Vec<i64> = answer
+            .json()
+            .get("data")
+            .cloned()
+            .unwrap_or_else(|| answer.json())
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|row| row["id"].as_i64())
+            .collect();
+        assert_eq!((ids.len(), ids[0]), (count, 2), "{list}");
+    }
+    let mine = |method: &'static str, path: &str, body: serde_json::Value| {
+        request(&app, method, &format!("/api/stations/2{path}")).acting_as(&other).json(body)
+    };
+    mine("put", "/playlists/2/tracks", json!({ "track_ids": [1] })).await.assert_invalid(&["track_ids"]);
+    mine("post", "/playlists/2/tracks", json!({ "track_ids": [1] })).await.assert_invalid(&["track_ids"]);
+    let slot = json!({ "playlist_id": 1, "days": [1], "starts_at": 0, "ends_at": 60 });
+    mine("post", "/slots", slot.clone()).await.assert_invalid(&["playlist_id"]);
+    mine("put", "/slots/2", slot).await.assert_invalid(&["playlist_id"]);
+    mine("patch", "", json!({ "playlist_id": 1 })).await.assert_invalid(&["playlist_id"]);
+    mine("patch", "", json!({ "jingle_playlist_id": 1 })).await.assert_invalid(&["jingle_playlist_id"]);
+    mine("patch", "", json!({ "mount": "/live" })).await.assert_invalid(&["mount"]);
+
+    // Names are free from one station to another.
+    app.get("/api/stations/1/playlists").acting_as(&admin).await.assert_json_path("0.name", "Songs");
+    app.delete("/api/teams/2").acting_as(&other).await.assert_status(204);
+    assert_eq!(db::table("tracks").count().await?, 1, "deleted with its station, and nothing else");
+    app.get("/api/stations/1/tracks/1").acting_as(&admin).await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn an_invitation_works_once(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    let invite = async |role: &str| {
+        let answer = app.post("/api/teams/1/invitations").acting_as(&admin).json(json!({ "role": role })).await;
+        answer.assert_status(201);
+        answer.json()["token"].as_str().unwrap().to_owned()
+    };
+    let token = invite("editor").await;
+    app.get("/api/teams/1").acting_as(&admin).await.assert_json_count_at("invitations", 1).assert_dont_see(&token);
+    app.get(format!("/api/invitations/{token}")).await.assert_json(json!({ "team": "ada", "role": "editor" }));
+    let form = json!({ "name": "Bob", "email": "bob@example.com", "password": "a long password" });
+    let joined = app.post(format!("/api/invitations/{token}/account")).json(form.clone()).await;
+    joined.assert_ok().assert_json_count_at("teams", 2);
+    app.get("/api/stations/1/tracks").with_cookies_from(&joined).await.assert_ok();
+    app.get(format!("/api/invitations/{token}")).await.assert_not_found();
+
+    let other = stranger().await?;
+    let token = invite("admin").await;
+    app.post(format!("/api/invitations/{token}")).acting_as(&other).await.assert_status(204);
+    app.post(format!("/api/invitations/{token}")).acting_as(&other).await.assert_not_found();
+    app.patch("/api/stations/1").acting_as(&other).json(json!({ "crossfade": 1 })).await.assert_ok();
+
+    let token = invite("editor").await;
+    db::table("invitations").update(values! { expires_at: 1 }).await?;
+    app.get(format!("/api/invitations/{token}")).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn a_team_always_has_an_owner(app: Application) -> laravel::Result<()> {
+    let owner = admin().await?;
+    let admin = member(Role::Admin).await?;
+    let role = |role: &str| json!({ "role": role });
+    // Membership 1 is the owner's, 3 the administrator's in this team.
+    app.patch("/api/teams/1/members/1").acting_as(&owner).json(role("editor")).await.assert_status(409);
+    app.delete("/api/teams/1/membership").acting_as(&owner).await.assert_status(409);
+    for request in [
+        app.patch("/api/teams/1/members/1").json(role("editor")),
+        app.patch("/api/teams/1/members/3").json(role("owner")),
+        app.delete("/api/teams/1/members/1"),
+        app.post("/api/teams/1/invitations").json(role("owner")),
+    ] {
+        request.acting_as(&admin).header("accept", "application/json").await.assert_forbidden();
+    }
+    // The account may not disappear either, unless someone else owns the team.
+    let me = format!("/api/users/{}", owner.id);
+    db::table("users").update(values! { is_admin: true }).await?;
+    let admin = User::find_or_fail(admin.id).await?;
+    app.delete(&me).acting_as(&admin).await.assert_status(409);
+    app.patch("/api/teams/1/members/3").acting_as(&owner).json(role("owner")).await.assert_status(204);
+    app.delete(&me).acting_as(&admin).await.assert_status(204);
+    app.get("/api/stations/1").acting_as(&admin).await.assert_ok();
     Ok(())
 }
 
@@ -70,7 +231,8 @@ async fn the_first_administrator_needs_the_code_of_the_server(app: Application) 
         |code: &str| json!({ "code": code, "name": "Ada", "email": "Ada@Example.com", "password": "a long password" });
     app.post("/api/setup").json(form("guess")).await.assert_unprocessable().assert_invalid(&["code"]);
     let created = app.post("/api/setup").json(form(app::testing::setup_code())).await;
-    created.assert_ok().assert_json(json!({ "user": { "email": "ada@example.com", "role": "admin" } }));
+    created.assert_ok().assert_json(json!({ "user": { "email": "ada@example.com", "is_admin": true } }));
+    created.assert_json_path("teams.0.role", "owner").assert_json_path("teams.0.stations.0.name", "Test radio");
     app.get("/api/session").with_cookies_from(&created).await.assert_json(json!({ "setup": false }));
     app.post("/api/setup").json(form(app::testing::setup_code())).await.assert_status(409);
 }
@@ -82,7 +244,7 @@ async fn people_sign_in_and_out(app: Application) -> laravel::Result<()> {
     app.post("/api/session").json(login("wrong")).await.assert_unprocessable().assert_guest();
     let signed_in = app.post("/api/session").json(login("a long password")).await;
     signed_in.assert_ok().assert_authenticated_as(&user).assert_dont_see("$2");
-    app.get("/api/now").with_cookies_from(&signed_in).await.assert_ok();
+    app.get("/api/stations/1/now").with_cookies_from(&signed_in).await.assert_ok();
     app.delete("/api/session").with_cookies_from(&signed_in).await.assert_status(204).assert_guest();
     for _ in 0..5 {
         app.post("/api/session").json(login("wrong")).await.assert_unprocessable();
@@ -96,9 +258,9 @@ async fn people_sign_in_and_out(app: Application) -> laravel::Result<()> {
 async fn there_is_always_an_administrator(app: Application) -> laravel::Result<()> {
     let me = admin().await?;
     let mine = format!("/api/users/{}", me.id);
-    app.patch(&mine).acting_as(&me).json(json!({ "role": "editor" })).await.assert_status(409);
+    app.patch(&mine).acting_as(&me).json(json!({ "is_admin": false })).await.assert_status(409);
     app.delete(&mine).acting_as(&me).await.assert_status(409);
-    let new = json!({ "name": "Bob", "email": "bob@example.com", "password": "a long password", "role": "editor" });
+    let new = json!({ "name": "Bob", "email": "bob@example.com", "password": "a long password" });
     app.post("/api/users").acting_as(&me).json(new).await.assert_status(201).assert_dont_see("$2");
     assert_eq!(User::query().count().await?, 2);
     Ok(())
