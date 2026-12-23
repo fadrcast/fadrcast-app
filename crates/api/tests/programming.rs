@@ -21,6 +21,11 @@ async fn tracks_are_listed_searched_and_corrected(app: Application) -> laravel::
     app.get("/api/tracks").acting_as(&admin).await.assert_ok().assert_json_count_at("data", 3);
     app.get("/api/tracks?search=100%25").acting_as(&admin).await.assert_ok().assert_json_count_at("data", 1);
     app.get("/api/tracks?state=missing").acting_as(&admin).await.assert_ok().assert_json_count_at("data", 0);
+    app.get("/api/tracks?sort=title&descending=true")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json_path("data.0.title", "Sunset");
     app.patch("/api/tracks/1")
         .acting_as(&admin)
         .json(json!({ "artist": "Kalizo" }))

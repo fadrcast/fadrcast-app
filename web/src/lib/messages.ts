@@ -33,7 +33,7 @@ const patterns: [RegExp, (...parts: string[]) => string][] = [
 	],
 	[
 		/^(.+): not an audio file$/,
-		(name) => `« ${name} » n’est pas un fichier audio. Aucun fichier de l’envoi n’a été gardé.`
+		(name) => `« ${name} » n’est pas un fichier audio. Les autres fichiers de l’envoi sont gardés.`
 	],
 	[/Too many .*?(\d+) seconds?/i, (n) => `Trop d’essais. Réessaie dans ${n} secondes.`],
 	[/not reach|not answer/i, () => 'Icecast ne répond pas.']

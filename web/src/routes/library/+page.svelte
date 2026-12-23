@@ -9,6 +9,8 @@
 
 	let search = $state('');
 	let filter = $state('');
+	let sort = $state('artist');
+	let descending = $state(false);
 	let number = $state(1);
 	let page = $state<Page<Track>>();
 	let scan = $state<ScanStatus>();
@@ -22,7 +24,7 @@
 
 	async function load() {
 		const mine = ++request;
-		const query = new URLSearchParams({ page: String(number) });
+		const query = new URLSearchParams({ page: String(number), sort, descending: String(descending) });
 		if (search.trim()) query.set('search', search.trim());
 		if (filter) query.set('state', filter);
 		await attempt(async () => {
@@ -33,7 +35,7 @@
 	}
 
 	$effect(() => {
-		void [search, filter, number];
+		void [search, filter, number, sort, descending];
 		const timer = setTimeout(load, page ? 200 : 0);
 		return () => clearTimeout(timer);
 	});
@@ -73,10 +75,12 @@
 		sending = true;
 		const body = new FormData();
 		for (const file of files) body.append('files[]', file);
-		const sent = await attempt(() => call('POST', '/library/files', body), 'Fichiers reçus.');
+		await attempt(() => call('POST', '/library/files', body), 'Fichiers reçus.');
 		sending = false;
 		if (picker) picker.value = '';
-		if (sent) await attempt(follow);
+		// Even after a refusal, the other files were received.
+		await attempt(follow);
+		await load();
 	}
 
 	function edit(track: Track) {
@@ -116,6 +120,12 @@
 			selected = [];
 	}
 
+	function sortBy(column: string) {
+		descending = sort === column && !descending;
+		sort = column;
+		number = 1;
+	}
+
 	const shown = $derived(page?.data ?? []);
 	const allShown = $derived(shown.length > 0 && shown.every((track) => selected.includes(track.id)));
 	function toggleAll() {
@@ -123,6 +133,14 @@
 		selected = allShown ? selected.filter((id) => !ids.includes(id)) : [...new Set([...selected, ...ids])];
 	}
 </script>
+
+{#snippet column(key: string, name: string, kind = '')}
+	<th class={kind} aria-sort={sort === key ? (descending ? 'descending' : 'ascending') : undefined}>
+		<button class="sort" onclick={() => sortBy(key)}>
+			{name}{#if sort === key}&nbsp;{descending ? '↓' : '↑'}{/if}
+		</button>
+	</th>
+{/snippet}
 
 <svelte:head><title>Bibliothèque · Fadrcast</title></svelte:head>
 <svelte:window
@@ -200,10 +218,10 @@
 									onchange={toggleAll}
 								/>
 							</th>
-							<th>Titre</th>
-							<th class="wide">Artiste</th>
+							{@render column('title', 'Titre')}
+							{@render column('artist', 'Artiste', 'wide')}
 							<th class="wide">Fichier</th>
-							<th class="number">Durée</th>
+							{@render column('duration', 'Durée', 'number')}
 							<th></th>
 						</tr>
 					</thead>
@@ -284,6 +302,17 @@
 {/if}
 
 <style>
+	.sort {
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+	}
+	.sort:hover {
+		color: var(--ink);
+	}
 	progress {
 		width: 100%;
 		accent-color: var(--accent);

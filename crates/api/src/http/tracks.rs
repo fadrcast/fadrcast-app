@@ -17,6 +17,17 @@ pub enum State {
     Error,
 }
 
+#[derive(Clone, Copy, Default, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Sort {
+    /// Tracks without an artist come last.
+    #[default]
+    Artist,
+    Title,
+    Duration,
+    Added,
+}
+
 #[laravel::query]
 pub struct Filters {
     /// In the title, the artist, the album or the name of the file.
@@ -25,6 +36,10 @@ pub struct Filters {
     state: Option<State>,
     /// Leave out the tracks of this playlist.
     outside: Option<i64>,
+    #[default]
+    sort: Sort,
+    #[default]
+    descending: bool,
     #[default = 50]
     #[validate(between(1, 200))]
     per_page: u64,
@@ -61,8 +76,18 @@ pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Json<Pagin
         .when_some(filters.outside, |query, playlist| {
             query.filter(db::raw!("id NOT IN (SELECT track_id FROM playlist_tracks WHERE playlist_id = {playlist})"))
         })
-        .order_by(db::raw!("artist IS NULL"))
-        .order_by(db::raw!("artist COLLATE NOCASE"))
+        .when(true, |query| match (filters.sort, filters.descending) {
+            (Sort::Artist, false) => {
+                query.order_by(db::raw!("artist IS NULL")).order_by(db::raw!("artist COLLATE NOCASE"))
+            }
+            (Sort::Artist, true) => query.order_by(db::raw!("artist COLLATE NOCASE").desc()),
+            (Sort::Title, false) => query,
+            (Sort::Title, true) => query.order_by(db::raw!("title COLLATE NOCASE").desc()),
+            (Sort::Duration, false) => query.order_by(Track::duration_ms.asc()),
+            (Sort::Duration, true) => query.order_by(Track::duration_ms.desc()),
+            (Sort::Added, false) => query.order_by(Track::added_at.asc()),
+            (Sort::Added, true) => query.order_by(Track::added_at.desc()),
+        })
         .order_by(db::raw!("title COLLATE NOCASE"))
         .order_by(Track::id.asc())
         .paginate(filters.per_page)
