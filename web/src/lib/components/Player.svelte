@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Cover from './Cover.svelte';
 	import { clock, named } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
@@ -60,6 +61,7 @@
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500z" /></svg>
 		{/if}
 	</button>
+	<Cover cover={onAir?.cover} />
 	<div class="what">
 		{#if onAir}
 			<strong>{named(onAir)}</strong>

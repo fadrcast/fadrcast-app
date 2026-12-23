@@ -58,12 +58,12 @@ pub fn write_playlist(files: &[PathBuf], playlist: &Path) -> Result<usize> {
     if count == 0 {
         return Err(Error::Config("there is no music to play yet".into()));
     }
-    write_atomic(playlist, &content, 0o644)?;
+    write_atomic(playlist, content, 0o644)?;
     Ok(count)
 }
 
 /// Write to a temporary file, then rename it: a reader never sees a half-written file.
-pub fn write_atomic(path: &Path, content: &str, mode: u32) -> Result<()> {
+pub fn write_atomic(path: &Path, content: impl AsRef<[u8]>, mode: u32) -> Result<()> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
     let failed = |e: std::io::Error| Error::Storage(format!("cannot write {}: {e}", path.display()));
@@ -81,7 +81,7 @@ pub fn write_atomic(path: &Path, content: &str, mode: u32) -> Result<()> {
         .open(&temporary)
         .map_err(failed)?;
     file.set_permissions(std::fs::Permissions::from_mode(mode)).map_err(failed)?;
-    file.write_all(content.as_bytes()).map_err(failed)?;
+    file.write_all(content.as_ref()).map_err(failed)?;
     file.sync_all().map_err(failed)?;
     std::fs::rename(&temporary, path).map_err(failed)
 }

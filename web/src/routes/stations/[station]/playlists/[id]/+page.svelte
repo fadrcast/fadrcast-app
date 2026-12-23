@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import type { Details, Track } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
+	import Cover from '#lib/components/Cover.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
@@ -133,6 +134,7 @@
 								}}
 							>
 								<span class="handle" aria-hidden="true">⠿</span>
+								<Cover cover={track.cover} />
 								<span class="title">
 									{named(track)}
 									{#if !playable(track)}<span class="tag tag--bad">
@@ -188,6 +190,7 @@
 					<ul>
 						{#each found.data as track (track.id)}
 							<li>
+								<Cover cover={track.cover} />
 								<span class="title">{named(track)}</span>
 								<span class="muted time">{clock(track.duration_ms / 1000)}</span>
 								<button

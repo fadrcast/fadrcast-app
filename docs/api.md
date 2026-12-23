@@ -81,6 +81,7 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `POST /engine/skip` | passer au morceau suivant |
 | `GET /tracks` | bibliothèque : `category`, `search`, `state`, `outside`, `sort`, `descending`, `page`, `per_page` |
 | `GET`, `PATCH`, `DELETE /tracks/{id}` | un morceau : `title`, `artist`, `album`, `genre` |
+| `POST`, `DELETE /tracks/{id}/cover` | choisir une pochette (`image`), la retirer |
 | `PUT /tracks/{id}/periods` | quand une publicité peut passer : `periods`, liste de `starts_on`, `ends_on`, `days`, `hours` (`starts_at`, `ends_at`) |
 | `GET`, `POST /library/scan` | état de l'analyse du dossier, ou en lancer une |
 | `POST /library/files` | envoyer des fichiers audio (`files[]`, `category`), 500 Mo au plus par requête |
@@ -92,6 +93,8 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `PUT`, `DELETE /slots/{id}` | un créneau |
 | `GET /statistics` | audience : `from`, `to`, `unit` |
 | `GET /statistics/programming` | morceaux, playlists et créneaux : `from`, `to` |
+
+Le champ `cover` d'un fichier, d'une station ou du titre en cours est le nom d'une image : `/covers/{cover}.jpg` (800 pixels au plus) ou `/covers/{cover}-small.jpg` (160). Ces adresses sont publiques, comme `/stations/{station}/cover`, qui renvoie vers la pochette du titre en cours.
 
 Les catégories sont `music`, `jingle`, `podcast` et `ad`. Dans l'historique, `kind` prend les mêmes valeurs, ou `live`.
 
@@ -109,6 +112,7 @@ Dans un créneau ou une période, `days` va de 0 (lundi) à 6 (dimanche), et les
 | `DELETE /api/teams/{team}/invitations/{invitation}` | annuler une invitation |
 | `POST /api/teams/{team}/stations` | ouvrir une station : `name`, `timezone`, `mount` |
 | `PATCH`, `DELETE /api/stations/{station}` | régler, supprimer une station |
+| `POST`, `DELETE /api/stations/{station}/cover` | image de la station (`image`) |
 | `POST /api/stations/{station}/engine/start`, `/stop` | mettre à l'antenne, couper |
 | `/api/stations/{station}/djs` | DJ |
 

@@ -36,6 +36,11 @@ pub struct Track {
     pub modified_at: i64,
     #[serde(skip)]
     pub fingerprint: String,
+    /// Name of its image.
+    pub cover: Option<String>,
+    /// `file` when a scan looked for it, `hand` when someone chose it: a scan leaves it alone.
+    #[serde(skip)]
+    pub cover_source: Option<String>,
     /// Why the file cannot be played.
     pub error: Option<String>,
     #[default]

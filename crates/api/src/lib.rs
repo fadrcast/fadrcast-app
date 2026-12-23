@@ -10,6 +10,7 @@ mod backup;
 pub mod channels;
 mod config;
 mod console;
+mod covers;
 mod guard;
 mod http;
 mod library;
@@ -70,6 +71,7 @@ pub fn configure() -> ApplicationBuilder {
                 .immediately()
                 .when(|host| host.is_server());
             ticks.every(1.hour(), backup::daily).name("backup").immediately().when(|host| host.is_server());
+            ticks.every(1.hour(), covers::sweep).name("covers").immediately().when(|host| host.is_server());
             ticks
                 .every(1.hour(), statistics::consolidate)
                 .name("statistics")

@@ -143,7 +143,11 @@ mean: number | null, median: number | null,
  */
 peak: number, };
 
-export type OnAir = { duration_ms: number | null, playlist: string | null, id: number, station_id: number, track_id: number | null, playlist_id: number | null, 
+export type OnAir = { duration_ms: number | null, 
+/**
+ * Name of its image, or of the one of the station.
+ */
+cover: string | null, playlist: string | null, id: number, station_id: number, track_id: number | null, playlist_id: number | null, 
 /**
  * `music`, `jingle`, `podcast`, `ad` or `live`.
  */
@@ -350,7 +354,11 @@ normalize: boolean,
 /**
  * Without it, no jingle.
  */
-jingle_playlist_id: number | null, jingle_every: number, jingle_unit: JingleUnit, created_at: string | null, updated_at: string | null, };
+jingle_playlist_id: number | null, jingle_every: number, jingle_unit: JingleUnit, 
+/**
+ * Name of the image shown for tracks without one.
+ */
+cover: string | null, created_at: string | null, updated_at: string | null, };
 
 /**
  * The settings of a station, and what the server makes of them.
@@ -395,7 +403,11 @@ normalize: boolean,
 /**
  * Without it, no jingle.
  */
-jingle_playlist_id: number | null, jingle_every: number, jingle_unit: JingleUnit, created_at: string | null, updated_at: string | null, };
+jingle_playlist_id: number | null, jingle_every: number, jingle_unit: JingleUnit, 
+/**
+ * Name of the image shown for tracks without one.
+ */
+cover: string | null, created_at: string | null, updated_at: string | null, };
 
 export type StationName = { id: number, name: string, };
 
@@ -435,6 +447,10 @@ loudness: number | null,
  * In dBTP.
  */
 peak: number | null, size: number, modified_at: number, 
+/**
+ * Name of its image.
+ */
+cover: string | null, 
 /**
  * Why the file cannot be played.
  */

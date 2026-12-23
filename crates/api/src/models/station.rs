@@ -33,6 +33,8 @@ pub struct Station {
     pub jingle_every: i64,
     #[default]
     pub jingle_unit: JingleUnit,
+    /// Name of the image shown for tracks without one.
+    pub cover: Option<String>,
     /// Its music, relative to the music folder of the server. Empty: that folder itself.
     #[default]
     #[serde(skip)]

@@ -3,6 +3,8 @@
 	import { page as here } from '$app/state';
 	import type { Category, Counts, Moved, ScanStatus, Summary, Track } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
+	import Cover from '#lib/components/Cover.svelte';
+	import CoverEditor from '#lib/components/CoverEditor.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
@@ -320,9 +322,14 @@
 									/>
 								</td>
 								<td>
-									{track.title}
-									{#if track.missing}<span class="tag tag--bad">Absent</span>{/if}
-									{#if track.error}<span class="tag tag--bad" title={track.error}>Illisible</span>{/if}
+									<div class="title">
+										<Cover cover={track.cover} />
+										<span>
+											{track.title}
+											{#if track.missing}<span class="tag tag--bad">Absent</span>{/if}
+											{#if track.error}<span class="tag tag--bad" title={track.error}>Illisible</span>{/if}
+										</span>
+									</div>
 								</td>
 								{#if category === 'ad'}
 									{const state = $derived(adState(track.periods, day))}
@@ -391,6 +398,11 @@
 	<Dialog title="Modifier la fiche" onclose={() => (edited = null)}>
 		<Form submit={save} label="Enregistrer">
 			{#snippet children({ errors })}
+				<CoverEditor
+					bind:cover={track.cover}
+					url={own(`/tracks/${track.id}/cover`)}
+					hint="Le fichier audio n’est pas modifié."
+				/>
 				<Field label="Titre" bind:value={form.title} error={errors.title} />
 				<Field label="Artiste" bind:value={form.artist} error={errors.artist} />
 				<Field label="Album" bind:value={form.album} error={errors.album} />
@@ -455,6 +467,11 @@
 	}
 	.state {
 		width: auto;
+	}
+	.title {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
 	}
 	.path {
 		max-width: 18rem;

@@ -5,6 +5,7 @@
 	import { call, get } from '#lib/client.ts';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Copy from '#lib/components/Copy.svelte';
+	import CoverEditor from '#lib/components/CoverEditor.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
@@ -175,8 +176,21 @@
 		</section>
 
 		<section class="card addresses">
+			<h2>Image</h2>
+			<CoverEditor
+				bind:cover={station.cover}
+				url={own('/cover')}
+				hint="Elle s’affiche pour les fichiers sans pochette, et pendant les directs."
+			/>
+		</section>
+
+		<section class="card addresses">
 			<h2>Adresses</h2>
 			<Copy label="Flux à donner aux auditeurs" value={station.stream_url} />
+			<Copy
+				label="Pochette du titre en cours, pour un site ou une application"
+				value="{location.origin}/stations/{station.id}/cover"
+			/>
 			<Copy label="Dossier de musique sur le serveur" value={station.media} />
 		</section>
 

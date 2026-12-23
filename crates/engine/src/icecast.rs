@@ -109,7 +109,7 @@ impl IcecastConfig {
     pub fn write_xml(&self, file: &Path) -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
 
-        write_atomic(file, &self.to_xml(), 0o644)?;
+        write_atomic(file, self.to_xml(), 0o644)?;
         if let Some(folder) = file.parent() {
             std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
                 .map_err(|e| Error::Storage(format!("cannot protect {}: {e}", folder.display())))?;

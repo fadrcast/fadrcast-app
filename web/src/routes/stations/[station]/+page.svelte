@@ -2,6 +2,7 @@
 <script lang="ts">
 	import type { Play } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
+	import Cover from '#lib/components/Cover.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import { at, clock, hour, kind, named } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -81,36 +82,39 @@
 
 		<div class="grid">
 			<section class="card on-air" aria-label="À l’antenne">
-				{#if onAir}
-					<p class="muted">
-						{kind(onAir.kind)}{#if onAir.playlist}&nbsp;· {onAir.playlist}{/if}
-					</p>
-					<h2>{onAir.title}</h2>
-					{#if onAir.artist}<p class="artist">{onAir.artist}</p>{/if}
-					{#if duration}
-						<div class="progress" aria-hidden="true">
-							<div style:width="{Math.min(100, (elapsed / duration) * 100)}%"></div>
-						</div>
-						<div class="times muted"><span>{clock(elapsed)}</span><span>{clock(duration)}</span></div>
-					{:else}
-						<p class="muted">Depuis {clock(elapsed)}</p>
-					{/if}
-					<div class="foot">
-						{#if now.next}<p>
-								<span class="muted">Ensuite :</span>
-								{now.next.kind === 'music' ? '' : `${kind(now.next.kind)} : `}{named(now.next)}
-							</p>{/if}
-						{#if onAir.kind !== 'live'}
-							<button class="button" disabled={busy || !running} onclick={() => engine('skip')}>
-								Passer au suivant
-							</button>
+				<div class="cover"><Cover cover={onAir?.cover} size="large" /></div>
+				<div class="what">
+					{#if onAir}
+						<p class="muted">
+							{kind(onAir.kind)}{#if onAir.playlist}&nbsp;· {onAir.playlist}{/if}
+						</p>
+						<h2>{onAir.title}</h2>
+						{#if onAir.artist}<p class="artist">{onAir.artist}</p>{/if}
+						{#if duration}
+							<div class="progress" aria-hidden="true">
+								<div style:width="{Math.min(100, (elapsed / duration) * 100)}%"></div>
+							</div>
+							<div class="times muted"><span>{clock(elapsed)}</span><span>{clock(duration)}</span></div>
+						{:else}
+							<p class="muted">Depuis {clock(elapsed)}</p>
 						{/if}
-					</div>
-				{:else}
-					<p class="empty">
-						{running ? 'Le premier morceau arrive.' : 'Rien n’est diffusé pour le moment.'}
-					</p>
-				{/if}
+						<div class="foot">
+							{#if now.next}<p>
+									<span class="muted">Ensuite :</span>
+									{now.next.kind === 'music' ? '' : `${kind(now.next.kind)} : `}{named(now.next)}
+								</p>{/if}
+							{#if onAir.kind !== 'live'}
+								<button class="button" disabled={busy || !running} onclick={() => engine('skip')}>
+									Passer au suivant
+								</button>
+							{/if}
+						</div>
+					{:else}
+						<p class="empty">
+							{running ? 'Le premier morceau arrive.' : 'Rien n’est diffusé pour le moment.'}
+						</p>
+					{/if}
+				</div>
 			</section>
 
 			<section class="card figure" aria-label="Auditeurs">
@@ -192,10 +196,20 @@
 		gap: 1.1rem;
 	}
 	.on-air {
-		display: grid;
-		align-content: start;
-		gap: 0.35rem;
+		display: flex;
+		align-items: center;
+		gap: 1.5rem;
 		padding: 1.5rem;
+	}
+	.cover {
+		flex: none;
+		width: clamp(5rem, 16vw, 12rem);
+	}
+	.what {
+		display: grid;
+		flex: 1;
+		gap: 0.35rem;
+		min-width: 0;
 	}
 	.on-air h2 {
 		font-size: clamp(1.5rem, 3.2vw, 2.2rem);
@@ -263,6 +277,13 @@
 	.end {
 		justify-content: flex-end;
 		margin-top: 1.2rem;
+	}
+	@media (max-width: 40rem) {
+		.on-air {
+			align-items: start;
+			gap: 1rem;
+			padding: 1rem;
+		}
 	}
 	@media (max-width: 60rem) {
 		.grid {

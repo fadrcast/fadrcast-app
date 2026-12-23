@@ -3,7 +3,7 @@ use crate::guard;
 use crate::http::auth::{self, admins_only};
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
-    djs, engine, events, history, interface, invitations, library, now, playlists, registration, server, slots,
+    covers, djs, engine, events, history, interface, invitations, library, now, playlists, registration, server, slots,
     stations, statistics, teams, tracks, users,
 };
 use crate::models::Role;
@@ -17,6 +17,8 @@ pub fn public(route: &mut Router) {
     route.get("/health", health);
     route.get("/health/stream", guard::health);
     route.get("/health/stream/{station}", guard::station_health);
+    route.get("/covers/{name}", covers::show);
+    route.get("/stations/{station}/cover", covers::on_air);
     // Everything else is a file or a page of the interface.
     route.fallback(interface::show);
 }
@@ -98,6 +100,8 @@ fn editors(route: &mut Router) {
     route.get("/stations/{station}/tracks", tracks::index);
     route.get("/stations/{station}/tracks/{track}", tracks::show);
     route.patch("/stations/{station}/tracks/{track}", tracks::update);
+    route.post("/stations/{station}/tracks/{track}/cover", covers::set_track).middleware(LimitUploads::megabytes(11));
+    route.delete("/stations/{station}/tracks/{track}/cover", covers::clear_track);
     route.put("/stations/{station}/tracks/{track}/periods", tracks::set_periods);
     route.delete("/stations/{station}/tracks/{track}", tracks::destroy);
 
@@ -121,6 +125,8 @@ fn editors(route: &mut Router) {
 fn admins(route: &mut Router) {
     route.patch("/stations/{station}", stations::update);
     route.delete("/stations/{station}", stations::destroy);
+    route.post("/stations/{station}/cover", covers::set_station).middleware(LimitUploads::megabytes(11));
+    route.delete("/stations/{station}/cover", covers::clear_station);
     route.post("/stations/{station}/engine/start", engine::start);
     route.post("/stations/{station}/engine/stop", engine::stop);
 

@@ -173,7 +173,7 @@ impl Shared {
             .map_err(|e| Error::Config(format!("cannot read {}: {e}", self.config.media.display())))?;
         let backup = self.config.data.join("backup.m3u");
         let tracks = write_playlist(&stream.backup, &backup)?;
-        write_atomic(&self.script_path(), &liquidsoap_script(&backup, stream, &self.config), 0o644)?;
+        write_atomic(&self.script_path(), liquidsoap_script(&backup, stream, &self.config), 0o644)?;
         tracing::info!(tracks, "backup playlist and Liquidsoap script written");
         Ok(())
     }

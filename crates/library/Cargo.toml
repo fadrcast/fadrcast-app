@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 fadrcast-core.workspace = true
 ebur128.workspace = true
+image.workspace = true
 lofty.workspace = true
 sha2.workspace = true
 symphonia.workspace = true

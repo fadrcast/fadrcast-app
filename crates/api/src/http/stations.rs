@@ -2,7 +2,7 @@
 use crate::accounts;
 use crate::channels::Channels;
 use crate::config::{Radio, is_mount};
-use crate::models::{JingleUnit, Playlist, Station, Team};
+use crate::models::{Category, JingleUnit, Playlist, Station, Team};
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -171,11 +171,14 @@ fn slug(name: &str) -> String {
     if slug.is_empty() { "station".into() } else { slug.chars().take(60).collect() }
 }
 
-/// Create a folder of music that nobody uses. Returns its name.
+/// Create a folder of music that nobody uses. Returns its name. Those of the categories belong to the first station.
 fn new_folder(channels: &Channels, name: &str) -> laravel::Result<String> {
     std::fs::create_dir_all(channels.root())?;
     for copy in 1..1000 {
         let folder = if copy == 1 { name.to_owned() } else { format!("{name}-{copy}") };
+        if Category::of(&format!("{folder}/")).is_some() {
+            continue;
+        }
         match std::fs::create_dir(channels.root().join(&folder)) {
             Ok(()) => return Ok(folder),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}

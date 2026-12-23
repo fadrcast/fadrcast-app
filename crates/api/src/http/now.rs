@@ -32,6 +32,8 @@ pub struct OnAir {
     #[serde(flatten)]
     play: Play,
     duration_ms: Option<i64>,
+    /// Name of its image, or of the one of the station.
+    cover: Option<String>,
     playlist: Option<String>,
 }
 
@@ -67,7 +69,8 @@ impl Now {
                     None => None,
                 };
                 Some(OnAir {
-                    duration_ms: track.map(|track| track.duration_ms),
+                    duration_ms: track.as_ref().map(|track| track.duration_ms),
+                    cover: track.and_then(|track| track.cover).or_else(|| station.cover.clone()),
                     playlist: playlist.map(|playlist| playlist.name),
                     play,
                 })

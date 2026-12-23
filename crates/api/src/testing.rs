@@ -9,6 +9,10 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::model::create;
 
+/// The smallest image there is, as GIF.
+pub const PIXEL: &[u8] =
+    b"GIF89a\x01\0\x01\0\x80\x01\0\0\0\0\xff\xff\xff!\xf9\x04\x01\0\0\x01\0,\0\0\0\0\x01\0\x01\0\0\x02\x02L\x01\0;";
+
 pub fn configure() -> ApplicationBuilder {
     // Stations create folders.
     let folder = std::env::temp_dir().join(format!("fadrcast-tests-{}", std::process::id()));

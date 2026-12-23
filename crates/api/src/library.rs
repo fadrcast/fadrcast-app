@@ -2,12 +2,13 @@
 //! Keeps the tracks of a station in line with its music folder.
 
 use crate::audience::now;
+use crate::covers;
 use crate::models::{Category, Station, Track};
 use crate::radio::stopping;
 use fadrcast_core::{Error, Result};
 use fadrcast_engine::files::audio_files;
 use fadrcast_library::{
-    FoundFile, KnownFile, Loudness, Tags, compare, fingerprint, measure, read_tags, title_from_path,
+    FoundFile, KnownFile, Loudness, Tags, compare, fingerprint, measure, read_cover, read_tags, title_from_path,
 };
 use laravel::db;
 use laravel::model::{create, update};
@@ -50,19 +51,26 @@ pub struct Library {
 }
 
 enum Job {
-    New { file: FoundFile, may_have_moved: bool },
+    New {
+        file: FoundFile,
+        may_have_moved: bool,
+    },
     Changed(i64, FoundFile),
+    /// Imported before Fadrcast looked for images.
+    Cover(i64, String),
 }
 
 enum Outcome {
     Moved { file: FoundFile, fingerprint: String },
     Read { job: Job, content: Content },
+    Cover(i64, Option<String>),
 }
 
 struct Content {
     fingerprint: String,
     tags: Tags,
     loudness: Option<Loudness>,
+    cover: Option<String>,
     error: Option<String>,
 }
 
@@ -149,7 +157,7 @@ impl Library {
             })
             .collect();
         let changes = compare(&known, found);
-        let mut gone: HashSet<_> = changes.gone.into_iter().collect();
+        let mut gone: HashSet<_> = changes.gone.iter().copied().collect();
         let moved: HashMap<_, _> = tracks
             .iter()
             .filter(|track| gone.contains(&track.id) && !track.fingerprint.is_empty())
@@ -163,19 +171,37 @@ impl Library {
             changes.new.into_iter().map(|file| Job::New { file, may_have_moved: !moved.is_empty() }).collect();
         jobs.extend(changes.modified.into_iter().map(|(id, file)| Job::Changed(id, file)));
         self.status.send_modify(|status| status.total += jobs.len());
+        let changed: HashSet<_> =
+            jobs.iter().filter_map(|job| if let Job::Changed(id, _) = job { Some(*id) } else { None }).collect();
+        // Quick, and nobody waits for them: not in the figures of the scan.
+        jobs.extend(
+            tracks
+                .iter()
+                .filter(|track| track.cover_source.is_none() && track.error.is_none())
+                .filter(|track| !changes.gone.contains(&track.id) && !changed.contains(&track.id))
+                .map(|track| Job::Cover(track.id, track.path.clone())),
+        );
         let moved = Arc::new(moved);
         // Half of the processor at most: the stream needs the rest.
         let limit = std::thread::available_parallelism().map_or(1, |cores| cores.get() / 2).clamp(1, 4);
+        let covers = covers::folder();
         let mut running = JoinSet::new();
         loop {
             while running.len() < limit
                 && let Some(job) = jobs.pop_front()
             {
-                let (media, moved) = (self.media.clone(), moved.clone());
-                running.spawn_blocking(move || read(&media, job, &moved));
+                let (media, covers, moved) = (self.media.clone(), covers.clone(), moved.clone());
+                running.spawn_blocking(move || read(&media, &covers, job, &moved));
             }
             let Some(outcome) = running.join_next().await else { break };
             match outcome? {
+                Outcome::Cover(id, cover) => {
+                    // Someone may have chosen one since the scan started.
+                    db::query!("UPDATE tracks SET cover = {cover}, cover_source = 'file' WHERE id = {id} AND cover_source IS NULL")
+                        .update()
+                        .await?;
+                    continue;
+                }
                 Outcome::Moved { file, fingerprint } => match moved.get(&fingerprint) {
                     Some(id) if gone.remove(id) => {
                         relocate(*id, file).await?;
@@ -267,9 +293,10 @@ fn find(media: &Path, except: &[PathBuf]) -> Result<Vec<FoundFile>> {
     Ok(found)
 }
 
-fn read(media: &Path, job: Job, moved: &HashMap<String, i64>) -> Outcome {
+fn read(media: &Path, covers: &Path, job: Job, moved: &HashMap<String, i64>) -> Outcome {
     let file = match &job {
         Job::New { file, .. } | Job::Changed(_, file) => media.join(&file.path),
+        Job::Cover(id, path) => return Outcome::Cover(*id, find_cover(&media.join(path), covers)),
     };
     let print = fingerprint(&file);
     if let (Job::New { file, may_have_moved: true }, Ok(print)) = (&job, &print)
@@ -294,14 +321,25 @@ fn read(media: &Path, job: Job, moved: &HashMap<String, i64>) -> Outcome {
         (Err(error), _) => (String::new(), Err(error)),
     };
     let content = match content {
-        Ok((tags, loudness)) => Content { fingerprint, tags, loudness, error: None },
-        Err(error) => Content { fingerprint, tags: Tags::default(), loudness: None, error: Some(error.to_string()) },
+        Ok((tags, loudness)) => Content { fingerprint, tags, loudness, cover: find_cover(&file, covers), error: None },
+        Err(error) => {
+            Content { fingerprint, tags: Tags::default(), loudness: None, cover: None, error: Some(error.to_string()) }
+        }
     };
     Outcome::Read { job, content }
 }
 
+/// Keep the image inside an audio file, if there is one. A broken one does not prevent it from playing.
+fn find_cover(file: &Path, covers: &Path) -> Option<String> {
+    let kept = std::panic::catch_unwind(|| read_cover(file).map(|image| covers::keep(covers, &image)));
+    match kept {
+        Ok(kept) => kept?.inspect_err(|error| tracing::warn!(file = %file.display(), %error, "cover ignored")).ok(),
+        Err(_) => None,
+    }
+}
+
 async fn store(station_id: i64, job: Job, content: Content) -> laravel::Result<()> {
-    let Content { fingerprint, tags, loudness, error } = content;
+    let Content { fingerprint, tags, loudness, cover, error } = content;
     let duration_ms = loudness.map_or(tags.duration_ms, |loudness| loudness.duration_ms);
     let peak = loudness.map(|loudness| loudness.peak);
     let loudness = loudness.and_then(|loudness| loudness.integrated);
@@ -322,6 +360,8 @@ async fn store(station_id: i64, job: Job, content: Content) -> laravel::Result<(
                 size: file.size,
                 modified_at: file.modified,
                 fingerprint,
+                cover,
+                cover_source: "file",
                 error,
                 added_at: now(),
             })
@@ -329,12 +369,16 @@ async fn store(station_id: i64, job: Job, content: Content) -> laravel::Result<(
             return Ok(());
         }
         Job::Changed(id, file) => (id, file),
+        Job::Cover(..) => return Ok(()),
     };
     // Someone may have edited it since the scan started.
     let Some(mut track) = Track::find(id).await? else { return Ok(()) };
     if !track.edited && error.is_none() {
         let title = tags.title.unwrap_or_else(|| title_from_path(Path::new(&file.path)));
         update!(track { title, artist: tags.artist, album: tags.album, genre: tags.genre }).await?;
+    }
+    if track.cover_source.as_deref() != Some("hand") {
+        update!(track { cover, cover_source: "file" }).await?;
     }
     update!(track {
         duration_ms,
@@ -491,6 +535,40 @@ mod tests {
         let status = Library::new(station.id, folder.0.clone()).scan().await?;
         assert!(status.message.is_some() && !status.running);
         assert!(!track("song.wav").await?.missing);
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn a_cover_chosen_by_hand_stays(_app: Application) -> laravel::Result<()> {
+        let station = station().await?;
+        let folder = Folder::new("cover");
+        use lofty::file::{AudioFile, TaggedFileExt};
+        folder.sound("song.wav", 100);
+        let file = folder.0.join("song.wav");
+        let mut tagged = lofty::read_from_path(&file).unwrap();
+        let mut tag = lofty::tag::Tag::new(lofty::tag::TagType::Id3v2);
+        let picture = lofty::picture::Picture::unchecked(crate::testing::PIXEL.to_vec()).build();
+        tag.push_picture(picture);
+        tagged.insert_tag(tag);
+        tagged.save_to_path(&file, lofty::config::WriteOptions::default()).unwrap();
+        folder.sound("bare.wav", 200);
+        let library = Library::new(station.id, folder.0.clone());
+        library.scan().await?;
+        let mut song = track("song.wav").await?;
+        let found = song.cover.clone().expect("the image of the file");
+        assert_eq!(track("bare.wav").await?.cover, None);
+
+        // Imported by a version without covers.
+        update!(song { cover: None::<String>, cover_source: None::<String> }).await?;
+        assert_eq!(library.scan().await?.total, 0);
+        let mut song = track("song.wav").await?;
+        assert_eq!(song.cover.as_ref(), Some(&found));
+
+        // Removed by hand, then the file changes.
+        update!(song { cover: None::<String>, cover_source: "hand" }).await?;
+        std::fs::File::options().write(true).open(&file)?.set_modified(std::time::UNIX_EPOCH)?;
+        assert_eq!(library.scan().await?.updated, 1);
+        assert_eq!(track("song.wav").await?.cover, None);
         Ok(())
     }
 

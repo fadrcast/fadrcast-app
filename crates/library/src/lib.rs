@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Reads audio files: tags, duration, loudness, and what changed in a folder.
 
+mod cover;
 mod loudness;
 mod tags;
 
+pub use cover::{Cover, read_cover, render_cover};
 pub use loudness::{Loudness, measure};
 pub use tags::{Tags, read_tags, title_from_path};
 
@@ -73,7 +75,16 @@ pub fn fingerprint(file: &Path) -> Result<String> {
             read => hasher.update(&buffer[..read]),
         }
     }
-    Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(hex(&hasher.finalize()))
+}
+
+/// The same for something already in memory.
+pub fn fingerprint_of(content: &[u8]) -> String {
+    hex(&Sha256::digest(content))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[cfg(test)]

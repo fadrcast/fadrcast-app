@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use app::testing::{admin, create, editor};
 use laravel::db::{self, values};
+use laravel::http::client::Attachment;
 use laravel::testing::prelude::*;
 
 async fn tracks(titles: &[&str]) -> laravel::Result<()> {
@@ -155,6 +156,38 @@ async fn an_ad_has_periods(app: Application) -> laravel::Result<()> {
     set(1, json!([past, { "starts_on": "2020-01-01" }])).await.assert_ok();
     let found = app.get("/api/stations/1/tracks?state=current").acting_as(&editor).await;
     found.assert_json_count_at("data", 2);
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_cover_on_air_has_a_public_address(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    tracks(&["a"]).await?;
+    let cover = async || app.get("/stations/1/cover").await;
+    cover().await.assert_not_found();
+
+    let image = |side| Attachment::fake_image("cover.png", side, side);
+    app.post("/api/stations/1/cover").acting_as(&admin).attach("image", image(200)).await.assert_ok();
+    let usual = cover().await.assert_status(302).header("location").unwrap().to_owned();
+    app.get(&usual).await.assert_ok().assert_header("content-type", "image/jpeg");
+
+    db::table("plays")
+        .insert(values! { station_id: 1, track_id: 1, kind: "music", title: "a", path: "a.mp3", started_at: 1 })
+        .await?;
+    assert_eq!(cover().await.header("location"), Some(usual.as_str()), "a track without one shows that of the station");
+    let wrong = Attachment::fake("cover.png", 3);
+    app.post("/api/stations/1/tracks/1/cover")
+        .acting_as(&admin)
+        .attach("image", wrong)
+        .await
+        .assert_invalid(&["image"]);
+    app.post("/api/stations/1/tracks/1/cover").acting_as(&admin).attach("image", image(300)).await.assert_ok();
+    assert_ne!(cover().await.header("location"), Some(usual.as_str()));
+    app.delete("/api/stations/1/tracks/1/cover").acting_as(&admin).await.assert_json(json!({ "cover": null }));
+    assert_eq!(cover().await.header("location"), Some(usual.as_str()));
+
+    app.get("/covers/..%2F..%2F.env").await.assert_not_found();
+    app.get(format!("/covers/{}.jpg", "0".repeat(64))).await.assert_not_found();
     Ok(())
 }
 
