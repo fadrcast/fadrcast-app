@@ -4,10 +4,7 @@ use laravel::testing::prelude::*;
 
 #[laravel::test(app = create)]
 async fn health_is_ok(app: Application) {
-    app.get("/health")
-        .await
-        .assert_ok()
-        .assert_json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }));
+    app.get("/health").await.assert_ok().assert_json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }));
 }
 
 #[laravel::test(app = create)]
