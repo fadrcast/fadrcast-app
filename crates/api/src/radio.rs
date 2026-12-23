@@ -6,8 +6,8 @@ use crate::config::Radio;
 use crate::http::auth::{nobody_yet, setup_code};
 use crate::library::Library;
 use crate::models::{Dj, Play, Slot, Station};
+use fadrcast_core::Error;
 use fadrcast_engine::{Engine, EngineEvent, EngineState, Kind, LiquidsoapEngine, TrackStarted};
-use laravel::config::Section;
 use laravel::db;
 use laravel::hash;
 use laravel::model::{create, update};
@@ -56,7 +56,6 @@ pub async fn run_engine(
     autodj: Inject<AutoDj>,
     library: Inject<Library>,
     pulse: Inject<Pulse>,
-    radio: Section<Radio>,
 ) -> laravel::Result<()> {
     let station = Station::current().await?;
     let mut planner = Planner::new(library.media.clone());
@@ -71,17 +70,14 @@ pub async fn run_engine(
     if nobody_yet().await? {
         tracing::warn!(code = setup_code(), "no account yet: open the interface and enter this code");
     }
-    if radio.autostart {
-        laravel::task::background({
-            let engine = laravel::resolve::<dyn Engine>().await?;
-            async move { Ok(engine.start().await?) }
-        })?;
-    }
     loop {
         tokio::select! {
             result = &mut stopping => {
                 result?;
-                engine.stop().await?;
+                // The guard may be starting it: it gives up at the same moment.
+                while let Err(Error::Busy) = engine.stop().await {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
                 planner.reset().await?;
                 return end_play(station.id).await;
             }
@@ -104,20 +100,20 @@ pub async fn run_engine(
                     });
                 }
                 Request::Refresh => {
-                    planner.forget_planned().await?;
+                    carry_on(planner.forget_planned().await);
                     engine.refresh();
                 }
             },
             event = events.recv() => {
                 match event {
-                    Ok(EngineEvent::Track(track)) => start_play(station.id, track, &autodj).await?,
+                    Ok(EngineEvent::Track(track)) => carry_on(start_play(station.id, track, &autodj).await),
                     Ok(EngineEvent::LiveStarted) => {
                         clock.live = true;
-                        start_live(station.id, &autodj).await?;
+                        carry_on(start_live(station.id, &autodj).await);
                     }
                     Ok(EngineEvent::LiveStopped) => {
                         clock.live = false;
-                        end_play(station.id).await?;
+                        carry_on(end_play(station.id).await);
                     }
                     Err(RecvError::Lagged(missed)) => tracing::warn!(missed, "tracks missing from the history"),
                     Err(RecvError::Closed) => return Ok(()),
@@ -128,19 +124,27 @@ pub async fn run_engine(
                 let state = status.borrow_and_update().state;
                 if matches!(state, EngineState::Stopped | EngineState::Error) {
                     clock.live = false;
-                    planner.reset().await?;
+                    carry_on(planner.reset().await);
                     autodj.set_planned(None);
-                    end_play(station.id).await?;
+                    carry_on(end_play(station.id).await);
                     pulse.beat();
                 }
             }
             _ = seconds.tick() => {
-                if clock.tick(&mut planner, &*engine).await? {
+                if carry_on(clock.tick(&mut planner, &*engine).await) {
                     pulse.beat();
                 }
             }
         }
     }
+}
+
+/// A database in trouble costs a line of the history, never the program.
+fn carry_on<T: Default>(result: laravel::Result<T>) -> T {
+    result.unwrap_or_else(|error| {
+        tracing::error!(%error, "the database did not follow what is on air");
+        T::default()
+    })
 }
 
 /// Watches the schedule, once a minute.

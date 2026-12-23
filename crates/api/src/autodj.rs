@@ -237,8 +237,19 @@ impl Planner {
         let (track_id, playlist_id) = (track.id, playlist.as_ref().map(|playlist| playlist.id));
         let before = self.progress.clone();
         let chosen_before = track.chosen_at;
-        update!(track { chosen_at: now() }).await?;
-        if let Some(id) = playlist_id {
+        let recorded = match update!(track { chosen_at: now() }).await {
+            Ok(_) => true,
+            // In order, it would repeat this track for ever: any file is better.
+            Err(error) if playlist.as_ref().is_some_and(|playlist| playlist.mode == PlaylistMode::Sequential) => {
+                return Err(error);
+            }
+            // On a full disk, the program goes on without its memory.
+            Err(error) => {
+                tracing::error!(%error, "the choice of a track is not recorded");
+                false
+            }
+        };
+        if let Some(id) = playlist_id.filter(|_| recorded) {
             db::query!(
                 "UPDATE playlists SET cursor =
                  (SELECT position FROM playlist_tracks WHERE playlist_id = {id} AND track_id = {track_id})
