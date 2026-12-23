@@ -130,6 +130,35 @@ async fn a_file_belongs_to_one_category(app: Application) -> laravel::Result<()>
 }
 
 #[laravel::test(app = create)]
+async fn an_ad_has_periods(app: Application) -> laravel::Result<()> {
+    let editor = editor().await?;
+    tracks(&["a", "b", "c"]).await?;
+    let set = |id: i64, periods: serde_json::Value| {
+        let body = json!({ "periods": periods });
+        app.put(format!("/api/stations/1/tracks/{id}/periods")).acting_as(&editor).json(body)
+    };
+    set(1, json!([])).await.assert_invalid(&["periods"]);
+    db::table("tracks").update(values! { category: "ad" }).await?;
+
+    set(1, json!([{ "starts_on": "2026-02-01", "ends_on": "2026-01-01" }])).await.assert_invalid(&["periods"]);
+    set(1, json!([{ "days": [7] }])).await.assert_invalid(&["periods"]);
+    set(1, json!([{ "starts_on": "2026-02-30" }])).await.assert_unprocessable();
+    set(1, json!([{ "hours": [{ "starts_at": 1440, "ends_at": 10 }] }])).await.assert_unprocessable();
+    let hours = json!([{ "starts_at": 420, "ends_at": 540 }]);
+    let past = json!({ "starts_on": "2020-01-01", "ends_on": "2020-01-31", "days": [0], "hours": hours });
+    set(1, json!([past])).await.assert_ok().assert_json(json!({ "periods": [past], "edited": false }));
+    set(2, json!([{ "starts_on": "2120-01-01" }, past])).await.assert_ok();
+    for (state, title) in [("over", "a"), ("upcoming", "b"), ("current", "c")] {
+        let found = app.get(format!("/api/stations/1/tracks?state={state}")).acting_as(&editor).await;
+        found.assert_json_count_at("data", 1).assert_json_path("data.0.title", title);
+    }
+    set(1, json!([past, { "starts_on": "2020-01-01" }])).await.assert_ok();
+    let found = app.get("/api/stations/1/tracks?state=current").acting_as(&editor).await;
+    found.assert_json_count_at("data", 2);
+    Ok(())
+}
+
+#[laravel::test(app = create)]
 async fn slots_never_overlap(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
     app.post("/api/stations/1/playlists")

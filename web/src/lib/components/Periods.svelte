@@ -1,0 +1,144 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<script lang="ts">
+	import type { Track } from '#lib/api.ts';
+	import { call } from '#lib/client.ts';
+	import { hour, minutes } from '#lib/format.ts';
+	import { own } from '#lib/station.svelte.ts';
+	import Days from './Days.svelte';
+	import Dialog from './Dialog.svelte';
+	import Field from './Field.svelte';
+	import Form from './Form.svelte';
+
+	let { track, onclose, onsaved }: { track: Track; onclose: () => void; onsaved: () => void } = $props();
+
+	const empty = () => ({
+		starts_on: '',
+		ends_on: '',
+		days: [] as number[],
+		hours: [] as { starts: string; ends: string }[]
+	});
+	// svelte-ignore state_referenced_locally
+	let periods = $state(
+		track.periods.length
+			? track.periods.map((period) => ({
+					starts_on: period.starts_on ?? '',
+					ends_on: period.ends_on ?? '',
+					days: [...period.days],
+					hours: period.hours.map(({ starts_at, ends_at }) => ({
+						starts: hour(starts_at),
+						ends: hour(ends_at % 1440)
+					}))
+				}))
+			: [empty()]
+	);
+
+	async function save() {
+		const body = periods
+			.map(({ starts_on, ends_on, days, hours }) => ({
+				starts_on: starts_on || null,
+				ends_on: ends_on || null,
+				days: [...days].sort(),
+				hours: hours.map(({ starts, ends }) => ({ starts_at: minutes(starts), ends_at: minutes(ends) }))
+			}))
+			// A period without any limit is the same as none.
+			.filter((period) => period.starts_on || period.ends_on || period.days.length || period.hours.length);
+		await call('PUT', own(`/tracks/${track.id}/periods`), { periods: body });
+		onsaved();
+	}
+</script>
+
+<Dialog title="Diffusion de « {track.title} »" {onclose}>
+	<p class="muted">
+		La publicité peut commencer pendant l’une de ces périodes, à l’heure de la radio. Ce qui reste vide ne
+		limite rien.
+	</p>
+	<Form submit={save} label="Enregistrer">
+		{#snippet children({ errors })}
+			{#each periods as period, index (period)}
+				<section>
+					<div class="two">
+						<Field label="À partir du" type="date" bind:value={period.starts_on} />
+						<Field label="Jusqu’au" type="date" bind:value={period.ends_on} />
+					</div>
+					<Days label={period.days.length ? 'Jours' : 'Jours (tous)'} bind:value={period.days} />
+					<fieldset>
+						<legend>{period.hours.length ? 'Heures' : 'Heures (toute la journée)'}</legend>
+						{#each period.hours as range, place (range)}
+							<div class="row">
+								<input class="input" type="time" aria-label="De" bind:value={range.starts} required />
+								<span>à</span>
+								<input class="input" type="time" aria-label="À" bind:value={range.ends} required />
+								<button
+									class="button button--quiet"
+									type="button"
+									aria-label="Retirer cette plage"
+									onclick={() => period.hours.splice(place, 1)}
+								>
+									✕
+								</button>
+								{#if minutes(range.ends) <= minutes(range.starts)}<small class="muted">
+										le lendemain
+									</small>{/if}
+							</div>
+						{/each}
+						<button
+							class="button button--quiet"
+							type="button"
+							onclick={() => period.hours.push({ starts: '07:00', ends: '09:00' })}
+						>
+							+ Ajouter une plage horaire
+						</button>
+					</fieldset>
+					{#if periods.length > 1}
+						<button class="button button--danger" type="button" onclick={() => periods.splice(index, 1)}>
+							Supprimer cette période
+						</button>
+					{/if}
+				</section>
+			{/each}
+			{#if errors.periods}<p class="error" role="alert">{errors.periods}</p>{/if}
+		{/snippet}
+		{#snippet extra()}
+			<button class="button" type="button" onclick={() => periods.push(empty())}>Ajouter une période</button>
+		{/snippet}
+	</Form>
+</Dialog>
+
+<style>
+	p {
+		margin-bottom: 0.9rem;
+	}
+	section {
+		display: grid;
+		gap: 0.8rem;
+		padding: 0.9rem;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		justify-items: start;
+	}
+	.two {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.8rem;
+		width: 100%;
+	}
+	fieldset {
+		display: grid;
+		gap: 0.4rem;
+		justify-items: start;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	legend {
+		margin-bottom: 0.3rem;
+		font-weight: 550;
+		font-size: 0.9rem;
+	}
+	.row .input {
+		width: auto;
+	}
+	.error {
+		color: var(--critical);
+	}
+</style>

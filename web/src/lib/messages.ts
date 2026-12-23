@@ -35,6 +35,9 @@ const exact: Record<string, string> = {
 	'there is no music to play yet': 'Il n’y a pas encore de musique à diffuser.',
 	'The file is still in the music folder: remove it there first.':
 		'Le fichier est encore dans le dossier de musique : retire-le d’abord de là.',
+	'One of the periods ends before it starts, or has a day that does not exist.':
+		'Une des périodes se termine avant de commencer.',
+	'Only ads have periods.': 'Seules les publicités ont des périodes de diffusion.',
 	'The same track is there twice.': 'Le même fichier est présent deux fois.',
 	'One of the tracks does not exist or is of another category.':
 		'Un des fichiers n’existe plus ou a changé de catégorie. Recharge la page.'

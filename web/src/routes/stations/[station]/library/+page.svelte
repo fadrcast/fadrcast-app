@@ -6,8 +6,12 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Periods from '#lib/components/Periods.svelte';
+	import { today } from '#lib/dates.ts';
 	import { ALL_CATEGORIES, CATEGORIES, clock, count, playable } from '#lib/format.ts';
+	import { adState, describe } from '#lib/periods.ts';
 	import { own } from '#lib/station.svelte.ts';
+	import { live } from '#lib/live.svelte.ts';
 	import { attempt, toast } from '#lib/toast.svelte.ts';
 
 	const category = $derived.by<Category>(() => {
@@ -25,6 +29,7 @@
 	let selected = $state<number[]>([]);
 	let edited = $state<Track | null>(null);
 	let form = $state({ title: '', artist: '', album: '', genre: '' });
+	let timed = $state<Track | null>(null);
 	let sending = $state(false);
 	let picker = $state<HTMLInputElement>();
 	let request = 0;
@@ -165,6 +170,8 @@
 		view.number = 1;
 	}
 
+	const STATES = { current: 'En cours', upcoming: 'À venir', over: 'Terminée' };
+	const day = $derived(today(live.now?.station.timezone ?? 'UTC'));
 	const shown = $derived(page?.data ?? []);
 	const allShown = $derived(shown.length > 0 && shown.every((track) => selected.includes(track.id)));
 	function toggleAll() {
@@ -250,6 +257,11 @@
 			<option value="">Tous les fichiers</option>
 			<option value="missing">Fichiers absents</option>
 			<option value="error">Fichiers illisibles</option>
+			{#if category === 'ad'}
+				<option value="current">En cours</option>
+				<option value="upcoming">À venir</option>
+				<option value="over">Terminées</option>
+			{/if}
 		</select>
 		{#if selected.length}
 			<span>{count(selected.length, 'sélectionné')}</span>
@@ -286,7 +298,11 @@
 								/>
 							</th>
 							{@render column('title', 'Titre')}
-							{@render column('artist', 'Artiste', 'wide')}
+							{#if category === 'ad'}
+								<th>Diffusion</th>
+							{:else}
+								{@render column('artist', 'Artiste', 'wide')}
+							{/if}
 							<th class="wide">Fichier</th>
 							{@render column('duration', 'Durée', 'number')}
 							<th></th>
@@ -308,7 +324,23 @@
 									{#if track.missing}<span class="tag tag--bad">Absent</span>{/if}
 									{#if track.error}<span class="tag tag--bad" title={track.error}>Illisible</span>{/if}
 								</td>
-								<td class="wide">{track.artist ?? '–'}</td>
+								{#if category === 'ad'}
+									{const state = $derived(adState(track.periods, day))}
+									<td>
+										<button
+											class="air"
+											onclick={() => (timed = track)}
+											aria-label="Diffusion de {track.title}"
+										>
+											<span class={['tag', `tag--${state}`]}>{STATES[state]}</span>
+											{#each track.periods as period, index (index)}
+												<span class="muted">{describe(period, day)}</span>
+											{/each}
+										</button>
+									</td>
+								{:else}
+									<td class="wide">{track.artist ?? '–'}</td>
+								{/if}
 								<td class="wide path muted" title={track.path}>{track.path}</td>
 								<td class="number">{playable(track) ? clock(track.duration_ms / 1000) : '–'}</td>
 								<td class="number">
@@ -341,6 +373,18 @@
 		{/if}
 	</section>
 </div>
+
+{#if timed}
+	<Periods
+		track={timed}
+		onclose={() => (timed = null)}
+		onsaved={() => {
+			timed = null;
+			toast('Diffusion enregistrée.');
+			load();
+		}}
+	/>
+{/if}
 
 {#if edited}
 	{const track = $derived(edited!)}
@@ -382,6 +426,24 @@
 	}
 	.sort:hover {
 		color: var(--ink);
+	}
+	.air {
+		display: grid;
+		justify-items: start;
+		gap: 0.15rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-size: 0.87rem;
+		text-align: left;
+		cursor: pointer;
+	}
+	.air:hover .muted {
+		text-decoration: underline;
+	}
+	.tag--current {
+		color: var(--good);
 	}
 	progress {
 		width: 100%;

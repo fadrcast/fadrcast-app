@@ -4,6 +4,7 @@ use fadrcast_schedule::JingleRule;
 use laravel::model::{HasMany, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
+use laravel::time::civil::{Date, DateTime};
 use serde::{Deserialize, Serialize};
 
 /// A radio station: one stream.
@@ -80,16 +81,20 @@ impl Station {
         }
     }
 
-    pub fn today(&self) -> laravel::time::civil::Date {
-        let now = laravel::now();
-        now.in_tz(&self.timezone).or_else(|_| now.in_tz("UTC")).expect("UTC always exists").date()
+    pub fn today(&self) -> Date {
+        self.local(crate::audience::now()).date()
     }
 
-    /// Minute of the week at this Unix time, for whoever lives in the time zone of the station.
-    pub fn local_minute(&self, at: i64) -> u32 {
+    /// This Unix time, for whoever lives in the time zone of the station.
+    pub fn local(&self, at: i64) -> DateTime {
         let at = Timestamp::from_second(at).unwrap_or_default();
         // The name was checked when it was saved, unless it comes from the environment.
-        let local = at.in_tz(&self.timezone).or_else(|_| at.in_tz("UTC")).expect("UTC always exists");
+        at.in_tz(&self.timezone).or_else(|_| at.in_tz("UTC")).expect("UTC always exists").datetime()
+    }
+
+    /// Minute of the week at this Unix time, in the time zone of the station.
+    pub fn local_minute(&self, at: i64) -> u32 {
+        let local = self.local(at);
         let day = local.weekday().to_monday_zero_offset();
         fadrcast_schedule::minute_of_week(day as u8, local.hour() as u32, local.minute() as u32)
     }

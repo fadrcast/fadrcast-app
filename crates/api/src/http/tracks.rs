@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::channels::Channels;
 use crate::models::{Category, Station, Track};
+use fadrcast_schedule::{Hours, Period};
 use laravel::db;
 use laravel::http::NoContent;
 use laravel::model::update;
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
-use laravel::validation::Sometimes;
+use laravel::time::civil::Date;
+use laravel::validation::{Sometimes, invalid};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Serialize, Deserialize, Enum)]
@@ -16,6 +18,10 @@ pub enum State {
     Playable,
     Missing,
     Error,
+    /// Ads, by the dates of their periods.
+    Upcoming,
+    Current,
+    Over,
 }
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize, Enum)]
@@ -61,6 +67,7 @@ pub struct Texts {
 }
 
 pub async fn index(station: Station, Query(filters): Query<Filters>) -> laravel::Result<Json<Paginator<Track>>> {
+    let today = station.today();
     let tracks = Track::query()
         .filter(Track::station_id.eq(station.id))
         .when_some(filters.search, |query, text| {
@@ -75,6 +82,9 @@ pub async fn index(station: Station, Query(filters): Query<Filters>) -> laravel:
             State::Playable => query.filter(Track::is_playable()),
             State::Missing => query.filter(Track::missing.eq(true)),
             State::Error => query.filter(Track::error.is_not_null()),
+            State::Current => query.filter(Track::is_current(today)),
+            State::Upcoming => query.filter(!Track::is_current(today) & Track::is_upcoming(today)),
+            State::Over => query.filter(!Track::is_current(today) & !Track::is_upcoming(today)),
         })
         .when_some(filters.category, |query, category| query.filter(Track::category.eq(category)))
         .when_some(filters.outside, |query, playlist| {
@@ -110,6 +120,63 @@ pub async fn update(
     Valid(input): Valid<Texts>,
 ) -> laravel::Result<Json<Track>> {
     update!(track { edited: true, ..input }).await?;
+    channels.of(&station).refresh();
+    Ok(Json(track))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Periods {
+    /// Empty: no limit.
+    #[serde(default)]
+    #[validate(max_items(20))]
+    periods: Vec<PeriodInput>,
+}
+
+#[laravel::input]
+pub struct PeriodInput {
+    starts_on: Option<Date>,
+    ends_on: Option<Date>,
+    /// From 0 (Monday) to 6 (Sunday).
+    #[serde(default)]
+    #[validate(max_items(7))]
+    days: Vec<u8>,
+    #[serde(default)]
+    #[validate(max_items(10))]
+    hours: Vec<HoursInput>,
+}
+
+/// Minutes since midnight. An end at or before the start is on the next day.
+#[laravel::input]
+pub struct HoursInput {
+    #[validate(required, between(0, 1439))]
+    starts_at: u32,
+    #[validate(required, between(0, 1440))]
+    ends_at: u32,
+}
+
+impl From<PeriodInput> for Period {
+    fn from(input: PeriodInput) -> Self {
+        let hours = input.hours.into_iter().map(|HoursInput { starts_at, ends_at }| Hours { starts_at, ends_at });
+        Self { starts_on: input.starts_on, ends_on: input.ends_on, days: input.days, hours: hours.collect() }
+    }
+}
+
+/// Say when an ad may go on air.
+pub async fn set_periods(
+    channels: Inject<Channels>,
+    station: Station,
+    mut track: Track,
+    Valid(input): Valid<Periods>,
+) -> laravel::Result<Json<Track>> {
+    if track.category != Category::Ad {
+        invalid!(periods => "Only ads have periods.");
+    }
+    let periods: Vec<Period> = input.periods.into_iter().map(Period::from).collect();
+    if !periods.iter().all(Period::is_valid) {
+        invalid!(periods => "One of the periods ends before it starts, or has a day that does not exist.");
+    }
+    update!(track { periods }).await?;
     channels.of(&station).refresh();
     Ok(Json(track))
 }

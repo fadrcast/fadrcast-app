@@ -6,5 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# TypeScript types of what the API answers.
+typescript = ["dep:ts-rs"]
+
 [dependencies]
+jiff.workspace = true
 serde.workspace = true
+ts-rs = { workspace = true, optional = true }

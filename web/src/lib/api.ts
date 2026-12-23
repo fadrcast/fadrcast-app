@@ -46,6 +46,19 @@ silent: boolean,
 restarts: number, };
 
 /**
+ * Hours of a day. They may go past midnight: they still belong to the day they start on.
+ */
+export type Hours = { 
+/**
+ * Minutes since midnight.
+ */
+starts_at: number, 
+/**
+ * Minutes since midnight. At or before the start: the next day.
+ */
+ends_at: number, };
+
+/**
  * A link that lets someone into a team, once.
  */
 export type Invitation = { id: number, role: Role, email: string | null, expires_at: number, };
@@ -135,6 +148,19 @@ export type OnAir = { duration_ms: number | null, playlist: string | null, id: n
  * `music`, `jingle`, `podcast`, `ad` or `live`.
  */
 kind: Category | "live", title: string, artist: string | null, started_at: number, ended_at: number | null, };
+
+/**
+ * Dates, days of the week and hours, in the local time of the station. What is left empty limits nothing.
+ */
+export type Period = { 
+/**
+ * First and last days, both included.
+ */
+starts_on: string | null, ends_on: string | null, 
+/**
+ * From 0 (Monday) to 6 (Sunday).
+ */
+days: Array<number>, hours: Array<Hours>, };
 
 export type PeriodNumbers = { starts_on: string, 
 /**
@@ -396,7 +422,11 @@ export type Track = { id: number,
 /**
  * Relative to the music folder of the station.
  */
-path: string, category: Category, title: string, artist: string | null, album: string | null, genre: string | null, duration_ms: number, 
+path: string, category: Category, 
+/**
+ * When an ad may go on air. Empty: always.
+ */
+periods: Array<Period>, title: string, artist: string | null, album: string | null, genre: string | null, duration_ms: number, 
 /**
  * In LUFS.
  */

@@ -81,6 +81,7 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `POST /engine/skip` | passer au morceau suivant |
 | `GET /tracks` | bibliothèque : `category`, `search`, `state`, `outside`, `sort`, `descending`, `page`, `per_page` |
 | `GET`, `PATCH`, `DELETE /tracks/{id}` | un morceau : `title`, `artist`, `album`, `genre` |
+| `PUT /tracks/{id}/periods` | quand une publicité peut passer : `periods`, liste de `starts_on`, `ends_on`, `days`, `hours` (`starts_at`, `ends_at`) |
 | `GET`, `POST /library/scan` | état de l'analyse du dossier, ou en lancer une |
 | `POST /library/files` | envoyer des fichiers audio (`files[]`, `category`), 500 Mo au plus par requête |
 | `GET`, `PUT /library/categories` | nombre de fichiers par catégorie ; en déplacer : `track_ids`, `category` |
@@ -94,7 +95,9 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 
 Les catégories sont `music`, `jingle`, `podcast` et `ad`. Dans l'historique, `kind` prend les mêmes valeurs, ou `live`.
 
-Dans un créneau, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
+Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les publicités `upcoming`, `current` ou `over`.
+
+Dans un créneau ou une période, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
 
 ## Pour les administrateurs d'une équipe
 

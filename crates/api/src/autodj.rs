@@ -6,7 +6,7 @@ use crate::http::now::Next;
 use crate::models::{Category, Dj, Playlist, PlaylistMode, Slot, Station, Track};
 use fadrcast_engine::{Item, Program};
 use fadrcast_library::Loudness;
-use fadrcast_schedule::{Candidate, shuffle};
+use fadrcast_schedule::{Candidate, Period, is_open, shuffle};
 use laravel::db;
 use laravel::model::update;
 use std::path::PathBuf;
@@ -126,7 +126,7 @@ impl Planner {
         let jingle_is_due = station.jingle_rule().is_due(self.progress.tracks_since_jingle, starts_at - last_jingle_at);
         if jingle_is_due
             && let Some(jingles) = find_playlist(station.jingle_playlist_id).await?
-            && let Some(track) = self.choose(Some(&jingles)).await?
+            && let Some(track) = self.choose(&station, Some(&jingles), starts_at).await?
         {
             let scheduled = scheduled_playlist(&station, starts_at).await?;
             return self.plan(&station, track, Some(jingles), scheduled, starts_at, true).await.map(Some);
@@ -136,12 +136,12 @@ impl Planner {
         // An empty playlist leaves the air to the default one, then to the whole library.
         for playlist in [scheduled, station.playlist_id] {
             if let Some(playlist) = find_playlist(playlist).await?
-                && let Some(track) = self.choose(Some(&playlist)).await?
+                && let Some(track) = self.choose(&station, Some(&playlist), starts_at).await?
             {
                 return self.plan(&station, track, Some(playlist), scheduled, starts_at, false).await.map(Some);
             }
         }
-        match self.choose(None).await? {
+        match self.choose(&station, None, starts_at).await? {
             Some(track) => self.plan(&station, track, None, scheduled, starts_at, false).await.map(Some),
             None => Ok(None),
         }
@@ -174,13 +174,22 @@ impl Planner {
         Ok(scheduled_playlist(&Station::find_or_fail(self.station_id).await?, now()).await? != planned.scheduled)
     }
 
-    async fn choose(&self, playlist: Option<&Playlist>) -> laravel::Result<Option<Track>> {
+    async fn choose(&self, station: &Station, playlist: Option<&Playlist>, at: i64) -> laravel::Result<Option<Track>> {
+        let mut candidates = candidates(station, playlist, at).await?;
         for _ in 0..MAX_MISSING {
             let id = match playlist {
-                Some(playlist) if playlist.mode == PlaylistMode::Sequential => next_in_order(playlist).await?,
-                playlist => self.pick_at_random(playlist).await?,
+                Some(Playlist { mode: PlaylistMode::Sequential, cursor, .. }) => {
+                    // After the last one chosen, then from the beginning.
+                    let next = candidates.iter().find(|(position, _)| position > cursor).or(candidates.first());
+                    next.map(|(_, track)| track.track_id)
+                }
+                _ => {
+                    let tracks = candidates.iter().map(|(_, track)| track.clone()).collect();
+                    shuffle(tracks, self.progress.last_artist.as_deref(), fastrand::u64(..))
+                }
             };
             let Some(id) = id else { return Ok(None) };
+            candidates.retain(|(_, track)| track.track_id != id);
             let Some(mut track) = Track::find(id).await? else { continue };
             if self.media.join(&track.path).is_file() {
                 return Ok(Some(track));
@@ -189,41 +198,6 @@ impl Planner {
             update!(track { missing: true }).await?;
         }
         Ok(None)
-    }
-
-    async fn pick_at_random(&self, playlist: Option<&Playlist>) -> laravel::Result<Option<i64>> {
-        #[derive(db::FromRow)]
-        struct Row {
-            id: i64,
-            artist: Option<String>,
-            chosen_at: Option<i64>,
-        }
-        let rows = match playlist {
-            Some(playlist) => {
-                let id = playlist.id;
-                db::query!(
-                    "SELECT tracks.id, artist, chosen_at FROM tracks
-                     JOIN playlist_tracks ON track_id = tracks.id AND playlist_id = {id}
-                     WHERE NOT missing AND error IS NULL"
-                )
-                .select_as::<Row>()
-                .await?
-            }
-            None => {
-                let (id, music) = (self.station_id, Category::Music);
-                db::query!(
-                    "SELECT id, artist, chosen_at FROM tracks
-                     WHERE station_id = {id} AND category = {music} AND NOT missing AND error IS NULL"
-                )
-                .select_as::<Row>()
-                .await?
-            }
-        };
-        let candidates = rows
-            .into_iter()
-            .map(|row| Candidate { track_id: row.id, artist: row.artist, chosen_at: row.chosen_at })
-            .collect();
-        Ok(shuffle(candidates, self.progress.last_artist.as_deref(), fastrand::u64(..)))
     }
 
     async fn plan(
@@ -295,16 +269,39 @@ async fn scheduled_playlist(station: &Station, at: i64) -> laravel::Result<Optio
     Ok(Slot::at(station.id, station.local_minute(at)).await?.map(|slot| slot.playlist_id).or(station.playlist_id))
 }
 
-async fn next_in_order(playlist: &Playlist) -> laravel::Result<Option<i64>> {
-    let id = playlist.id;
-    // After the last one chosen, then from the beginning.
-    db::query!(
-        "SELECT track_id FROM playlist_tracks JOIN tracks ON tracks.id = track_id
-         WHERE playlist_id = {id} AND NOT missing AND error IS NULL
-         ORDER BY position <= (SELECT cursor FROM playlists WHERE id = {id}), position LIMIT 1"
-    )
-    .scalar::<i64>()
-    .await
+/// What may start at this time in a playlist, or else in the music of the station, with its position.
+async fn candidates(station: &Station, playlist: Option<&Playlist>, at: i64) -> laravel::Result<Vec<(i64, Candidate)>> {
+    #[derive(db::FromRow)]
+    struct Row {
+        id: i64,
+        position: i64,
+        artist: Option<String>,
+        chosen_at: Option<i64>,
+        category: Category,
+        periods: db::Json<Vec<Period>>,
+    }
+    let query = match playlist {
+        Some(playlist) => {
+            let id = playlist.id;
+            db::query!(
+                "SELECT tracks.id, position, artist, chosen_at, category, periods FROM tracks
+                 JOIN playlist_tracks ON track_id = tracks.id AND playlist_id = {id}
+                 WHERE NOT missing AND error IS NULL ORDER BY position"
+            )
+        }
+        None => {
+            let (id, music) = (station.id, Category::Music);
+            db::query!(
+                "SELECT id, 0 AS position, artist, chosen_at, category, periods FROM tracks
+                 WHERE station_id = {id} AND category = {music} AND NOT missing AND error IS NULL"
+            )
+        }
+    };
+    let at = station.local(at);
+    let rows = query.select_as::<Row>().await?;
+    let allowed = rows.into_iter().filter(|row| row.category != Category::Ad || is_open(&row.periods, at));
+    let candidate = |row: Row| Candidate { track_id: row.id, artist: row.artist, chosen_at: row.chosen_at };
+    Ok(allowed.map(|row| (row.position, candidate(row))).collect())
 }
 
 #[cfg(test)]
@@ -313,6 +310,7 @@ mod tests {
     use crate::models::{JingleUnit, PlaylistTrack};
     use crate::testing::station;
     use fadrcast_engine::Kind;
+    use fadrcast_schedule::Hours;
     use laravel::model::create;
     use laravel::testing::prelude::*;
 
@@ -458,6 +456,34 @@ mod tests {
         update!(station { playlist_id: ads }).await?;
         planner.forget_planned().await?;
         assert_eq!(planner.next().await?.expect("the ad").kind, Kind::Ad);
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn an_ad_waits_for_its_period(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("periods");
+        let tracks = music.tracks(&["over", "morning", "always", "song"]).await?;
+        let mut station = station().await?;
+        update!(station { timezone: "Europe/Paris" }).await?;
+        let over = Period { ends_on: Some("2026-03-28".parse().unwrap()), ..Period::default() };
+        let hours = vec![Hours { starts_at: 7 * 60, ends_at: 9 * 60 }];
+        let morning = Period { days: vec![0, 1, 2, 3, 4], hours, ..Period::default() };
+        for (id, periods) in [(tracks[0], vec![over]), (tracks[1], vec![morning]), (tracks[2], vec![])] {
+            let mut track = Track::find_or_fail(id).await?;
+            update!(track { category: Category::Ad, periods }).await?;
+        }
+        let id = playlist("Ads", PlaylistMode::Sequential, &tracks[..3]).await?;
+        let ads = Playlist::find_or_fail(id).await?;
+        let allowed = async |at| -> laravel::Result<Vec<i64>> {
+            let candidates = candidates(&station, Some(&ads), at).await?;
+            Ok(candidates.into_iter().map(|(_, track)| track.track_id).collect())
+        };
+        // In Paris, clocks go from 2:00 to 3:00 on Sunday 29 March 2026: 8:30 is one hour earlier in UTC on Monday.
+        const FRIDAY: i64 = 1_774_596_600;
+        assert_eq!(allowed(FRIDAY).await?, tracks[..3], "Friday 27 at 8:30");
+        assert_eq!(allowed(FRIDAY + 86_400).await?, [tracks[0], tracks[2]], "Saturday 28");
+        assert_eq!(allowed(FRIDAY + 3 * 86_400 - 3600).await?, [tracks[1], tracks[2]], "Monday 30 at 8:30");
+        assert_eq!(allowed(FRIDAY + 3 * 86_400).await?, [tracks[2]], "Monday 30 at 9:30");
         Ok(())
     }
 

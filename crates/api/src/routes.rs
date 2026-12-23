@@ -98,6 +98,7 @@ fn editors(route: &mut Router) {
     route.get("/stations/{station}/tracks", tracks::index);
     route.get("/stations/{station}/tracks/{track}", tracks::show);
     route.patch("/stations/{station}/tracks/{track}", tracks::update);
+    route.put("/stations/{station}/tracks/{track}/periods", tracks::set_periods);
     route.delete("/stations/{station}/tracks/{track}", tracks::destroy);
 
     route.get("/stations/{station}/playlists", playlists::index);

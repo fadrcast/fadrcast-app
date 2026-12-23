@@ -2,6 +2,7 @@
 <script lang="ts">
 	import type { Slot, StationDetails, Summary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
+	import Days from '#lib/components/Days.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import { DAYS, hour, minutes } from '#lib/format.ts';
@@ -194,15 +195,7 @@
 						</select>
 						{#if errors.playlist_id}<span class="error">{errors.playlist_id}</span>{/if}
 					</label>
-					<fieldset>
-						<legend>Jours</legend>
-						{#each DAYS as day, index (day)}
-							<label class="day-choice">
-								<input type="checkbox" value={index} bind:group={form.days} /><span>{day.slice(0, 3)}</span>
-							</label>
-						{/each}
-						{#if errors.days}<p class="error">Choisis au moins un jour.</p>{/if}
-					</fieldset>
+					<Days bind:value={form.days} error={errors.days && 'Choisis au moins un jour.'} />
 					<div class="times">
 						<label class="field">
 							<span>Début</span><input class="input" type="time" bind:value={form.starts} required />
@@ -324,41 +317,6 @@
 		height: 2px;
 		background: var(--accent);
 		pointer-events: none;
-	}
-	fieldset {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.35rem;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-	legend {
-		margin-bottom: 0.3rem;
-		font-weight: 550;
-		font-size: 0.9rem;
-	}
-	.day-choice {
-		cursor: pointer;
-	}
-	.day-choice input {
-		position: absolute;
-		opacity: 0;
-	}
-	.day-choice span {
-		display: block;
-		padding: 0.3rem 0.65rem;
-		border: 1px solid var(--line-strong);
-		border-radius: 8px;
-	}
-	.day-choice input:checked + span {
-		border-color: transparent;
-		background: var(--accent);
-		color: var(--accent-ink);
-	}
-	.day-choice input:focus-visible + span {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
 	}
 	.times {
 		display: grid;

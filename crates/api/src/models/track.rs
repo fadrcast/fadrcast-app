@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use fadrcast_engine::Kind;
-use laravel::db::Condition;
+use fadrcast_schedule::Period;
+use laravel::db::{self, Condition, Json};
 use laravel::model::model;
 use laravel::prelude::*;
+use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
 /// A file of the music folder.
@@ -16,6 +18,10 @@ pub struct Track {
     pub path: String,
     #[default]
     pub category: Category,
+    /// When an ad may go on air. Empty: always.
+    #[default]
+    #[cfg_attr(test, ts(as = "Vec<Period>"))]
+    pub periods: Json<Vec<Period>>,
     pub title: String,
     pub artist: Option<String>,
     pub album: Option<String>,
@@ -44,6 +50,19 @@ pub struct Track {
 impl Track {
     pub fn is_playable() -> Condition {
         Self::missing.eq(false) & Self::error.is_null()
+    }
+
+    /// Whether the dates of one of its periods include this day.
+    pub fn is_current(day: Date) -> Condition {
+        db::raw!(
+            "(periods = '[]' OR EXISTS (SELECT 1 FROM json_each(periods)
+             WHERE coalesce(value ->> 'starts_on', '') <= {day} AND coalesce(value ->> 'ends_on', '9999') >= {day}))"
+        )
+        .into()
+    }
+
+    pub fn is_upcoming(day: Date) -> Condition {
+        db::raw!("EXISTS (SELECT 1 FROM json_each(periods) WHERE value ->> 'starts_on' > {day})").into()
     }
 }
 

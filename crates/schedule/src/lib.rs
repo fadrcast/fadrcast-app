@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Decides what goes on air: weekly time slots, and the choice of the next track.
 
+mod period;
+
+pub use period::{Hours, Period, is_open};
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -26,11 +30,7 @@ impl Slot {
     }
 
     pub fn duration(&self) -> u32 {
-        // Midnight is both 0 and 24:00.
-        match (self.ends_at % DAY + DAY - self.starts_at) % DAY {
-            0 => DAY,
-            minutes => minutes,
-        }
+        minutes_between(self.starts_at, self.ends_at)
     }
 
     /// Whether the slot is on air at this minute of the week, counted from Monday midnight.
@@ -46,6 +46,15 @@ impl Slot {
         let contains_a_start =
             |a: &Self, b: &Self| b.days.iter().any(|day| a.covers(u32::from(*day) * DAY + b.starts_at));
         contains_a_start(self, other) || contains_a_start(other, self)
+    }
+}
+
+/// From a time of the day to another one, which is on the next day if it is not after.
+fn minutes_between(starts_at: u32, ends_at: u32) -> u32 {
+    // Midnight is both 0 and 24:00.
+    match (ends_at % DAY + DAY - starts_at) % DAY {
+        0 => DAY,
+        minutes => minutes,
     }
 }
 
