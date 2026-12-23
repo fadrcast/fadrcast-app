@@ -14,9 +14,11 @@ struct FakeEngine {
 }
 
 impl FakeEngine {
-    fn swap_into(app: &Application, failure: Option<fn() -> Error>) {
+    fn swap_into(app: &Application, failure: Option<fn() -> Error>) -> Arc<Self> {
         let engine = Self { failure, status: watch::Sender::default(), events: broadcast::Sender::new(1) };
-        app.swap_as(Arc::new(engine) as Arc<dyn Engine>);
+        let engine = Arc::new(engine);
+        app.swap_as(engine.clone() as Arc<dyn Engine>);
+        engine
     }
 
     fn go(&self, state: EngineState) -> Result<()> {
@@ -51,12 +53,14 @@ impl Engine for FakeEngine {
 #[laravel::test(app = app::testing::create)]
 async fn the_engine_starts_and_stops(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
-    FakeEngine::swap_into(&app, None);
+    let engine = FakeEngine::swap_into(&app, None);
     app.get("/api/engine")
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_json(json!({ "state": "stopped", "message": null }));
+        .assert_json(json!({ "state": "stopped", "message": null, "silent": false }));
+    // Never started: silence is what is expected.
+    app.get("/health/stream").await.assert_ok().assert_json(json!({ "status": "stopped" }));
     app.post("/api/engine/start").acting_as(&admin).await.assert_ok().assert_json(json!({ "state": "running" }));
     app.get("/api/now").acting_as(&admin).await.assert_ok().assert_json(json!({
         "station": { "name": "Test radio", "mount": "/live" },
@@ -66,7 +70,13 @@ async fn the_engine_starts_and_stops(app: Application) -> laravel::Result<()> {
         "stream_url": "http://127.0.0.1:8000/live",
         "listeners": 0,
     }));
+    app.get("/health/stream").await.assert_ok().assert_json(json!({ "status": "on_air" }));
+    engine.status.send_modify(|status| status.silent = true);
+    app.get("/health/stream").await.assert_status(503).assert_json(json!({ "status": "silent" }));
+    engine.status.send_modify(|status| status.state = EngineState::Error);
+    app.get("/health/stream").await.assert_status(503).assert_json(json!({ "status": "down" }));
     app.post("/api/engine/stop").acting_as(&admin).await.assert_ok().assert_json(json!({ "state": "stopped" }));
+    app.get("/health/stream").await.assert_ok().assert_json(json!({ "status": "stopped" }));
     Ok(())
 }
 
@@ -93,5 +103,7 @@ async fn a_failure_of_the_engine_is_explained(app: Application) -> laravel::Resu
         .await
         .assert_status(503)
         .assert_json(json!({ "message": "Icecast does not answer" }));
+    // Nothing was launched: a restart of the server must not launch it either.
+    app.get("/health/stream").await.assert_ok().assert_json(json!({ "status": "stopped" }));
     Ok(())
 }

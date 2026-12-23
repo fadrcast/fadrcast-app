@@ -1,3 +1,4 @@
+use crate::guard;
 use crate::http::auth::{self, admins_only};
 use crate::http::{
     djs, engine, events, history, interface, library, now, playlists, slots, station, statistics, tracks, users,
@@ -10,6 +11,7 @@ use serde_json::json;
 /// Without session.
 pub fn public(route: &mut Router) {
     route.get("/health", health);
+    route.get("/health/stream", guard::health);
     // Everything else is a file or a page of the interface.
     route.fallback(interface::show);
 }

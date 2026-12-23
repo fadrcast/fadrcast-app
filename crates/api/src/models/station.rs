@@ -30,6 +30,10 @@ pub struct Station {
     pub jingle_every: i64,
     #[default]
     pub jingle_unit: JingleUnit,
+    /// Someone put it on air and nobody stopped it since: it goes back there when the server restarts.
+    #[default]
+    #[serde(skip)]
+    pub on_air: bool,
     /// Older listenings are deleted, or about to be: only their figures remain.
     #[serde(skip)]
     pub audience_since: Option<i64>,

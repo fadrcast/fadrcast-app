@@ -6,6 +6,7 @@ mod audience;
 mod autodj;
 mod config;
 mod console;
+mod guard;
 mod http;
 mod library;
 mod models;
@@ -47,13 +48,14 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<laravel::model::Users<models::User>>();
         })
         .with_ticks(|ticks, _| {
-            // The first two run for as long as the server does; the interval is the pause after a failure.
+            // The first three run for as long as the server does; the interval is the pause after a failure.
             ticks.every(3.seconds(), radio::run_engine).name("engine").immediately().when(|host| host.is_server());
             ticks
                 .every(3.seconds(), radio::follow_audience)
                 .name("audience")
                 .immediately()
                 .when(|host| host.is_server());
+            ticks.every(3.seconds(), guard::keep_on_air).name("guard").immediately().when(|host| host.is_server());
             ticks
                 .every(1.hour(), statistics::consolidate)
                 .name("statistics")
