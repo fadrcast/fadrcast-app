@@ -1,6 +1,7 @@
 //! Chooses what goes on air: the schedule, playlists and jingles, one track ahead.
 
 use crate::audience::now;
+use crate::http::now::Next;
 use crate::models::{Dj, Playlist, PlaylistMode, Slot, Station, Track};
 use fadrcast_engine::{Item, Kind, Program};
 use fadrcast_library::Loudness;
@@ -34,12 +35,14 @@ pub struct AutoDj {
     pub inbox: tokio::sync::Mutex<mpsc::Receiver<Request>>,
     /// The last person allowed to go live.
     pub dj: Mutex<Option<Dj>>,
+    /// What comes after the item on air.
+    planned: Mutex<Option<Next>>,
 }
 
 impl Default for AutoDj {
     fn default() -> Self {
         let (outbox, inbox) = mpsc::channel(32);
-        Self { outbox, inbox: inbox.into(), dj: Mutex::default() }
+        Self { outbox, inbox: inbox.into(), dj: Mutex::default(), planned: Mutex::default() }
     }
 }
 
@@ -48,6 +51,16 @@ impl AutoDj {
     pub fn refresh(&self) {
         // When the queue is full, nobody is on air or a refresh is already waiting.
         let _ = self.outbox.try_send(Request::Refresh);
+    }
+
+    pub fn planned(&self) -> Option<Next> {
+        self.planned.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    pub fn set_planned(&self, item: Option<&Item>) {
+        let next =
+            item.map(|item| Next { title: item.title.clone(), artist: item.artist.clone(), kind: item.kind.as_str() });
+        *self.planned.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = next;
     }
 }
 

@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 const MAX_TRACKS: usize = 20_000;
 
 #[laravel::input(fills = Playlist)]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct NewPlaylist {
     #[validate(required, max_length(255), unique(Playlist::name))]
     name: String,
@@ -22,7 +22,7 @@ pub struct NewPlaylist {
 }
 
 #[laravel::input(fills = Playlist)]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct EditPlaylist {
     #[validate(required, max_length(255), unique(Playlist::name, ignore = route))]
     name: Sometimes<String>,
@@ -30,7 +30,7 @@ pub struct EditPlaylist {
 }
 
 #[laravel::input]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct TrackList {
     #[serde(default)]
     track_ids: Vec<i64>,

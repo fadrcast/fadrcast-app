@@ -1,4 +1,4 @@
-use app::testing::create;
+use app::testing::{admin, create};
 use laravel::db::{self, values};
 use laravel::testing::prelude::*;
 
@@ -16,40 +16,55 @@ async fn tracks(titles: &[&str]) -> laravel::Result<()> {
 
 #[laravel::test(app = create)]
 async fn tracks_are_listed_searched_and_corrected(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
     tracks(&["Sunset", "Rain 100%", "Rain"]).await?;
-    app.get("/api/tracks").await.assert_ok().assert_json_count_at("data", 3);
-    app.get("/api/tracks?search=100%25").await.assert_ok().assert_json_count_at("data", 1);
-    app.get("/api/tracks?state=missing").await.assert_ok().assert_json_count_at("data", 0);
+    app.get("/api/tracks").acting_as(&admin).await.assert_ok().assert_json_count_at("data", 3);
+    app.get("/api/tracks?search=100%25").acting_as(&admin).await.assert_ok().assert_json_count_at("data", 1);
+    app.get("/api/tracks?state=missing").acting_as(&admin).await.assert_ok().assert_json_count_at("data", 0);
     app.patch("/api/tracks/1")
+        .acting_as(&admin)
         .json(json!({ "artist": "Kalizo" }))
         .await
         .assert_ok()
         .assert_json(json!({ "title": "Sunset", "artist": "Kalizo", "edited": true }));
-    app.patch("/api/tracks/1").json(json!({ "title": "" })).await.assert_unprocessable().assert_invalid(&["title"]);
-    app.delete("/api/tracks/1").await.assert_status(409);
+    app.patch("/api/tracks/1")
+        .acting_as(&admin)
+        .json(json!({ "title": "" }))
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["title"]);
+    app.delete("/api/tracks/1").acting_as(&admin).await.assert_status(409);
     db::table("tracks").update(values! { missing: true }).await?;
-    app.delete("/api/tracks/1").await.assert_status(204);
-    app.get("/api/tracks/1").await.assert_not_found();
+    app.delete("/api/tracks/1").acting_as(&admin).await.assert_status(204);
+    app.get("/api/tracks/1").acting_as(&admin).await.assert_not_found();
     Ok(())
 }
 
 #[laravel::test(app = create)]
 async fn a_playlist_is_filled_and_reordered(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
     tracks(&["a", "b", "c"]).await?;
     app.post("/api/playlists")
+        .acting_as(&admin)
         .json(json!({ "name": "Night", "mode": "sequential" }))
         .await
         .assert_status(201)
         .assert_json(json!({ "id": 1, "name": "Night", "mode": "sequential" }));
-    app.post("/api/playlists").json(json!({ "name": "Night", "mode": "shuffle" })).await.assert_invalid(&["name"]);
-    app.patch("/api/playlists/1").json(json!({ "name": "Night" })).await.assert_ok();
+    app.post("/api/playlists")
+        .acting_as(&admin)
+        .json(json!({ "name": "Night", "mode": "shuffle" }))
+        .await
+        .assert_invalid(&["name"]);
+    app.patch("/api/playlists/1").acting_as(&admin).json(json!({ "name": "Night" })).await.assert_ok();
     app.put("/api/playlists/1/tracks")
+        .acting_as(&admin)
         .json(json!({ "track_ids": [3, 1] }))
         .await
         .assert_ok()
         .assert_json_path("tracks.0.title", "c")
         .assert_json_path("tracks.1.title", "a");
     app.post("/api/playlists/1/tracks")
+        .acting_as(&admin)
         .json(json!({ "track_ids": [1, 2] }))
         .await
         .assert_ok()
@@ -57,41 +72,65 @@ async fn a_playlist_is_filled_and_reordered(app: Application) -> laravel::Result
         .assert_json_path("tracks.2.title", "b");
     for wrong in [json!([1, 1]), json!([9])] {
         app.put("/api/playlists/1/tracks")
+            .acting_as(&admin)
             .json(json!({ "track_ids": wrong }))
             .await
             .assert_unprocessable()
             .assert_invalid(&["track_ids"]);
     }
     app.get("/api/playlists")
+        .acting_as(&admin)
         .await
         .assert_ok()
         .assert_json_path("0.tracks_count", 3)
         .assert_json_path("0.duration_ms", 180_000);
-    app.get("/api/tracks?outside=1").await.assert_json_count_at("data", 0);
-    app.delete("/api/playlists/1").await.assert_status(204);
+    app.get("/api/tracks?outside=1").acting_as(&admin).await.assert_json_count_at("data", 0);
+    app.delete("/api/playlists/1").acting_as(&admin).await.assert_status(204);
     assert_eq!(db::table("playlist_tracks").count().await?, 0);
     Ok(())
 }
 
 #[laravel::test(app = create)]
-async fn slots_never_overlap(app: Application) {
-    app.post("/api/playlists").json(json!({ "name": "Night", "mode": "shuffle" })).await.assert_status(201);
+async fn slots_never_overlap(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    app.post("/api/playlists")
+        .acting_as(&admin)
+        .json(json!({ "name": "Night", "mode": "shuffle" }))
+        .await
+        .assert_status(201);
     let slot = |days: &[u8], starts_at: u32, ends_at: u32| json!({ "playlist_id": 1, "days": days, "starts_at": starts_at, "ends_at": ends_at });
-    app.post("/api/slots").json(slot(&[6], 1320, 120)).await.assert_status(201).assert_json(json!({ "days": [6] }));
-    app.post("/api/slots").json(slot(&[0], 60, 180)).await.assert_unprocessable().assert_invalid(&["starts_at"]);
-    app.post("/api/slots").json(slot(&[0], 120, 180)).await.assert_status(201);
-    app.put("/api/slots/2").json(slot(&[0], 120, 240)).await.assert_ok();
-    app.put("/api/slots/2").json(slot(&[0], 100, 240)).await.assert_unprocessable();
-    app.post("/api/slots").json(slot(&[7], 0, 10)).await.assert_invalid(&["days"]);
-    app.post("/api/slots").json(slot(&[1], 1440, 10)).await.assert_invalid(&["starts_at"]);
-    app.delete("/api/slots/1").await.assert_status(204);
-    app.get("/api/slots").await.assert_json_count(1);
+    app.post("/api/slots")
+        .acting_as(&admin)
+        .json(slot(&[6], 1320, 120))
+        .await
+        .assert_status(201)
+        .assert_json(json!({ "days": [6] }));
+    app.post("/api/slots")
+        .acting_as(&admin)
+        .json(slot(&[0], 60, 180))
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["starts_at"]);
+    app.post("/api/slots").acting_as(&admin).json(slot(&[0], 120, 180)).await.assert_status(201);
+    app.put("/api/slots/2").acting_as(&admin).json(slot(&[0], 120, 240)).await.assert_ok();
+    app.put("/api/slots/2").acting_as(&admin).json(slot(&[0], 100, 240)).await.assert_unprocessable();
+    app.post("/api/slots").acting_as(&admin).json(slot(&[7], 0, 10)).await.assert_invalid(&["days"]);
+    app.post("/api/slots").acting_as(&admin).json(slot(&[1], 1440, 10)).await.assert_invalid(&["starts_at"]);
+    app.delete("/api/slots/1").acting_as(&admin).await.assert_status(204);
+    app.get("/api/slots").acting_as(&admin).await.assert_json_count(1);
+    Ok(())
 }
 
 #[laravel::test(app = create)]
-async fn the_station_accepts_only_sensible_settings(app: Application) {
-    app.post("/api/playlists").json(json!({ "name": "Jingles", "mode": "shuffle" })).await.assert_status(201);
+async fn the_station_accepts_only_sensible_settings(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    app.post("/api/playlists")
+        .acting_as(&admin)
+        .json(json!({ "name": "Jingles", "mode": "shuffle" }))
+        .await
+        .assert_status(201);
     app.patch("/api/station")
+        .acting_as(&admin)
         .json(json!({ "timezone": "Europe/Paris", "jingle_playlist_id": 1, "crossfade": 5 }))
         .await
         .assert_ok()
@@ -103,26 +142,35 @@ async fn the_station_accepts_only_sensible_settings(app: Application) {
         ("jingle_unit", json!("days")),
         ("playlist_id", json!(9)),
     ] {
-        app.patch("/api/station").json(json!({ field: value })).await.assert_unprocessable().assert_invalid(&[field]);
+        app.patch("/api/station")
+            .acting_as(&admin)
+            .json(json!({ field: value }))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&[field]);
     }
     // Deleting the playlist turns jingles off.
-    app.delete("/api/playlists/1").await.assert_status(204);
-    app.get("/api/station").await.assert_json(json!({ "jingle_playlist_id": null }));
+    app.delete("/api/playlists/1").acting_as(&admin).await.assert_status(204);
+    app.get("/api/station").acting_as(&admin).await.assert_json(json!({ "jingle_playlist_id": null }));
+    Ok(())
 }
 
 #[laravel::test(app = create)]
 async fn a_dj_account_never_shows_its_password(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
     let dj = json!({ "name": "Zoé", "username": "zoe", "password": "a long password" });
-    let answer = app.post("/api/djs").json(dj).await;
+    let answer = app.post("/api/djs").acting_as(&admin).json(dj).await;
     answer.assert_status(201).assert_json(json!({ "username": "zoe", "enabled": true }));
     answer.assert_dont_see("$2");
     let hash = db::table("djs").value::<String>("password").await?.unwrap_or_default();
     assert!(hash.starts_with("$2"), "stored as a hash");
     app.post("/api/djs")
+        .acting_as(&admin)
         .json(json!({ "name": "Zoé", "username": "zoe", "password": "short" }))
         .await
         .assert_invalid(&["username", "password"]);
     app.patch("/api/djs/1")
+        .acting_as(&admin)
         .json(json!({ "enabled": false }))
         .await
         .assert_ok()

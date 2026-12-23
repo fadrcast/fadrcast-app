@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 #[laravel::input(fills = Slot)]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct SlotInput {
     #[validate(required, exists(Playlist::id))]
     playlist_id: i64,

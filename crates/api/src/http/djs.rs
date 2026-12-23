@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::validation::Sometimes;
 
 #[laravel::input(fills = Dj)]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct NewDj {
     #[validate(required, max_length(100))]
     name: String,
@@ -17,7 +17,7 @@ pub struct NewDj {
 }
 
 #[laravel::input(fills = Dj)]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct EditDj {
     #[validate(required, max_length(100))]
     name: Sometimes<String>,

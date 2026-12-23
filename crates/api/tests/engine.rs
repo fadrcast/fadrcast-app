@@ -1,3 +1,4 @@
+use app::testing::admin;
 use async_trait::async_trait;
 use fadrcast_core::{Error, Result};
 use fadrcast_engine::{Engine, EngineEvent, EngineState, EngineStatus};
@@ -48,30 +49,49 @@ impl Engine for FakeEngine {
 }
 
 #[laravel::test(app = app::testing::create)]
-async fn the_engine_starts_and_stops(app: Application) {
+async fn the_engine_starts_and_stops(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
     FakeEngine::swap_into(&app, None);
-    app.get("/api/engine").await.assert_ok().assert_json(json!({ "state": "stopped", "message": null }));
-    app.post("/api/engine/start").await.assert_ok().assert_json(json!({ "state": "running" }));
-    app.get("/api/now").await.assert_ok().assert_json(json!({
+    app.get("/api/engine")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "state": "stopped", "message": null }));
+    app.post("/api/engine/start").acting_as(&admin).await.assert_ok().assert_json(json!({ "state": "running" }));
+    app.get("/api/now").acting_as(&admin).await.assert_ok().assert_json(json!({
         "station": { "name": "Test radio", "mount": "/live" },
         "engine": { "state": "running" },
-        "track": null,
+        "on_air": null,
+        "next": null,
+        "stream_url": "http://127.0.0.1:8000/live",
         "listeners": 0,
     }));
-    app.post("/api/engine/stop").await.assert_ok().assert_json(json!({ "state": "stopped" }));
+    app.post("/api/engine/stop").acting_as(&admin).await.assert_ok().assert_json(json!({ "state": "stopped" }));
+    Ok(())
 }
 
 #[laravel::test(app = app::testing::create)]
-async fn a_second_command_at_the_same_time_is_refused(app: Application) {
+async fn a_second_command_at_the_same_time_is_refused(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
     FakeEngine::swap_into(&app, Some(|| Error::Busy));
     app.post("/api/engine/start")
+        .acting_as(&admin)
+        .header("accept", "application/json")
         .await
         .assert_status(409)
         .assert_json(json!({ "message": "another operation is in progress" }));
+    Ok(())
 }
 
 #[laravel::test(app = app::testing::create)]
-async fn a_failure_of_the_engine_is_explained(app: Application) {
+async fn a_failure_of_the_engine_is_explained(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
     FakeEngine::swap_into(&app, Some(|| Error::Engine("Icecast does not answer".into())));
-    app.post("/api/engine/start").await.assert_status(503).assert_json(json!({ "message": "Icecast does not answer" }));
+    app.post("/api/engine/start")
+        .acting_as(&admin)
+        .header("accept", "application/json")
+        .await
+        .assert_status(503)
+        .assert_json(json!({ "message": "Icecast does not answer" }));
+    Ok(())
 }

@@ -7,7 +7,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 #[laravel::input]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct Upload {
     #[validate(required, max_items(50))]
     files: Vec<UploadedFile>,

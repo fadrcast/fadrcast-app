@@ -3,6 +3,7 @@
 use crate::audience::{Audience, now};
 use crate::autodj::{AutoDj, Planner, Request};
 use crate::config::Radio;
+use crate::http::auth::{nobody_yet, setup_code};
 use crate::library::Library;
 use crate::models::{Dj, Play, Slot, Station};
 use fadrcast_engine::{Engine, EngineEvent, EngineState, Kind, LiquidsoapEngine, TrackStarted};
@@ -16,12 +17,27 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::watch;
 
 pub async fn engine(container: laravel::container::Container) -> laravel::Result<Arc<dyn Engine>> {
     let config = container.config();
     let config = config.section::<Radio>().liquidsoap(&config.app)?;
     let program = container.resolve::<AutoDj>().await?;
     Ok(Arc::new(LiquidsoapEngine::new(config, program)))
+}
+
+/// Beats when something the home screen shows has changed.
+#[derive(Default)]
+pub struct Pulse(watch::Sender<()>);
+
+impl Pulse {
+    pub fn beat(&self) {
+        self.0.send_replace(());
+    }
+
+    pub fn subscribe(&self) -> watch::Receiver<()> {
+        self.0.subscribe()
+    }
 }
 
 /// Resolves when the server is asked to stop.
@@ -39,6 +55,7 @@ pub async fn run_engine(
     engine: Inject<dyn Engine>,
     autodj: Inject<AutoDj>,
     library: Inject<Library>,
+    pulse: Inject<Pulse>,
     radio: Section<Radio>,
 ) -> laravel::Result<()> {
     let station = Station::current().await?;
@@ -51,6 +68,9 @@ pub async fn run_engine(
     let stopping = stopping();
     tokio::pin!(stopping);
     end_play(station.id).await?;
+    if nobody_yet().await? {
+        tracing::warn!(code = setup_code(), "no account yet: open the interface and enter this code");
+    }
     if radio.autostart {
         laravel::task::background({
             let engine = laravel::resolve::<dyn Engine>().await?;
@@ -72,7 +92,9 @@ pub async fn run_engine(
                         tracing::error!(%error, "cannot choose the next track");
                         None
                     });
+                    autodj.set_planned(item.as_ref());
                     let _ = answer.send(item);
+                    pulse.beat();
                 }
                 // Checking a password takes time, on purpose: the next track must not wait for it.
                 Request::Live { user, password, answer } => {
@@ -86,28 +108,37 @@ pub async fn run_engine(
                     engine.refresh();
                 }
             },
-            event = events.recv() => match event {
-                Ok(EngineEvent::Track(track)) => start_play(station.id, track, &autodj).await?,
-                Ok(EngineEvent::LiveStarted) => {
-                    clock.live = true;
-                    start_live(station.id, &autodj).await?;
+            event = events.recv() => {
+                match event {
+                    Ok(EngineEvent::Track(track)) => start_play(station.id, track, &autodj).await?,
+                    Ok(EngineEvent::LiveStarted) => {
+                        clock.live = true;
+                        start_live(station.id, &autodj).await?;
+                    }
+                    Ok(EngineEvent::LiveStopped) => {
+                        clock.live = false;
+                        end_play(station.id).await?;
+                    }
+                    Err(RecvError::Lagged(missed)) => tracing::warn!(missed, "tracks missing from the history"),
+                    Err(RecvError::Closed) => return Ok(()),
                 }
-                Ok(EngineEvent::LiveStopped) => {
-                    clock.live = false;
-                    end_play(station.id).await?;
-                }
-                Err(RecvError::Lagged(missed)) => tracing::warn!(missed, "tracks missing from the history"),
-                Err(RecvError::Closed) => return Ok(()),
-            },
+                pulse.beat();
+            }
             Ok(()) = status.changed() => {
                 let state = status.borrow_and_update().state;
                 if matches!(state, EngineState::Stopped | EngineState::Error) {
                     clock.live = false;
                     planner.reset().await?;
+                    autodj.set_planned(None);
                     end_play(station.id).await?;
+                    pulse.beat();
                 }
             }
-            _ = seconds.tick() => clock.tick(&mut planner, &*engine).await?,
+            _ = seconds.tick() => {
+                if clock.tick(&mut planner, &*engine).await? {
+                    pulse.beat();
+                }
+            }
         }
     }
 }
@@ -121,25 +152,27 @@ struct Clock {
 }
 
 impl Clock {
-    async fn tick(&mut self, planner: &mut Planner, engine: &dyn Engine) -> laravel::Result<()> {
+    /// Returns whether another slot started.
+    async fn tick(&mut self, planner: &mut Planner, engine: &dyn Engine) -> laravel::Result<bool> {
         let minute = now() / 60;
         if minute == self.minute {
-            return Ok(());
+            return Ok(false);
         }
         let first_time = std::mem::replace(&mut self.minute, minute) == 0;
         let station = Station::current().await?;
         let slot = Slot::at(station.id, station.local_minute(now())).await?;
         let before = std::mem::replace(&mut self.slot, slot.as_ref().map(|slot| slot.id));
+        let changed = before != self.slot;
         if self.live {
             // The track prepared before the live waits for its end: the schedule may have moved on.
             if planner.is_outdated().await? {
                 planner.forget_planned().await?;
                 engine.refresh();
             }
-            return Ok(());
+            return Ok(changed);
         }
-        let Some(slot) = slot.filter(|slot| slot.on_time && before != Some(slot.id) && !first_time) else {
-            return Ok(());
+        let Some(slot) = slot.filter(|slot| slot.on_time && changed && !first_time) else {
+            return Ok(changed);
         };
         // The track that follows was already chosen for this slot: its predecessor ends after the start.
         if current_play(station.id).await?.is_some_and(|play| play.playlist_id != Some(slot.playlist_id))
@@ -147,7 +180,7 @@ impl Clock {
         {
             tracing::warn!(%error, "cannot start the slot on time");
         }
-        Ok(())
+        Ok(changed)
     }
 }
 

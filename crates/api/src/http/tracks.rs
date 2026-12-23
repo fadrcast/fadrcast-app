@@ -31,7 +31,7 @@ pub struct Filters {
 }
 
 #[laravel::input(fills = Track)]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct Texts {
     #[validate(required, max_length(255))]
     title: Sometimes<String>,

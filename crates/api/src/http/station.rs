@@ -6,7 +6,7 @@ use laravel::time::tz::TimeZone;
 use laravel::validation::{Sometimes, invalid};
 
 #[laravel::input(fills = Station)]
-#[validate(anyone)]
+#[validate(authenticated)]
 pub struct Settings {
     #[validate(required, max_length(255))]
     name: Sometimes<String>,

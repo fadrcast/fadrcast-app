@@ -2,6 +2,7 @@
 
 use crate::config::{Radio, absolute};
 use crate::models::{ListenerSession, Station};
+use crate::radio::Pulse;
 use fadrcast_engine::IcecastClient;
 use fadrcast_engine::icecast::FeedEvent;
 use fadrcast_stats::country::Countries;
@@ -10,6 +11,7 @@ use fadrcast_stats::sessions::{OpenSession, compare};
 use laravel::db;
 use laravel::model::create;
 use std::net::IpAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How often open sessions are confirmed: the precision of a duration cut by a crash.
@@ -31,6 +33,7 @@ pub struct Audience {
     mount: String,
     hasher: IpHasher,
     countries: Option<Countries>,
+    pulse: Arc<Pulse>,
 }
 
 pub async fn service(container: laravel::container::Container) -> laravel::Result<Audience> {
@@ -45,6 +48,7 @@ pub async fn service(container: laravel::container::Container) -> laravel::Resul
             Some(file) => Some(Countries::open(&absolute(app, file))?),
             None => None,
         },
+        pulse: container.resolve::<Pulse>().await?,
     })
 }
 
@@ -109,6 +113,7 @@ impl Audience {
             user_agent: visitor.user_agent,
         })
         .await?;
+        self.pulse.beat();
         Ok(())
     }
 
@@ -129,6 +134,7 @@ impl Audience {
             )
             .update()
             .await?;
+            self.pulse.beat();
         }
         db::query!(
             "UPDATE listener_sessions SET last_seen_at = {now}

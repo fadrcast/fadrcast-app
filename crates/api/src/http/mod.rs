@@ -1,12 +1,16 @@
+pub mod auth;
 pub mod djs;
 pub mod engine;
+pub mod events;
 pub mod history;
+pub mod interface;
 pub mod library;
 pub mod now;
 pub mod playlists;
 pub mod slots;
 pub mod station;
 pub mod tracks;
+pub mod users;
 
 use fadrcast_core::Error;
 

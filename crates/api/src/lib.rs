@@ -17,6 +17,12 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::time::ToSpan;
 
+/// Only the interface, on the same address, calls the API.
+#[laravel::config::section]
+fn cors() -> laravel::config::cors::Cors {
+    laravel::config::cors::Cors { paths: Vec::new(), ..Default::default() }
+}
+
 laravel::db::migrations!(fn migrations = "database/migrations");
 
 pub fn configure() -> ApplicationBuilder {
@@ -27,13 +33,17 @@ pub fn configure() -> ApplicationBuilder {
             app.singleton(audience::service);
             app.singleton(library::service);
             app.singleton(async |_| laravel::Result::Ok(autodj::AutoDj::default()));
+            app.singleton(async |_| laravel::Result::Ok(radio::Pulse::default()));
         })
         .with_routing(|routing, _| {
-            routing.routes(routes::public).api(routes::api);
+            routing.routes(routes::public).web(routes::api);
         })
         .with_middleware(|middleware, _| {
             // The reverse proxy runs on the same machine: read the client IP and scheme from it.
             middleware.trust_proxies(["127.0.0.1"]);
+        })
+        .with_auth(|auth, _| {
+            auth.session::<laravel::model::Users<models::User>>();
         })
         .with_ticks(|ticks, _| {
             // The first two run for as long as the server does; the interval is the pause after a failure.

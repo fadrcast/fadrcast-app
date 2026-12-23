@@ -5,6 +5,7 @@ mod playlist;
 mod slot;
 mod station;
 mod track;
+mod user;
 
 pub use dj::Dj;
 pub use listener_session::ListenerSession;
@@ -13,3 +14,4 @@ pub use playlist::{Playlist, PlaylistMode, PlaylistTrack};
 pub use slot::Slot;
 pub use station::{JingleUnit, Station};
 pub use track::Track;
+pub use user::{Role, User};

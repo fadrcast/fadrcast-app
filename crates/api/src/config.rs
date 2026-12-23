@@ -40,6 +40,9 @@ pub struct Radio {
     pub icecast_bind: String,
     #[env("ICECAST_MOUNT", default = "/live")]
     pub icecast_mount: String,
+    /// Address of the stream for listeners, when it is not the one above: behind a reverse proxy, for instance.
+    #[env("STREAM_URL")]
+    pub stream_url: Option<String>,
     #[env("ICECAST_SOURCE_PASSWORD", required)]
     pub icecast_source_password: String,
     #[env("ICECAST_ADMIN_PASSWORD", required)]
@@ -113,6 +116,13 @@ impl Radio {
             },
             start_timeout: Duration::from_secs(self.start_timeout.as_secs()),
         })
+    }
+
+    /// Where listeners find the stream.
+    pub fn stream_url(&self) -> String {
+        self.stream_url
+            .clone()
+            .unwrap_or_else(|| format!("http://{}:{}{}", self.icecast_host, self.icecast_port, self.icecast_mount))
     }
 
     pub fn media(&self, app: &App) -> PathBuf {
