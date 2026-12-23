@@ -11,8 +11,18 @@ fadrcast-core.workspace = true
 fadrcast-engine.workspace = true
 fadrcast-stats.workspace = true
 laravel-rust.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+tracing.workspace = true
+
+# Laravel Rust only discovers commands, settings and services in a library of this name.
+[lib]
+name = "app"
 
 [[bin]]
 name = "fadrcast"
 path = "src/main.rs"
+
+[dev-dependencies]
+async-trait.workspace = true

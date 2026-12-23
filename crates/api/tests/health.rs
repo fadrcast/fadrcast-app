@@ -1,4 +1,4 @@
-use fadrcast_api::testing::create;
+use app::testing::create;
 use laravel::db;
 use laravel::testing::prelude::*;
 
