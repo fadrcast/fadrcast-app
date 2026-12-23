@@ -1,6 +1,9 @@
 use crate::config::Radio;
+use fadrcast_schedule::JingleRule;
 use laravel::model::{create, model};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 /// A radio station: one stream.
 #[model]
@@ -12,8 +15,29 @@ pub struct Station {
     /// IANA name of its time zone, such as `Europe/Paris`.
     #[default]
     pub timezone: String,
+    /// What plays outside of the schedule. Without it, the whole library.
+    pub playlist_id: Option<i64>,
+    /// Seconds of mix between two tracks.
+    #[default]
+    pub crossfade: f64,
+    /// Play every track at the same loudness.
+    #[default]
+    pub normalize: bool,
+    /// Without it, no jingle.
+    pub jingle_playlist_id: Option<i64>,
+    #[default]
+    pub jingle_every: i64,
+    #[default]
+    pub jingle_unit: JingleUnit,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum JingleUnit {
+    Tracks,
+    Minutes,
 }
 
 impl Station {
@@ -21,7 +45,43 @@ impl Station {
     pub async fn current() -> laravel::Result<Self> {
         let config = laravel::config();
         let radio = config.section::<Radio>();
-        Self::first_or_create(Self::mount.eq(&radio.icecast_mount), create!(Station { name: &radio.station_name, .. }))
-            .await
+        Self::first_or_create(
+            Self::mount.eq(&radio.icecast_mount),
+            create!(Station { name: &radio.station_name, timezone: &radio.station_timezone, .. }),
+        )
+        .await
+    }
+
+    pub fn jingle_rule(&self) -> JingleRule {
+        match (self.jingle_playlist_id, self.jingle_unit) {
+            (None, _) => JingleRule::Never,
+            (Some(_), JingleUnit::Tracks) => JingleRule::EveryTracks(self.jingle_every),
+            (Some(_), JingleUnit::Minutes) => JingleRule::EveryMinutes(self.jingle_every),
+        }
+    }
+
+    /// Minute of the week at this Unix time, for whoever lives in the time zone of the station.
+    pub fn local_minute(&self, at: i64) -> u32 {
+        let at = Timestamp::from_second(at).unwrap_or_default();
+        // The name was checked when it was saved, unless it comes from the environment.
+        let local = at.in_tz(&self.timezone).or_else(|_| at.in_tz("UTC")).expect("UTC always exists");
+        let day = local.weekday().to_monday_zero_offset();
+        fadrcast_schedule::minute_of_week(day as u8, local.hour() as u32, local.minute() as u32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use laravel::Application;
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn the_schedule_follows_daylight_saving_time(_app: Application) -> laravel::Result<()> {
+        let mut station = Station::current().await?;
+        station.timezone = "Europe/Paris".into();
+        // Monday 2026-03-23 and Monday 2026-03-30, both at 08:00 UTC, before and after the change of hour.
+        assert_eq!(station.local_minute(1_774_252_800), 9 * 60);
+        assert_eq!(station.local_minute(1_774_252_800 + 7 * 86_400), 10 * 60);
+        Ok(())
     }
 }

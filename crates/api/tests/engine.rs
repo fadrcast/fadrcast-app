@@ -35,6 +35,10 @@ impl Engine for FakeEngine {
     async fn stop(&self) -> Result<()> {
         self.go(EngineState::Stopped)
     }
+    async fn skip(&self) -> Result<()> {
+        self.go(self.status.borrow().state)
+    }
+    fn refresh(&self) {}
     fn status(&self) -> watch::Receiver<EngineStatus> {
         self.status.subscribe()
     }

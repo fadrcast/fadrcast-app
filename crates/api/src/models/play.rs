@@ -1,10 +1,14 @@
 use laravel::model::model;
 
-/// A track that went on air.
+/// Something that went on air.
 #[model]
 pub struct Play {
     pub id: i64,
     pub station_id: i64,
+    pub track_id: Option<i64>,
+    pub playlist_id: Option<i64>,
+    /// `music`, `jingle` or `live`.
+    pub kind: String,
     pub title: String,
     pub artist: Option<String>,
     #[serde(skip)]

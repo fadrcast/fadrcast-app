@@ -1,7 +1,7 @@
 //! Settings of the radio, read from the environment.
 
 use fadrcast_core::Error;
-use fadrcast_engine::{IcecastConfig, LiquidsoapConfig};
+use fadrcast_engine::{IcecastConfig, LiquidsoapConfig, LiveConfig};
 use laravel::config::Section;
 use laravel::config::app::App;
 use laravel::time::ExactDuration;
@@ -13,6 +13,9 @@ pub struct Radio {
     /// Name of the station created at the first start.
     #[env("STATION_NAME", default = "Fadrcast")]
     pub station_name: String,
+    /// Its time zone. Both can be changed later in the settings of the station.
+    #[env("STATION_TIMEZONE", default = "UTC")]
+    pub station_timezone: String,
     /// Folder of the files generated for Liquidsoap and Icecast.
     #[env("DATA_PATH", default = "data")]
     pub data: PathBuf,
@@ -46,6 +49,15 @@ pub struct Radio {
     pub icecast_trusted_proxies: Vec<String>,
     #[env("ICECAST_MAX_LISTENERS", default = 100)]
     pub icecast_max_listeners: u32,
+    /// Port where DJs connect to take the air live. Without it, there is no live.
+    #[env("LIVE_PORT")]
+    pub live_port: Option<u16>,
+    /// Address the live port listens on.
+    #[env("LIVE_BIND", default = "127.0.0.1")]
+    pub live_bind: String,
+    /// Mount point DJs type in their streaming software.
+    #[env("LIVE_MOUNT", default = "/dj")]
+    pub live_mount: String,
     /// Country database in the MMDB format.
     #[env("GEOIP_DATABASE")]
     pub geoip_database: Option<PathBuf>,
@@ -53,10 +65,7 @@ pub struct Radio {
 
 impl Radio {
     pub fn icecast(&self) -> fadrcast_core::Result<IcecastConfig> {
-        let mount = &self.icecast_mount;
-        if !mount.starts_with('/') || mount.len() < 2 || mount.contains(|c: char| c.is_whitespace() || c == '?') {
-            return Err(Error::Config(format!("ICECAST_MOUNT is `{mount}`: expected something like `/live`")));
-        }
+        let mount = valid_mount("ICECAST_MOUNT", &self.icecast_mount)?;
         if self.icecast_source_password == self.icecast_admin_password {
             return Err(Error::Config("ICECAST_SOURCE_PASSWORD and ICECAST_ADMIN_PASSWORD must be different".into()));
         }
@@ -73,7 +82,7 @@ impl Radio {
             host: self.icecast_host.clone(),
             port: self.icecast_port,
             bind: self.icecast_bind.clone(),
-            mount: mount.clone(),
+            mount,
             station_name: self.station_name.clone(),
             source_password: self.icecast_source_password.clone(),
             admin_password: self.icecast_admin_password.clone(),
@@ -92,10 +101,22 @@ impl Radio {
         Ok(LiquidsoapConfig {
             command,
             data: absolute(app, &self.data),
-            media: absolute(app, &self.media),
+            media: self.media(app),
             icecast: self.icecast()?,
+            live: match self.live_port {
+                Some(port) => Some(LiveConfig {
+                    bind: self.live_bind.clone(),
+                    port,
+                    mount: valid_mount("LIVE_MOUNT", &self.live_mount)?,
+                }),
+                None => None,
+            },
             start_timeout: Duration::from_secs(self.start_timeout.as_secs()),
         })
+    }
+
+    pub fn media(&self, app: &App) -> PathBuf {
+        absolute(app, &self.media)
     }
 
     pub fn icecast_file(&self, app: &App) -> PathBuf {
@@ -107,4 +128,11 @@ impl Radio {
 pub fn absolute(app: &App, path: &Path) -> PathBuf {
     let path = app.base_path.join(path);
     std::path::absolute(&path).unwrap_or(path)
+}
+
+fn valid_mount(name: &str, mount: &str) -> fadrcast_core::Result<String> {
+    if !mount.starts_with('/') || mount.len() < 2 || mount.contains(|c: char| c.is_whitespace() || c == '?') {
+        return Err(Error::Config(format!("{name} is `{mount}`: expected something like `/live`")));
+    }
+    Ok(mount.to_owned())
 }

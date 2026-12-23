@@ -9,7 +9,11 @@ license.workspace = true
 [dependencies]
 fadrcast-core.workspace = true
 fadrcast-engine.workspace = true
+fadrcast-library.workspace = true
+fadrcast-schedule.workspace = true
 fadrcast-stats.workspace = true
+async-trait.workspace = true
+fastrand.workspace = true
 laravel-rust.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -23,6 +27,3 @@ name = "app"
 [[bin]]
 name = "fadrcast"
 path = "src/main.rs"
-
-[dev-dependencies]
-async-trait.workspace = true

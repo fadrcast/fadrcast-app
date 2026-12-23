@@ -1,5 +1,12 @@
+pub mod djs;
 pub mod engine;
+pub mod history;
+pub mod library;
 pub mod now;
+pub mod playlists;
+pub mod slots;
+pub mod station;
+pub mod tracks;
 
 use fadrcast_core::Error;
 

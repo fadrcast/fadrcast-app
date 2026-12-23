@@ -1,0 +1,193 @@
+use crate::autodj::AutoDj;
+use crate::models::{Playlist, PlaylistMode, PlaylistTrack, Station, Track};
+use laravel::db;
+use laravel::http::Created;
+use laravel::http::NoContent;
+use laravel::model::{create, row, update};
+use laravel::prelude::*;
+use laravel::validation::{Sometimes, invalid};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+
+/// More would make every change of the list slow.
+const MAX_TRACKS: usize = 20_000;
+
+#[laravel::input(fills = Playlist)]
+#[validate(anyone)]
+pub struct NewPlaylist {
+    #[validate(required, max_length(255), unique(Playlist::name))]
+    name: String,
+    #[validate(required)]
+    mode: PlaylistMode,
+}
+
+#[laravel::input(fills = Playlist)]
+#[validate(anyone)]
+pub struct EditPlaylist {
+    #[validate(required, max_length(255), unique(Playlist::name, ignore = route))]
+    name: Sometimes<String>,
+    mode: Sometimes<PlaylistMode>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct TrackList {
+    #[serde(default)]
+    track_ids: Vec<i64>,
+}
+
+#[derive(Serialize)]
+pub struct Summary {
+    #[serde(flatten)]
+    playlist: Playlist,
+    tracks_count: i64,
+    /// Tracks that cannot play: file gone or unreadable.
+    unplayable_count: i64,
+    duration_ms: i64,
+}
+
+#[derive(Serialize)]
+pub struct Details {
+    #[serde(flatten)]
+    playlist: Playlist,
+    tracks: Vec<Track>,
+}
+
+#[derive(db::FromRow)]
+struct Totals {
+    playlist_id: i64,
+    tracks: i64,
+    unplayable: i64,
+    duration_ms: i64,
+}
+
+pub async fn index() -> laravel::Result<Json<Vec<Summary>>> {
+    let station = Station::current().await?;
+    let playlists =
+        Playlist::query().filter(Playlist::station_id.eq(station.id)).order_by(Playlist::name.asc()).get().await?;
+    let totals = db::query!(
+        "SELECT playlist_id, COUNT(*) AS tracks, SUM(missing OR error IS NOT NULL) AS unplayable,
+         SUM(duration_ms) AS duration_ms
+         FROM playlist_tracks JOIN tracks ON tracks.id = track_id GROUP BY playlist_id"
+    )
+    .select_as::<Totals>()
+    .await?;
+    let totals: HashMap<_, _> = totals.into_iter().map(|totals| (totals.playlist_id, totals)).collect();
+    let summary = |playlist: Playlist| {
+        let totals = totals.get(&playlist.id);
+        Summary {
+            tracks_count: totals.map_or(0, |totals| totals.tracks),
+            unplayable_count: totals.map_or(0, |totals| totals.unplayable),
+            duration_ms: totals.map_or(0, |totals| totals.duration_ms),
+            playlist,
+        }
+    };
+    Ok(Json(playlists.into_iter().map(summary).collect()))
+}
+
+pub async fn store(Valid(input): Valid<NewPlaylist>) -> laravel::Result<Created<Playlist>> {
+    let station = Station::current().await?;
+    Ok(Created(create!(Playlist { station_id: station.id, ..input }).await?))
+}
+
+pub async fn show(playlist: Playlist) -> laravel::Result<Json<Details>> {
+    let id = playlist.id;
+    let tracks = db::query!(
+        "SELECT tracks.* FROM tracks JOIN playlist_tracks ON track_id = tracks.id
+         WHERE playlist_id = {id} ORDER BY position"
+    )
+    .select_as::<Track>()
+    .await?;
+    Ok(Json(Details { playlist, tracks }))
+}
+
+pub async fn update(
+    autodj: Inject<AutoDj>,
+    mut playlist: Playlist,
+    Valid(input): Valid<EditPlaylist>,
+) -> laravel::Result<Json<Playlist>> {
+    update!(playlist { ..input }).await?;
+    autodj.refresh();
+    Ok(Json(playlist))
+}
+
+/// Its slots go with it; the settings of the station that used it are emptied.
+pub async fn destroy(autodj: Inject<AutoDj>, playlist: Playlist) -> laravel::Result<NoContent> {
+    playlist.delete().await?;
+    autodj.refresh();
+    Ok(NoContent)
+}
+
+/// Set the whole list, in this order.
+pub async fn replace_tracks(
+    autodj: Inject<AutoDj>,
+    playlist: Playlist,
+    Valid(input): Valid<TrackList>,
+) -> laravel::Result<Json<Details>> {
+    write_tracks(&playlist, input.track_ids).await?;
+    autodj.refresh();
+    show(playlist).await
+}
+
+/// Add tracks at the end. Those already in the playlist stay where they are.
+pub async fn add_tracks(
+    autodj: Inject<AutoDj>,
+    playlist: Playlist,
+    Valid(input): Valid<TrackList>,
+) -> laravel::Result<Json<Details>> {
+    let mut ids = track_ids(playlist.id).await?;
+    let present: HashSet<_> = ids.iter().copied().collect();
+    ids.extend(input.track_ids.into_iter().filter(|id| !present.contains(id)));
+    write_tracks(&playlist, ids).await?;
+    autodj.refresh();
+    show(playlist).await
+}
+
+async fn track_ids(playlist_id: i64) -> laravel::Result<Vec<i64>> {
+    let tracks = PlaylistTrack::query()
+        .filter(PlaylistTrack::playlist_id.eq(playlist_id))
+        .order_by(PlaylistTrack::position.asc())
+        .get()
+        .await?;
+    Ok(tracks.into_iter().map(|track| track.track_id).collect())
+}
+
+async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()> {
+    if ids.len() > MAX_TRACKS {
+        invalid!(track_ids => format!("A playlist holds up to {MAX_TRACKS} tracks."));
+    }
+    if ids.iter().collect::<HashSet<_>>().len() != ids.len() {
+        invalid!(track_ids => "The same track is there twice.");
+    }
+    let mut known = 0;
+    for ids in ids.chunks(1000) {
+        known += Track::query().filter(Track::id.is_in(ids.to_vec())).count().await?;
+    }
+    if known != ids.len() as u64 {
+        invalid!(track_ids => "One of the tracks does not exist.");
+    }
+    let id = playlist.id;
+    db::transaction(async |_| {
+        // Go on after the last track that played, wherever it is now.
+        let last = db::query!(
+            "SELECT track_id FROM playlist_tracks JOIN playlists ON playlists.id = playlist_id
+             WHERE playlist_id = {id} AND position = cursor"
+        )
+        .scalar::<i64>()
+        .await?;
+        PlaylistTrack::query().filter(PlaylistTrack::playlist_id.eq(id)).delete().await?;
+        for (chunk, ids) in ids.chunks(1000).enumerate() {
+            let rows = ids.iter().enumerate().map(|(index, track_id)| {
+                let position = (chunk * 1000 + index) as i64;
+                row!(PlaylistTrack { playlist_id: id, track_id: *track_id, position })
+            });
+            PlaylistTrack::insert(rows).await?;
+        }
+        if let Some(position) = last.and_then(|last| ids.iter().position(|id| *id == last)) {
+            let position = position as i64;
+            db::query!("UPDATE playlists SET cursor = {position} WHERE id = {id}").update().await?;
+        }
+        Ok(())
+    })
+    .await
+}
