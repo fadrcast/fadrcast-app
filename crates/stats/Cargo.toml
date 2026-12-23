@@ -3,6 +3,7 @@ name = "fadrcast-stats"
 description = "Listener statistics: raw events to audience aggregates"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]

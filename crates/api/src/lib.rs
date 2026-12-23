@@ -1,35 +1,15 @@
-//! HTTP API: REST routes backed by SQLite.
+//! HTTP API: a Laravel Rust application backed by SQLite.
+//!
+//! Only this crate depends on the framework; `core`, `engine` and `stats` stay independent of it.
 
-use axum::{routing::get, Json, Router};
-use serde_json::{json, Value};
-use sqlx::SqlitePool;
+mod routes;
+pub mod testing;
 
-#[derive(Clone)]
-pub struct AppState {
-    pub db: SqlitePool,
-}
+use laravel::Application;
+use laravel::foundation::ApplicationBuilder;
 
-pub fn router(state: AppState) -> Router {
-    Router::new().route("/health", get(health)).with_state(state)
-}
-
-async fn health() -> Json<Value> {
-    Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::{body::Body, http::Request};
-    use tower::ServiceExt;
-
-    #[tokio::test]
-    async fn health_is_ok() {
-        let db = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        let res = router(AppState { db })
-            .oneshot(Request::get("/health").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(res.status(), 200);
-    }
+pub fn configure() -> ApplicationBuilder {
+    Application::configure().with_routing(|routing, _| {
+        routing.routes(routes::routes);
+    })
 }
