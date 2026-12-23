@@ -4,6 +4,7 @@
 
 mod audience;
 mod autodj;
+mod backup;
 mod config;
 mod console;
 mod guard;
@@ -56,6 +57,7 @@ pub fn configure() -> ApplicationBuilder {
                 .immediately()
                 .when(|host| host.is_server());
             ticks.every(3.seconds(), guard::keep_on_air).name("guard").immediately().when(|host| host.is_server());
+            ticks.every(1.hour(), backup::daily).name("backup").immediately().when(|host| host.is_server());
             ticks
                 .every(1.hour(), statistics::consolidate)
                 .name("statistics")

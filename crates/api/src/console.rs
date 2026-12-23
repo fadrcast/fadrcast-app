@@ -14,6 +14,22 @@ pub async fn icecast_config(radio: Section<Radio>, app: Section<App>, console: &
     Ok(())
 }
 
+/// Write a copy of the database, even while the server runs.
+#[command("backup")]
+pub async fn backup(
+    /// File to create.
+    file: String,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let file = std::path::absolute(file)?;
+    if file.exists() {
+        return Err(laravel::Error::msg(format!("{} already exists", file.display())));
+    }
+    crate::backup::copy_to(&file).await?;
+    console.success(format!("{} written.", file.display()));
+    Ok(())
+}
+
 /// Create an administrator, or give an account a new password.
 #[command("admin:password")]
 pub async fn admin_password(
