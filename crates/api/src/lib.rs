@@ -41,9 +41,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing.routes(routes::public).web(routes::api);
         })
-        .with_middleware(|middleware, _| {
-            // The reverse proxy runs on the same machine: read the client IP and scheme from it.
-            middleware.trust_proxies(["127.0.0.1"]);
+        .with_middleware(|middleware, config| {
+            // Read the client IP and scheme from them.
+            middleware.trust_proxies(&config.section::<config::Radio>().trusted_proxies);
         })
         .with_auth(|auth, _| {
             auth.session::<laravel::model::Users<models::User>>();

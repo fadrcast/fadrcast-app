@@ -53,9 +53,9 @@ pub struct Radio {
     pub icecast_source_password: String,
     #[env("ICECAST_ADMIN_PASSWORD", required)]
     pub icecast_admin_password: String,
-    /// Reverse proxies in front of Icecast that give the address of listeners.
-    #[env("ICECAST_TRUSTED_PROXIES", separator = ",")]
-    pub icecast_trusted_proxies: Vec<String>,
+    /// Reverse proxies in front of the server and of Icecast: they alone may give the address of someone else.
+    #[env("TRUSTED_PROXIES", separator = ",", default = vec!["127.0.0.1".into()])]
+    pub trusted_proxies: Vec<String>,
     #[env("ICECAST_MAX_LISTENERS", default = 100)]
     pub icecast_max_listeners: u32,
     /// Port where DJs connect to take the air live. Without it, there is no live.
@@ -81,12 +81,21 @@ impl Radio {
         if self.icecast_source_password == self.icecast_admin_password {
             return Err(Error::Config("ICECAST_SOURCE_PASSWORD and ICECAST_ADMIN_PASSWORD must be different".into()));
         }
+        for (name, password) in [
+            ("ICECAST_SOURCE_PASSWORD", &self.icecast_source_password),
+            ("ICECAST_ADMIN_PASSWORD", &self.icecast_admin_password),
+        ] {
+            // The first ones anybody tries.
+            if ["", "changeme", "hackme", "password"].contains(&password.trim().to_lowercase().as_str()) {
+                return Err(Error::Config(format!("{name} is known to everyone: choose another one")));
+            }
+        }
         let trusted_proxies = self
-            .icecast_trusted_proxies
+            .trusted_proxies
             .iter()
             .map(|proxy| {
                 proxy.trim().parse().map_err(|_| {
-                    Error::Config(format!("ICECAST_TRUSTED_PROXIES contains `{proxy}`, which is not an IP address"))
+                    Error::Config(format!("TRUSTED_PROXIES contains `{proxy}`, which is not an IP address"))
                 })
             })
             .collect::<fadrcast_core::Result<_>>()?;
@@ -163,4 +172,21 @@ fn valid_mount(name: &str, mount: &str) -> fadrcast_core::Result<String> {
         return Err(Error::Config(format!("{name} is `{mount}`: expected something like `/live`")));
     }
     Ok(mount.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use laravel::Application;
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn icecast_refuses_the_passwords_everyone_tries(_app: Application) -> laravel::Result<()> {
+        let mut radio = (*laravel::config().section::<Radio>()).clone();
+        assert_eq!(radio.icecast()?.trusted_proxies, ["127.0.0.1".parse::<std::net::IpAddr>().unwrap()]);
+        for password in ["", "changeme", "HackMe"] {
+            radio.icecast_admin_password = password.into();
+            assert!(radio.icecast().unwrap_err().to_string().contains("ICECAST_ADMIN_PASSWORD is known"), "{password}");
+        }
+        Ok(())
+    }
 }
