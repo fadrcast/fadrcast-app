@@ -908,6 +908,7 @@ name = "fadrcast-stats"
 version = "0.1.0"
 dependencies = [
  "fadrcast-core",
+ "fastrand",
  "hmac",
  "maxminddb",
  "serde",

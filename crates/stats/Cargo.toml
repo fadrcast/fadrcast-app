@@ -12,3 +12,6 @@ hmac.workspace = true
 maxminddb.workspace = true
 serde.workspace = true
 sha2.workspace = true
+
+[dev-dependencies]
+fastrand.workspace = true
