@@ -17,7 +17,7 @@ xsrf() { awk '$6 == "XSRF-TOKEN" { print $7 }' cookies.txt | sed 's/%3D/=/g; s/%
 curl -sc cookies.txt -o /dev/null $url/session
 curl -sb cookies.txt -c cookies.txt -H "X-XSRF-TOKEN: $(xsrf)" -H "Origin: ${url%/api}" \
   --json "{\"email\": \"vous@example.com\", \"password\": \"$PASSWORD\"}" $url/session
-curl -sb cookies.txt $url/now
+curl -sb cookies.txt $url/stations/1/now
 ```
 
 ## Erreurs
@@ -27,8 +27,9 @@ Une erreur contient toujours `message`, en anglais. Une saisie refusée (422) aj
 | Code | Sens |
 |---|---|
 | 401 | pas de session |
-| 403 | réservé aux administrateurs |
-| 409 | une autre opération est en cours |
+| 403 | votre rôle ne le permet pas |
+| 404 | n'existe pas, ou appartient à une autre équipe |
+| 409 | une autre opération est en cours, ou une règle l'interdit |
 | 419 | jeton `X-XSRF-TOKEN` absent ou périmé |
 | 422 | saisie refusée |
 | 429 | trop d'essais de connexion |
@@ -39,10 +40,13 @@ Une erreur contient toujours `message`, en anglais. Une saisie refusée (422) aj
 | Requête | Rôle |
 |---|---|
 | `GET /health` | le serveur répond, et sa version |
-| `GET /health/stream` | 200 si la station est à l'antenne ou arrêtée volontairement, 503 si elle devrait s'entendre |
-| `GET /api/session` | qui est connecté, et si le premier compte reste à créer |
+| `GET /health/stream` | 200 si chaque station est à l'antenne ou arrêtée volontairement, 503 si l'une devrait s'entendre |
+| `GET /health/stream/{station}` | la même chose pour une station |
+| `GET /api/session` | qui est connecté, ses équipes et leurs stations, et si le premier compte reste à créer |
 | `POST /api/session` | se connecter : `email`, `password`, `remember` |
 | `POST /api/setup` | créer le premier compte, avec le `code` du journal |
+| `GET /api/invitations/{token}` | ce que propose une invitation |
+| `POST /api/invitations/{token}/account` | créer un compte et rejoindre l'équipe : `name`, `email`, `password` |
 
 ## Pour tous les comptes
 
@@ -50,31 +54,57 @@ Une erreur contient toujours `message`, en anglais. Une saisie refusée (422) aj
 |---|---|
 | `DELETE /api/session` | se déconnecter |
 | `PUT /api/password` | changer son mot de passe : `current_password`, `password` |
-| `GET /api/now` | antenne, morceau en cours et suivant, créneau, nombre d'auditeurs |
-| `GET /api/events` | la même chose à chaque changement (server-sent events) |
-| `GET /api/history` | morceaux passés, par pages |
-| `GET /api/engine` | état du flux |
-| `POST /api/engine/skip` | passer au morceau suivant |
-| `GET /api/tracks` | bibliothèque : `search`, `state`, `outside`, `sort`, `descending`, `page`, `per_page` |
-| `GET`, `PATCH`, `DELETE /api/tracks/{id}` | un morceau : `title`, `artist`, `album`, `genre` |
-| `GET`, `POST /api/library/scan` | état de l'analyse du dossier, ou en lancer une |
-| `POST /api/library/files` | envoyer des fichiers audio, 500 Mo au plus par requête |
-| `GET`, `POST /api/playlists` | playlists ; en créer une : `name`, `mode` |
-| `GET`, `PATCH`, `DELETE /api/playlists/{id}` | une playlist |
-| `PUT`, `POST /api/playlists/{id}/tracks` | remplacer sa liste, ou y ajouter : `track_ids` |
-| `GET`, `POST /api/slots` | planning ; ajouter un créneau : `playlist_id`, `days`, `starts_at`, `ends_at`, `on_time` |
-| `PUT`, `DELETE /api/slots/{id}` | un créneau |
-| `GET /api/station` | réglages de la station |
-| `GET /api/statistics` | audience : `from`, `to`, `unit` |
-| `GET /api/statistics/programming` | morceaux, playlists et créneaux : `from`, `to` |
+| `GET`, `POST /api/teams` | ses équipes ; en créer une : `name` |
+| `POST /api/invitations/{token}` | rejoindre une équipe |
 
-Dans un créneau, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
-
-## Pour les administrateurs
+## Pour les membres d'une équipe
 
 | Requête | Rôle |
 |---|---|
-| `POST /api/engine/start`, `/stop` | mettre à l'antenne, couper |
-| `PATCH /api/station` | régler la station |
-| `/api/djs` | DJ |
+| `GET /api/teams/{team}` | membres, et invitations en attente pour les administrateurs |
+| `DELETE /api/teams/{team}/membership` | quitter l'équipe |
+
+Les adresses suivantes commencent par `/api/stations/{station}` :
+
+| Requête | Rôle |
+|---|---|
+| `GET` | réglages de la station, adresse du flux, accès des DJ |
+| `GET /now` | antenne, morceau en cours et suivant, créneau, nombre d'auditeurs |
+| `GET /events` | la même chose à chaque changement (server-sent events) |
+| `GET /history` | morceaux passés, par pages |
+| `GET /engine` | état du flux |
+| `POST /engine/skip` | passer au morceau suivant |
+| `GET /tracks` | bibliothèque : `search`, `state`, `outside`, `sort`, `descending`, `page`, `per_page` |
+| `GET`, `PATCH`, `DELETE /tracks/{id}` | un morceau : `title`, `artist`, `album`, `genre` |
+| `GET`, `POST /library/scan` | état de l'analyse du dossier, ou en lancer une |
+| `POST /library/files` | envoyer des fichiers audio, 500 Mo au plus par requête |
+| `GET`, `POST /playlists` | playlists ; en créer une : `name`, `mode` |
+| `GET`, `PATCH`, `DELETE /playlists/{id}` | une playlist |
+| `PUT`, `POST /playlists/{id}/tracks` | remplacer sa liste, ou y ajouter : `track_ids` |
+| `GET`, `POST /slots` | planning ; ajouter un créneau : `playlist_id`, `days`, `starts_at`, `ends_at`, `on_time` |
+| `PUT`, `DELETE /slots/{id}` | un créneau |
+| `GET /statistics` | audience : `from`, `to`, `unit` |
+| `GET /statistics/programming` | morceaux, playlists et créneaux : `from`, `to` |
+
+Dans un créneau, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
+
+## Pour les administrateurs d'une équipe
+
+| Requête | Rôle |
+|---|---|
+| `PATCH /api/teams/{team}` | renommer |
+| `PATCH`, `DELETE /api/teams/{team}/members/{member}` | changer un `role` (`owner`, `admin`, `editor`), retirer quelqu'un |
+| `POST /api/teams/{team}/invitations` | inviter : `role`. Le `token` du lien n'est donné qu'une fois |
+| `DELETE /api/teams/{team}/invitations/{invitation}` | annuler une invitation |
+| `POST /api/teams/{team}/stations` | ouvrir une station : `name`, `timezone`, `mount` |
+| `PATCH`, `DELETE /api/stations/{station}` | régler, supprimer une station |
+| `POST /api/stations/{station}/engine/start`, `/stop` | mettre à l'antenne, couper |
+| `/api/stations/{station}/djs` | DJ |
+
+Supprimer une équipe (`DELETE /api/teams/{team}`) est réservé aux propriétaires.
+
+## Pour l'administrateur du serveur
+
+| Requête | Rôle |
+|---|---|
 | `/api/users` | comptes de l'interface |

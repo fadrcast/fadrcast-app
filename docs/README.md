@@ -8,6 +8,7 @@ Installer une station :
 
 S'en servir :
 
+- [Équipes et stations](stations.md) : les rôles, les invitations, plusieurs radios sur un serveur.
 - [Prendre l'antenne en direct](direct.md) avec BUTT, Mixxx ou un autre logiciel.
 - [Exploiter la station](exploitation.md) : sauvegarde, restauration, mise à jour, alertes, pannes courantes.
 

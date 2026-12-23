@@ -4,7 +4,7 @@ Une personne autorisée peut interrompre le programme avec un logiciel de diffus
 
 ## Autoriser quelqu'un
 
-Dans **Réglages**, un administrateur ajoute un DJ : un nom, un identifiant et un mot de passe. Ce compte ne donne pas accès à l'interface.
+Dans **Réglages**, un administrateur de l'équipe ajoute un DJ : un nom, un identifiant et un mot de passe. Ce compte ne vaut que pour cette station et ne donne pas accès à l'interface.
 
 Il faut aussi que le port des directs soit ouvert à cette personne :
 
@@ -20,7 +20,7 @@ Ce port n'est pas chiffré : le mot de passe y passe en clair. Donnez à chacun 
 | Type de serveur | Icecast 2 |
 | Adresse | celle du serveur, sans `https://` |
 | Port | `8005` |
-| Point de montage | `/dj` |
+| Point de montage | celui affiché dans les réglages de la station : `/dj` pour la première, l'adresse de leur flux pour les autres |
 | Utilisateur et mot de passe | ceux du DJ |
 | Format | MP3 ou Ogg Vorbis, 128 kb/s ou plus |
 

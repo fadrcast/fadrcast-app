@@ -2,7 +2,7 @@
 
 Les réglages sont des variables d'environnement. Sans Docker, elles se lisent aussi dans le fichier `.env` du dossier de Fadrcast (`.env.example` sert de modèle). Avec Docker, elles vont dans le `.env` placé à côté de `compose.yml`.
 
-Le nom de la station, son fuseau horaire, les fondus, le volume, les jingles et les comptes se règlent dans l'interface.
+Le nom des stations, leur fuseau horaire, l'adresse de leur flux, les fondus, le volume, les jingles et les comptes se règlent dans l'interface.
 
 ## Serveur
 
@@ -23,8 +23,9 @@ L'image Docker fixe `APP_ENV`, `APP_KEY`, `SERVER_HOST`, `SERVER_PORT` et `DATAB
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `STATION_NAME`, `STATION_TIMEZONE` | `Fadrcast`, `UTC` | valeurs de départ, changées ensuite dans l'interface |
-| `MEDIA_PATH` | `media` | dossier de musique |
+| `STATION_NAME`, `STATION_TIMEZONE` | `Fadrcast`, `UTC` | valeurs de départ de la première station, changées ensuite dans l'interface |
+| `STATIONS_ON_AIR` | `5` | [stations à l'antenne](stations.md#combien-de-stations-à-la-fois) en même temps |
+| `MEDIA_PATH` | `media` | dossier de musique de la première station ; les autres y ont un sous-dossier |
 | `DATA_PATH` | `data` | dossier des fichiers créés pour Liquidsoap et Icecast |
 | `SILENCE_SECONDS` | `15` | silence toléré avant de passer au morceau suivant ; `0` pour ne rien faire |
 | `ALERT_WEBHOOK_URL` | aucune | [qui prévenir](exploitation.md#être-prévenu) d'une panne |
@@ -34,14 +35,14 @@ L'image Docker fixe `APP_ENV`, `APP_KEY`, `SERVER_HOST`, `SERVER_PORT` et `DATAB
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `STREAM_URL` | adresse d'Icecast | adresse publique du flux, utilisée par le lecteur de l'interface |
+| `STREAM_URL` | adresse d'Icecast | adresse publique du flux de la première station ; celles des autres s'en déduisent |
 | `LIQUIDSOAP_COMMAND` | `liquidsoap` | commande qui lance Liquidsoap |
 | `ENGINE_START_TIMEOUT` | `20` | secondes laissées au flux pour démarrer |
 | `ICECAST_SOURCE_PASSWORD`, `ICECAST_ADMIN_PASSWORD` | aucun, obligatoires | deux mots de passe différents, internes ; l'image Docker les tire au sort |
 | `ICECAST_HOST`, `ICECAST_PORT` | `127.0.0.1`, `8000` | où joindre Icecast |
 | `ICECAST_BIND` | `127.0.0.1` | adresse sur laquelle Icecast écoute |
-| `ICECAST_MOUNT` | `/live` | chemin du flux ; en changer crée une nouvelle station, vide |
-| `ICECAST_MAX_LISTENERS` | `100` | auditeurs simultanés |
+| `ICECAST_MOUNT` | `/live` | adresse du flux de la première station, à sa création |
+| `ICECAST_MAX_LISTENERS` | `100` | auditeurs simultanés, toutes stations confondues |
 
 ## Directs
 
@@ -49,7 +50,7 @@ L'image Docker fixe `APP_ENV`, `APP_KEY`, `SERVER_HOST`, `SERVER_PORT` et `DATAB
 |---|---|---|
 | `LIVE_PORT` | aucun, `8005` avec Docker | port où se connectent les logiciels de diffusion ; sans lui, pas de direct |
 | `LIVE_BIND` | `127.0.0.1` | `0.0.0.0` pour l'ouvrir au réseau |
-| `LIVE_MOUNT` | `/dj` | point de montage à saisir dans le logiciel |
+| `LIVE_MOUNT` | `/dj` | point de montage de la première station |
 
 ## Audience
 

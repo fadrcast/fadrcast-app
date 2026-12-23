@@ -1,6 +1,6 @@
 # HTTPS et adresse publique
 
-Fadrcast n'ouvre pas son interface sur Internet : un reverse proxy la publie en HTTPS. Le flux passe par la même adresse, sous `/live`. Sans HTTPS, les navigateurs refusent de lire le flux depuis une page sécurisée.
+Fadrcast n'ouvre pas son interface sur Internet : un reverse proxy la publie en HTTPS. Le flux passe par la même adresse, sous `/live` pour la première station et `/stream/` pour les autres. Sans HTTPS, les navigateurs refusent de lire le flux depuis une page sécurisée.
 
 Dans les exemples, l'adresse est `radio.example.com`. Réglez d'abord :
 
@@ -9,13 +9,16 @@ APP_URL=https://radio.example.com
 STREAM_URL=https://radio.example.com/live
 ```
 
+`STREAM_URL` est l'adresse de la première station. Celles des autres s'en déduisent.
+
 ## Avec Caddy
 
 Caddy obtient et renouvelle le certificat tout seul.
 
 ```
 radio.example.com {
-	handle /live {
+	@flux path /live /stream/*
+	handle @flux {
 		reverse_proxy 127.0.0.1:8000
 	}
 	handle {
@@ -45,7 +48,7 @@ server {
     proxy_buffering off;
 
     # Le flux ne finit jamais : pas de délai, pas de tampon.
-    location = /live {
+    location ~ ^/(live$|stream/) {
         proxy_pass http://127.0.0.1:8000;
         proxy_read_timeout 1h;
     }

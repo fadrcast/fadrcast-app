@@ -11,13 +11,14 @@ services:
     environment:
       # Address of the interface, exactly as typed in the browser: the server answers to nothing else.
       APP_URL: ${APP_URL:-http://localhost:8080}
-      # Address of the stream for listeners.
+      # Address of the first station for listeners. Those of the others follow from it.
       STREAM_URL: ${STREAM_URL:-http://localhost:8000/live}
       STATION_NAME: ${STATION_NAME:-Fadrcast}
       STATION_TIMEZONE: ${STATION_TIMEZONE:-UTC}
       # A reverse proxy of this machine arrives through this address.
       TRUSTED_PROXIES: 172.30.77.1
       ICECAST_MAX_LISTENERS: ${ICECAST_MAX_LISTENERS:-100}
+      STATIONS_ON_AIR: ${STATIONS_ON_AIR:-5}
       SILENCE_SECONDS: ${SILENCE_SECONDS:-15}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       BACKUP_KEEP: ${BACKUP_KEEP:-7}
