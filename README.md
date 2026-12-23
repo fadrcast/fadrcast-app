@@ -2,37 +2,50 @@
 
 Webradio automation software written in Rust: a light, modern alternative to AzuraCast with clear audience statistics.
 
-**Status:** early development (v0.1, nothing usable yet).
+**Status:** early development (v0.1). The whole chain works, but it has not run for long on a public station yet. The interface and the documentation are in French.
+
+- Media library, playlists, jingles, weekly schedule, crossfade and loudness normalisation
+- Live shows from BUTT, Mixxx or any Icecast source client
+- Audience statistics: listeners, listening time, retention, and which tracks make people leave
+- Stays on air through crashes, a full disk, broken files and silence
+- One binary, SQLite, no other service than Icecast
+
+## Install
+
+[Documentation](docs/README.md) (in French). With Docker:
+
+```sh
+cd docker && mkdir media && docker compose up -d --build
+```
 
 ## Architecture
 
 Rust control plane driving Liquidsoap + Icecast, behind an `Engine` trait so the audio engine can be replaced by a pure Rust one later.
 
-| Crate | Role |
+| Folder | Role |
 |---|---|
-| `crates/core` | shared domain types (station, listener events) |
 | `crates/api` | HTTP API and `fadrcast` binary ([Laravel Rust](https://laravel.com/rust), SQLite) |
 | `crates/engine` | Liquidsoap + Icecast control |
-| `crates/stats` | raw listener events to audience aggregates |
+| `crates/library` | audio files: tags, loudness |
+| `crates/schedule` | schedule and choice of tracks |
+| `crates/stats` | from raw connections to audience figures |
+| `crates/core` | shared types |
+| `web` | interface (SvelteKit), compiled into the binary |
 
 ## Development
 
+Rust 1.99, Node.js 24 and Docker.
+
 ```sh
-cp .env.example .env
+cp .env.example .env             # then fill in both Icecast passwords
+(cd web && npm ci && npm run build)
 cargo run -- key:generate
-cargo run           # http://127.0.0.1:8080/health
-cargo test
-docker compose up   # Liquidsoap + Icecast, on 127.0.0.1:8000
+cargo run -- icecast:config && docker compose up -d
+cargo run                        # http://localhost:8080
+cargo test --workspace
 ```
 
-## Roadmap
-
-1. Minimal engine: a playlist streamed continuously to Icecast
-2. Media library, playlists, schedule
-3. Web UI
-4. Statistics
-5. Stabilisation, Docker, docs
-6. AI features (configurable provider)
+Internal notes are in `_docs/`, in French.
 
 ## License
 

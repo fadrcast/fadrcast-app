@@ -1,0 +1,18 @@
+# Documentation de Fadrcast
+
+Installer une station :
+
+- [Avec Docker](installation-docker.md), le plus simple. Compter dix minutes jusqu'à l'écoute.
+- [Avec systemd](installation-systemd.md), sans Docker, sur un serveur Linux.
+- [HTTPS et adresse publique](https.md), pour ouvrir la station aux auditeurs.
+
+S'en servir :
+
+- [Prendre l'antenne en direct](direct.md) avec BUTT, Mixxx ou un autre logiciel.
+- [Exploiter la station](exploitation.md) : sauvegarde, restauration, mise à jour, alertes, pannes courantes.
+
+Références :
+
+- [Configuration](configuration.md)
+- [API](api.md)
+- [Données personnelles des auditeurs (RGPD)](rgpd.md)

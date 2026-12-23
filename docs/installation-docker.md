@@ -1,0 +1,83 @@
+# Installer avec Docker
+
+Il faut un serveur ou un ordinateur sous Linux (amd64 ou arm64), avec Docker et son module Compose. Prévoir 2 Go d'espace disque, en plus de la musique.
+
+Aucune image n'est encore publiée : la première commande la construit à partir du code. C'est la seule étape longue.
+
+## 1. Démarrer
+
+```sh
+git clone https://github.com/fadrcast/fadrcast.git
+cd fadrcast/docker
+mkdir media
+docker compose up -d --build
+```
+
+Fadrcast tourne sous l'utilisateur 1000, celui du premier compte de la plupart des serveurs. Si le vôtre est différent (`id -u`), donnez-lui le dossier : `sudo chown 1000:1000 media`.
+
+Les mots de passe internes sont tirés au sort au premier démarrage et gardés avec les données. Il n'y en a aucun à choisir.
+
+## 2. Créer votre compte
+
+Le serveur affiche un code dans son journal :
+
+```sh
+docker compose logs fadrcast | grep code=
+```
+
+Ouvrez <http://localhost:8080> et entrez ce code avec votre adresse et un mot de passe. Ce premier compte est administrateur.
+
+Si Fadrcast est sur un autre ordinateur, le plus simple est de passer par un tunnel SSH, le temps de régler l'[adresse publique](https.md) :
+
+```sh
+ssh -L 8080:127.0.0.1:8080 -L 8000:127.0.0.1:8000 vous@votre-serveur
+```
+
+## 3. Passer à l'antenne
+
+1. Dans **Bibliothèque**, cliquez sur **Ajouter des fichiers**. Vous pouvez aussi copier vos morceaux dans le dossier `media`, puis cliquer sur **Analyser le dossier**.
+2. Dans **Antenne**, cliquez sur **Mettre à l'antenne**.
+3. Cliquez sur **Écouter**, en bas de l'écran. Le flux est aussi à l'adresse <http://localhost:8000/live>, pour n'importe quel lecteur.
+
+Sans playlist ni planning, Fadrcast joue toute la bibliothèque au hasard.
+
+## Régler la station
+
+Les réglages vont dans un fichier `.env`, à côté de `compose.yml`. Par exemple :
+
+```sh
+APP_URL=https://radio.example.com
+STREAM_URL=https://radio.example.com/live
+STATION_NAME="Radio Exemple"
+STATION_TIMEZONE=Europe/Paris
+```
+
+Appliquez-les avec :
+
+```sh
+docker compose up -d
+docker compose restart icecast
+```
+
+`APP_URL` doit être l'adresse exacte tapée dans le navigateur. Avec une autre, le serveur répond `400 Bad Request`.
+
+Le nom et le fuseau horaire ne servent qu'à la création de la station. Ils se changent ensuite dans **Réglages**.
+
+Tous les réglages sont dans la [référence](configuration.md). Ces variables sont propres à Docker :
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `MEDIA_FOLDER` | `./media` | dossier de musique |
+| `WEB_PORT` | `127.0.0.1:8080` | adresse et port de l'interface |
+| `STREAM_PORT` | `8000` | port du flux, ouvert à tous |
+| `DJ_PORT` | `127.0.0.1:8005` | port des [directs](direct.md) |
+
+## Commandes
+
+Les commandes de Fadrcast se lancent dans le conteneur :
+
+```sh
+docker compose exec fadrcast fadrcast admin:password vous@example.com
+```
+
+Celle-ci crée un administrateur, ou lui donne un nouveau mot de passe.
