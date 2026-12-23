@@ -1,0 +1,51 @@
+#!/bin/bash
+# The `fadrcast` command of the image: settings for a container, passwords drawn at the first start.
+set -euo pipefail
+cd "$APP_BASE_PATH"
+
+export SERVER_HOST=0.0.0.0 SERVER_PORT=8080
+export APP_NAME=Fadrcast APP_DEBUG="${APP_DEBUG:-false}" APP_URL="${APP_URL:-http://localhost:8080}"
+export LOG_CHANNEL=stderr LOG_LEVEL="${LOG_LEVEL:-info,symphonia_core=error}"
+export DB_CONNECTION=sqlite CACHE_STORE=memory SESSION_DRIVER=database QUEUE_CONNECTION=sync
+export DATABASE_URL="sqlite://$APP_BASE_PATH/storage/app/fadrcast.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000"
+export ICECAST_HOST="${ICECAST_HOST:-icecast}" ICECAST_BIND="${ICECAST_BIND:-0.0.0.0}" LIVE_BIND=0.0.0.0
+
+if [ "${1:-serve}" = healthcheck ]; then
+  # In production, the server answers only to its own name.
+  host=${APP_URL#*://}
+  exec 3<>/dev/tcp/127.0.0.1/8080
+  printf 'GET /health HTTP/1.0\r\nHost: %s\r\n\r\n' "${host%%/*}" >&3
+  head -1 <&3 | grep -q ' 200 '
+  exit
+fi
+
+if [ ! -w . ]; then
+  echo "/data must belong to user $(id -u)" >&2
+  exit 1
+fi
+mkdir -p storage/app storage/framework icecast
+
+# Drawn once and kept with the data. A variable given to the container comes first.
+secrets=storage/app/secrets.env
+if [ ! -s "$secrets" ]; then
+  random() { od -An -v -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+  (
+    umask 077
+    {
+      echo "APP_KEY=base64:$(head -c 32 /dev/urandom | base64 -w0)"
+      echo "ICECAST_SOURCE_PASSWORD=$(random 24)"
+      echo "ICECAST_ADMIN_PASSWORD=$(random 24)"
+    } > "$secrets.new"
+    mv "$secrets.new" "$secrets"
+  )
+fi
+while read -r line; do
+  name=${line%%=*}
+  [ -n "${!name:-}" ] || export "$line"
+done < "$secrets"
+
+server=/usr/lib/fadrcast/fadrcast
+if [ "${1:-serve}" = serve ]; then
+  "$server" icecast:config
+fi
+exec "$server" "$@"

@@ -1,0 +1,12 @@
+# Only what the build needs.
+*
+!Cargo.toml
+!Cargo.lock
+!.cargo
+!LICENSE
+!crates
+!web
+web/node_modules
+web/build
+web/.svelte-kit
+!docker/fadrcast

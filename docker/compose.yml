@@ -1,0 +1,58 @@
+# A complete station: docs/installation-docker.md
+# Settings go in a file named `.env` next to this one; every one of them is optional to try it on your computer.
+name: fadrcast-station
+
+services:
+  fadrcast:
+    image: fadrcast
+    build: ..
+    restart: unless-stopped
+    environment:
+      # Address of the interface, exactly as typed in the browser: the server answers to nothing else.
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      # Address of the stream for listeners.
+      STREAM_URL: ${STREAM_URL:-http://localhost:8000/live}
+      STATION_NAME: ${STATION_NAME:-Fadrcast}
+      STATION_TIMEZONE: ${STATION_TIMEZONE:-UTC}
+      # A reverse proxy of this machine arrives through this address.
+      TRUSTED_PROXIES: 172.30.77.1
+      ICECAST_MAX_LISTENERS: ${ICECAST_MAX_LISTENERS:-100}
+      SILENCE_SECONDS: ${SILENCE_SECONDS:-15}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+      AUDIENCE_RETENTION_DAYS: ${AUDIENCE_RETENTION_DAYS:-90}
+      GEOIP_DATABASE: ${GEOIP_DATABASE:-}
+      LIVE_PORT: ${LIVE_PORT:-8005}
+    volumes:
+      - data:/data
+      - icecast:/data/icecast
+      - ${MEDIA_FOLDER:-./media}:/data/media
+    ports:
+      # Only this machine: put a reverse proxy with HTTPS in front.
+      - ${WEB_PORT:-127.0.0.1:8080}:8080
+      # Where DJs connect. Their passwords travel in clear text.
+      - ${DJ_PORT:-127.0.0.1:8005}:${LIVE_PORT:-8005}
+
+  icecast:
+    image: libretime/icecast:2.5.0
+    restart: unless-stopped
+    command: ["icecast", "-c", "/config/icecast.xml"]
+    depends_on:
+      fadrcast:
+        # It writes the configuration of Icecast.
+        condition: service_healthy
+    volumes:
+      - icecast:/config:ro
+    ports:
+      - ${STREAM_PORT:-8000}:8000
+
+volumes:
+  data:
+  icecast:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.77.0/24
+          gateway: 172.30.77.1
