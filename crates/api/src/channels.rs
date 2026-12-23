@@ -4,7 +4,7 @@
 use crate::autodj::AutoDj;
 use crate::config::Radio;
 use crate::library::Library;
-use crate::models::{Station, Track};
+use crate::models::{Category, Station, Track};
 use crate::radio::Pulse;
 use fadrcast_core::Error;
 use fadrcast_engine::{
@@ -224,5 +224,8 @@ impl Channels {
 /// What the engine plays by itself while Fadrcast does not answer.
 async fn backup(station_id: i64, media: &std::path::Path) -> laravel::Result<Vec<PathBuf>> {
     let tracks = Track::query().filter(Track::station_id.eq(station_id) & Track::is_playable()).get().await?;
-    Ok(tracks.into_iter().map(|track| media.join(track.path)).collect())
+    // A station of talks has no music. Jingles and ads alone are not a program.
+    let of = |category| tracks.iter().filter(move |track| track.category == category);
+    let category = if of(Category::Music).next().is_some() { Category::Music } else { Category::Podcast };
+    Ok(of(category).map(|track| media.join(&track.path)).collect())
 }

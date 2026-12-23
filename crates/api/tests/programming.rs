@@ -97,6 +97,39 @@ async fn a_playlist_is_filled_and_reordered(app: Application) -> laravel::Result
 }
 
 #[laravel::test(app = create)]
+async fn a_file_belongs_to_one_category(app: Application) -> laravel::Result<()> {
+    let editor = editor().await?;
+    tracks(&["a", "b", "c"]).await?;
+    let create = json!({ "name": "Night", "mode": "shuffle" });
+    app.post("/api/stations/1/playlists").acting_as(&editor).json(create).await.assert_status(201);
+    let create = json!({ "name": "Shops", "mode": "shuffle", "category": "ad" });
+    app.post("/api/stations/1/playlists").acting_as(&editor).json(create).await.assert_status(201);
+    let fill = json!({ "track_ids": [1, 2, 3] });
+    app.put("/api/stations/1/playlists/2/tracks")
+        .acting_as(&editor)
+        .json(fill.clone())
+        .await
+        .assert_invalid(&["track_ids"]);
+    app.put("/api/stations/1/playlists/1/tracks").acting_as(&editor).json(fill).await.assert_ok();
+
+    let sort = |category: &str, ids: &[i64]| {
+        let body = json!({ "category": category, "track_ids": ids });
+        app.put("/api/stations/1/library/categories").acting_as(&editor).json(body)
+    };
+    sort("ad", &[1, 2]).await.assert_ok().assert_exact_json(json!({ "playlists": ["Night"] }));
+    sort("news", &[1]).await.assert_invalid(&["category"]);
+    sort("ad", &[9]).await.assert_unprocessable();
+    app.get("/api/stations/1/library/categories")
+        .acting_as(&editor)
+        .await
+        .assert_exact_json(json!({ "music": 1, "jingle": 0, "podcast": 0, "ad": 2 }));
+    app.get("/api/stations/1/playlists/1").acting_as(&editor).await.assert_json_count_at("tracks", 1);
+    app.get("/api/stations/1/tracks?category=music").acting_as(&editor).await.assert_json_count_at("data", 1);
+    app.get("/api/stations/1/tracks?category=ad&search=a").acting_as(&editor).await.assert_json_count_at("data", 1);
+    Ok(())
+}
+
+#[laravel::test(app = create)]
 async fn slots_never_overlap(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
     app.post("/api/stations/1/playlists")

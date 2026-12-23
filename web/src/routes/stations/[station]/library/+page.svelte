@@ -1,19 +1,24 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import type { ScanStatus, Summary, Track } from '#lib/api.ts';
+	import { page as here } from '$app/state';
+	import type { Category, Counts, Moved, ScanStatus, Summary, Track } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
-	import { clock, count, playable } from '#lib/format.ts';
+	import { ALL_CATEGORIES, CATEGORIES, clock, count, playable } from '#lib/format.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { attempt, toast } from '#lib/toast.svelte.ts';
 
-	let search = $state('');
-	let filter = $state('');
-	let sort = $state('artist');
-	let descending = $state(false);
-	let number = $state(1);
+	const category = $derived.by<Category>(() => {
+		const asked = here.url.searchParams.get('category') as Category;
+		return asked in CATEGORIES ? asked : 'music';
+	});
+	// Each tab keeps its own search and order.
+	const fresh = () => ({ search: '', filter: '', sort: 'artist', descending: false, number: 1 });
+	const views = $state({ music: fresh(), jingle: fresh(), podcast: fresh(), ad: fresh() });
+	const view = $derived(views[category]);
+	let counts = $state<Counts>();
 	let page = $state<Page<Track>>();
 	let scan = $state<ScanStatus>();
 	let playlists = $state<Summary[]>([]);
@@ -26,20 +31,36 @@
 
 	async function load() {
 		const mine = ++request;
-		const query = new URLSearchParams({ page: String(number), sort, descending: String(descending) });
+		const { search, filter, sort, descending, number } = view;
+		const query = new URLSearchParams({
+			category,
+			page: String(number),
+			sort,
+			descending: String(descending)
+		});
 		if (search.trim()) query.set('search', search.trim());
 		if (filter) query.set('state', filter);
 		await attempt(async () => {
-			const answer = await get<Page<Track>>(own(`/tracks?${query}`));
+			const answers = await Promise.all([
+				get<Page<Track>>(own(`/tracks?${query}`)),
+				get<Counts>(own('/library/categories'))
+			]);
 			// A slower, older answer must not replace a newer one.
-			if (mine === request) page = answer;
+			if (mine === request) [page, counts] = answers;
 		});
 	}
 
 	$effect(() => {
-		void [search, filter, number, sort, descending];
-		const timer = setTimeout(load, page ? 200 : 0);
+		void [category, ...Object.values(view)];
+		// Not `page` itself: each answer would ask for the next one.
+		const timer = setTimeout(load, request ? 200 : 0);
 		return () => clearTimeout(timer);
+	});
+
+	$effect(() => {
+		void category;
+		selected = [];
+		page = undefined;
 	});
 
 	const loadPlaylists = async () => (playlists = await get<Summary[]>(own('/playlists')));
@@ -76,6 +97,7 @@
 		if (!files?.length) return;
 		sending = true;
 		const body = new FormData();
+		body.append('category', category);
 		for (const file of files) body.append('files[]', file);
 		await attempt(() => call('POST', own('/library/files'), body), 'Fichiers reçus.');
 		sending = false;
@@ -106,7 +128,7 @@
 			await call('DELETE', own(`/tracks/${track.id}`));
 			edited = null;
 			await load();
-		}, 'Morceau oublié.');
+		}, 'Fichier oublié.');
 
 	async function addTo(event: Event & { currentTarget: HTMLSelectElement }) {
 		const id = event.currentTarget.value;
@@ -122,10 +144,25 @@
 			selected = [];
 	}
 
+	async function moveTo(event: Event & { currentTarget: HTMLSelectElement }) {
+		const target = event.currentTarget.value as Category;
+		event.currentTarget.value = '';
+		if (!target) return;
+		await attempt(async () => {
+			const body = { track_ids: selected, category: target };
+			const { playlists } = await call<Moved>('PUT', own('/library/categories'), body);
+			const left = playlists.length ? ` Retiré de ${playlists.map((name) => `« ${name} »`).join(', ')}.` : '';
+			toast(`Sélection déplacée dans « ${CATEGORIES[target].name} ».${left}`);
+			selected = [];
+			view.number = 1;
+			await load();
+		});
+	}
+
 	function sortBy(column: string) {
-		descending = sort === column && !descending;
-		sort = column;
-		number = 1;
+		view.descending = view.sort === column && !view.descending;
+		view.sort = column;
+		view.number = 1;
 	}
 
 	const shown = $derived(page?.data ?? []);
@@ -137,9 +174,9 @@
 </script>
 
 {#snippet column(key: string, name: string, kind = '')}
-	<th class={kind} aria-sort={sort === key ? (descending ? 'descending' : 'ascending') : undefined}>
+	<th class={kind} aria-sort={view.sort === key ? (view.descending ? 'descending' : 'ascending') : undefined}>
 		<button class="sort" onclick={() => sortBy(key)}>
-			{name}{#if sort === key}&nbsp;{descending ? '↓' : '↑'}{/if}
+			{name}{#if view.sort === key}&nbsp;{view.descending ? '↓' : '↑'}{/if}
 		</button>
 	</th>
 {/snippet}
@@ -182,17 +219,35 @@
 		</div>
 	{/if}
 
+	<nav class="tabs" aria-label="Catégories">
+		{#each ALL_CATEGORIES as name (name)}
+			<a
+				href="?category={name}"
+				aria-current={name === category ? 'page' : undefined}
+				data-sveltekit-noscroll
+			>
+				{CATEGORIES[name].name}
+				{#if counts}<span class="muted">{counts[name].toLocaleString('fr-FR')}</span>{/if}
+			</a>
+		{/each}
+	</nav>
+
 	<div class="row">
 		<input
 			class="input search"
 			type="search"
 			placeholder="Titre, artiste, album ou fichier"
 			aria-label="Rechercher"
-			bind:value={search}
-			oninput={() => (number = 1)}
+			bind:value={view.search}
+			oninput={() => (view.number = 1)}
 		/>
-		<select class="input state" aria-label="Filtrer" bind:value={filter} onchange={() => (number = 1)}>
-			<option value="">Tous les morceaux</option>
+		<select
+			class="input state"
+			aria-label="Filtrer"
+			bind:value={view.filter}
+			onchange={() => (view.number = 1)}
+		>
+			<option value="">Tous les fichiers</option>
 			<option value="missing">Fichiers absents</option>
 			<option value="error">Fichiers illisibles</option>
 		</select>
@@ -200,7 +255,17 @@
 			<span>{count(selected.length, 'sélectionné')}</span>
 			<select class="input state" aria-label="Ajouter à une playlist" onchange={addTo}>
 				<option value="">Ajouter à…</option>
-				{#each playlists as playlist (playlist.id)}<option value={playlist.id}>{playlist.name}</option>{/each}
+				{#each playlists.filter((playlist) => playlist.category === category) as playlist (playlist.id)}<option
+						value={playlist.id}
+					>
+						{playlist.name}
+					</option>{/each}
+			</select>
+			<select class="input state" aria-label="Déplacer dans une autre catégorie" onchange={moveTo}>
+				<option value="">Déplacer dans…</option>
+				{#each ALL_CATEGORIES.filter((name) => name !== category) as name (name)}
+					<option value={name}>{CATEGORIES[name].name}</option>
+				{/each}
 			</select>
 			<button class="button button--quiet" onclick={() => (selected = [])}>Désélectionner</button>
 		{/if}
@@ -255,20 +320,23 @@
 				</table>
 			</div>
 			<div class="row pages">
-				<span class="muted">{count(page.total, 'morceau', 'morceaux')}</span>
+				<span class="muted">{count(page.total, 'fichier')}</span>
 				{#if page.last_page > 1}
-					<button class="button" disabled={number <= 1} onclick={() => number--}>Précédents</button>
+					<button class="button" disabled={view.number <= 1} onclick={() => view.number--}>Précédents</button>
 					<span>Page {page.current_page} sur {page.last_page}</span>
-					<button class="button" disabled={number >= page.last_page} onclick={() => number++}>
+					<button class="button" disabled={view.number >= page.last_page} onclick={() => view.number++}>
 						Suivants
 					</button>
 				{/if}
 			</div>
 		{:else if page}
 			<p class="empty">
-				{search || filter
-					? 'Aucun morceau ne correspond.'
-					: 'La bibliothèque est vide. Ajoute des fichiers, ou dépose-les dans cette fenêtre.'}
+				{#if view.search || view.filter}
+					Aucun fichier ne correspond.
+				{:else}
+					Rien ici. Ajoute des fichiers, dépose-les dans cette fenêtre, ou copie-les sur le serveur dans le
+					sous-dossier <code>{CATEGORIES[category].folder}</code> de la radio.
+				{/if}
 			</p>
 		{/if}
 	</section>
@@ -276,7 +344,7 @@
 
 {#if edited}
 	{const track = $derived(edited!)}
-	<Dialog title="Modifier le morceau" onclose={() => (edited = null)}>
+	<Dialog title="Modifier la fiche" onclose={() => (edited = null)}>
 		<Form submit={save} label="Enregistrer">
 			{#snippet children({ errors })}
 				<Field label="Titre" bind:value={form.title} error={errors.title} />
@@ -295,7 +363,7 @@
 			{#snippet extra()}
 				{#if track.missing}
 					<button class="button button--danger" type="button" onclick={() => forget(track)}>
-						Oublier ce morceau
+						Oublier ce fichier
 					</button>
 				{/if}
 			{/snippet}

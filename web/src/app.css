@@ -170,6 +170,27 @@ select {
 	align-items: center;
 	gap: 0.6rem;
 }
+.tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.2rem 1.4rem;
+	border-bottom: 1px solid var(--line);
+}
+.tabs a {
+	padding: 0.5rem 0;
+	margin-bottom: -1px;
+	border-bottom: 2px solid transparent;
+	color: var(--ink-2);
+	text-decoration: none;
+}
+.tabs a:hover {
+	color: var(--ink);
+}
+.tabs a[aria-current] {
+	border-color: var(--accent);
+	color: var(--ink);
+	font-weight: 600;
+}
 .muted {
 	color: var(--ink-3);
 }

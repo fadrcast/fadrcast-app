@@ -93,6 +93,8 @@ fn editors(route: &mut Router) {
     route.get("/stations/{station}/library/scan", library::status);
     route.post("/stations/{station}/library/scan", library::scan);
     route.post("/stations/{station}/library/files", library::upload).middleware(LimitUploads::megabytes(500));
+    route.get("/stations/{station}/library/categories", library::categories);
+    route.put("/stations/{station}/library/categories", library::sort);
     route.get("/stations/{station}/tracks", tracks::index);
     route.get("/stations/{station}/tracks/{track}", tracks::show);
     route.patch("/stations/{station}/tracks/{track}", tracks::update);

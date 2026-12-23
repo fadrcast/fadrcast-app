@@ -39,7 +39,7 @@ ssh -L 8080:127.0.0.1:8080 -L 8000:127.0.0.1:8000 vous@votre-serveur
 2. Dans **Antenne**, cliquez sur **Mettre à l'antenne**.
 3. Cliquez sur **Écouter**, en bas de l'écran. Le flux est aussi à l'adresse <http://localhost:8000/live>, pour n'importe quel lecteur.
 
-Sans playlist ni planning, Fadrcast joue toute la bibliothèque au hasard.
+Sans playlist ni planning, Fadrcast joue toute la musique au hasard. La suite est dans [Programmer l'antenne](programmation.md).
 
 ## Régler la station
 

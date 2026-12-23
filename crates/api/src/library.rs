@@ -2,7 +2,7 @@
 //! Keeps the tracks of a station in line with its music folder.
 
 use crate::audience::now;
-use crate::models::{Station, Track};
+use crate::models::{Category, Station, Track};
 use crate::radio::stopping;
 use fadrcast_core::{Error, Result};
 use fadrcast_engine::files::audio_files;
@@ -12,7 +12,7 @@ use fadrcast_library::{
 use laravel::db;
 use laravel::model::{create, update};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -205,8 +205,8 @@ impl Library {
         set_missing(newly_missing, true).await
     }
 
-    /// Put a file sent by someone in the music folder. Returns its path in the folder.
-    pub fn receive(&self, name: &str, content: &Path) -> Result<String> {
+    /// Put a file sent by someone in the folder of its category. Returns its path in the music folder.
+    pub fn receive(&self, name: &str, content: &Path, category: Category) -> Result<String> {
         let refused = |reason: &str| Error::Config(format!("{name}: {reason}"));
         let failed = |e: std::io::Error| Error::Storage(format!("cannot store {name}: {e}"));
         // The name comes from a browser: keep nothing that could lead out of the folder.
@@ -219,7 +219,7 @@ impl Library {
             return Err(refused("not an audio file"));
         }
         read_tags(content).map_err(|_| refused("not an audio file"))?;
-        let folder = self.media.join(UPLOADS);
+        let folder = self.media.join(category.folder());
         std::fs::create_dir_all(&folder).map_err(failed)?;
         // Hidden until it is complete, so that a scan does not see half a file.
         let temporary = folder.join(format!(".{:016x}.part", fastrand::u64(..)));
@@ -233,7 +233,7 @@ impl Library {
             match std::fs::hard_link(&temporary, folder.join(&name)) {
                 Ok(()) => {
                     std::fs::remove_file(&temporary).map_err(failed)?;
-                    return Ok(format!("{UPLOADS}/{name}"));
+                    return Ok(format!("{}/{name}", category.folder()));
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(e) => {
@@ -246,9 +246,6 @@ impl Library {
         Err(refused("too many files have this name"))
     }
 }
-
-/// Subfolder of the music folder for the files sent from the interface.
-const UPLOADS: &str = "uploads";
 
 fn find(media: &Path, except: &[PathBuf]) -> Result<Vec<FoundFile>> {
     let mut found = Vec::new();
@@ -313,6 +310,7 @@ async fn store(station_id: i64, job: Job, content: Content) -> laravel::Result<(
             let title = tags.title.unwrap_or_else(|| title_from_path(Path::new(&file.path)));
             create!(Track {
                 station_id,
+                category: Category::of(&file.path).unwrap_or_default(),
                 path: file.path,
                 title,
                 artist: tags.artist,
@@ -357,8 +355,43 @@ async fn relocate(id: i64, file: FoundFile) -> laravel::Result<()> {
     // A title made from the name of the file follows it.
     let from_name = !track.edited && track.title == title_from_path(Path::new(&track.path));
     let title = if from_name { title_from_path(Path::new(&file.path)) } else { track.title.clone() };
+    // Taken from the folder of a category to that of another one. Elsewhere, the choice made here stays.
+    let category = Category::of(&file.path).filter(|new| Category::of(&track.path) != Some(*new));
+    let category = category.unwrap_or(track.category);
+    let changed = category != track.category;
     update!(track { title, path: file.path, size: file.size, modified_at: file.modified, missing: false }).await?;
+    if changed {
+        sort(vec![id], category).await?;
+    }
     Ok(())
+}
+
+/// Move tracks to a category, out of the playlists of the others. Returns the names of those playlists.
+pub async fn sort(ids: Vec<i64>, category: Category) -> laravel::Result<Vec<String>> {
+    #[derive(db::FromRow)]
+    struct Name {
+        name: String,
+    }
+    let mut names = BTreeSet::new();
+    db::transaction(async |_| {
+        for ids in ids.chunks(1000) {
+            db::query!("UPDATE tracks SET category = {category} WHERE id IN ({...ids})").update().await?;
+            let left = db::query!(
+                "SELECT DISTINCT name FROM playlists JOIN playlist_tracks ON playlist_id = playlists.id
+                 WHERE category <> {category} AND track_id IN ({...ids})"
+            );
+            names.extend(left.select_as::<Name>().await?.into_iter().map(|row| row.name));
+            db::query!(
+                "DELETE FROM playlist_tracks WHERE track_id IN ({...ids})
+                 AND playlist_id IN (SELECT id FROM playlists WHERE category <> {category})"
+            )
+            .delete()
+            .await?;
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(names.into_iter().collect())
 }
 
 async fn set_missing(ids: Vec<i64>, missing: bool) -> laravel::Result<()> {
@@ -371,6 +404,7 @@ async fn set_missing(ids: Vec<i64>, missing: bool) -> laravel::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::{Playlist, PlaylistTrack};
     use crate::testing::station;
     use laravel::testing::prelude::*;
 
@@ -460,17 +494,46 @@ mod tests {
         Ok(())
     }
 
+    #[laravel::test(app = crate::testing::create)]
+    async fn the_folder_of_a_file_tells_its_category(_app: Application) -> laravel::Result<()> {
+        let station = station().await?;
+        let folder = Folder::new("category");
+        folder.sound("Ads/shop.wav", 100);
+        folder.sound("rock/ads/song.wav", 200);
+        folder.sound("jingles.wav", 300);
+        let library = Library::new(station.id, folder.0.clone());
+        library.scan().await?;
+        assert_eq!(track("Ads/shop.wav").await?.category, Category::Ad);
+        assert_eq!(track("rock/ads/song.wav").await?.category, Category::Music, "only the first folder counts");
+        let song = track("jingles.wav").await?;
+        assert_eq!(song.category, Category::Music);
+
+        // The choice made in the interface survives a scan and a move, until the folder says otherwise.
+        let playlist = create!(Playlist { station_id: station.id, name: "Rock" }).await?;
+        create!(PlaylistTrack { playlist_id: playlist.id, track_id: song.id, position: 0 }).await?;
+        assert_eq!(sort(vec![song.id], Category::Jingle).await?, ["Rock"]);
+        assert_eq!(PlaylistTrack::query().count().await?, 0);
+        std::fs::rename(folder.0.join("jingles.wav"), folder.0.join("other.wav"))?;
+        library.scan().await?;
+        assert_eq!(track("other.wav").await?.category, Category::Jingle);
+        std::fs::create_dir(folder.0.join("podcasts"))?;
+        std::fs::rename(folder.0.join("other.wav"), folder.0.join("podcasts/other.wav"))?;
+        library.scan().await?;
+        assert_eq!(track("podcasts/other.wav").await?.category, Category::Podcast);
+        Ok(())
+    }
+
     #[test]
     fn received_files_stay_in_the_folder_and_replace_nothing() {
         let folder = Folder::new("receive");
         folder.sound("sent", 100);
         let library = Library::new(1, folder.0.clone());
         let sent = folder.0.join("sent");
-        assert_eq!(library.receive("../../etc/song.wav", &sent).unwrap(), "uploads/song.wav");
-        assert_eq!(library.receive("song.wav", &sent).unwrap(), "uploads/song (2).wav");
-        assert!(library.receive("song.sh", &sent).is_err());
+        assert_eq!(library.receive("../../etc/song.wav", &sent, Category::Music).unwrap(), "music/song.wav");
+        assert_eq!(library.receive("song.wav", &sent, Category::Music).unwrap(), "music/song (2).wav");
+        assert!(library.receive("song.sh", &sent, Category::Music).is_err());
         std::fs::write(&sent, "not music").unwrap();
-        assert!(library.receive("fake.mp3", &sent).is_err());
-        assert_eq!(std::fs::read_dir(folder.0.join("uploads")).unwrap().count(), 2, "nothing left behind");
+        assert!(library.receive("fake.mp3", &sent, Category::Ad).is_err());
+        assert_eq!(std::fs::read_dir(folder.0.join("music")).unwrap().count(), 2, "nothing left behind");
     }
 }

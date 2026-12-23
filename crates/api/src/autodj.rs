@@ -3,8 +3,8 @@
 
 use crate::audience::now;
 use crate::http::now::Next;
-use crate::models::{Dj, Playlist, PlaylistMode, Slot, Station, Track};
-use fadrcast_engine::{Item, Kind, Program};
+use crate::models::{Category, Dj, Playlist, PlaylistMode, Slot, Station, Track};
+use fadrcast_engine::{Item, Program};
 use fadrcast_library::Loudness;
 use fadrcast_schedule::{Candidate, shuffle};
 use laravel::db;
@@ -129,7 +129,7 @@ impl Planner {
             && let Some(track) = self.choose(Some(&jingles)).await?
         {
             let scheduled = scheduled_playlist(&station, starts_at).await?;
-            return self.plan(&station, track, Some(jingles), scheduled, starts_at, Kind::Jingle).await.map(Some);
+            return self.plan(&station, track, Some(jingles), scheduled, starts_at, true).await.map(Some);
         }
 
         let scheduled = scheduled_playlist(&station, starts_at).await?;
@@ -138,11 +138,11 @@ impl Planner {
             if let Some(playlist) = find_playlist(playlist).await?
                 && let Some(track) = self.choose(Some(&playlist)).await?
             {
-                return self.plan(&station, track, Some(playlist), scheduled, starts_at, Kind::Music).await.map(Some);
+                return self.plan(&station, track, Some(playlist), scheduled, starts_at, false).await.map(Some);
             }
         }
         match self.choose(None).await? {
-            Some(track) => self.plan(&station, track, None, scheduled, starts_at, Kind::Music).await.map(Some),
+            Some(track) => self.plan(&station, track, None, scheduled, starts_at, false).await.map(Some),
             None => Ok(None),
         }
     }
@@ -210,12 +210,10 @@ impl Planner {
                 .await?
             }
             None => {
-                // Jingles are not music, even when nothing is scheduled.
-                let id = self.station_id;
-                let jingles = Station::find_or_fail(id).await?.jingle_playlist_id;
+                let (id, music) = (self.station_id, Category::Music);
                 db::query!(
-                    "SELECT id, artist, chosen_at FROM tracks WHERE station_id = {id} AND NOT missing AND error IS NULL
-                     AND id NOT IN (SELECT track_id FROM playlist_tracks WHERE playlist_id = {jingles})"
+                    "SELECT id, artist, chosen_at FROM tracks
+                     WHERE station_id = {id} AND category = {music} AND NOT missing AND error IS NULL"
                 )
                 .select_as::<Row>()
                 .await?
@@ -235,7 +233,7 @@ impl Planner {
         playlist: Option<Playlist>,
         scheduled: Option<i64>,
         starts_at: i64,
-        kind: Kind,
+        is_jingle: bool,
     ) -> laravel::Result<Item> {
         let (track_id, playlist_id) = (track.id, playlist.as_ref().map(|playlist| playlist.id));
         let before = self.progress.clone();
@@ -261,7 +259,7 @@ impl Planner {
             .update()
             .await?;
         }
-        if kind == Kind::Jingle {
+        if is_jingle {
             self.progress.tracks_since_jingle = 0;
             self.progress.last_jingle_at = Some(starts_at);
         } else {
@@ -276,7 +274,7 @@ impl Planner {
             path: self.media.join(&track.path),
             track_id,
             playlist_id,
-            kind,
+            kind: track.category.kind(),
             title: track.title.clone(),
             artist: track.artist.clone(),
             gain: measured.filter(|_| station.normalize).map_or(0., |loudness| loudness.gain(LOUDNESS)),
@@ -314,6 +312,7 @@ mod tests {
     use super::*;
     use crate::models::{JingleUnit, PlaylistTrack};
     use crate::testing::station;
+    use fadrcast_engine::Kind;
     use laravel::model::create;
     use laravel::testing::prelude::*;
 
@@ -429,6 +428,7 @@ mod tests {
     async fn jingles_come_between_tracks(_app: Application) -> laravel::Result<()> {
         let music = Music::new("jingles");
         let tracks = music.tracks(&["song", "other song", "jingle"]).await?;
+        crate::library::sort(vec![tracks[2]], Category::Jingle).await?;
         let jingles = playlist("Jingles", PlaylistMode::Shuffle, &tracks[2..]).await?;
         let mut station = station().await?;
         update!(station { jingle_playlist_id: jingles, jingle_every: 2, jingle_unit: JingleUnit::Tracks }).await?;
@@ -441,6 +441,23 @@ mod tests {
         }
         use Kind::{Jingle, Music as Song};
         assert_eq!(played, [Song, Song, Jingle, Song, Song, Jingle]);
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn an_ad_never_passes_for_music(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("ads");
+        let tracks = music.tracks(&["ad", "podcast", "jingle", "song"]).await?;
+        for (id, category) in tracks.iter().zip([Category::Ad, Category::Podcast, Category::Jingle]) {
+            crate::library::sort(vec![*id], category).await?;
+        }
+        let mut station = station().await?;
+        let mut planner = Planner::new(station.id, music.0.clone());
+        assert_eq!(titles(&mut planner, 3).await?, ["song"; 3], "nothing is scheduled: only music");
+        let ads = playlist("Ads", PlaylistMode::Shuffle, &tracks[..1]).await?;
+        update!(station { playlist_id: ads }).await?;
+        planner.forget_planned().await?;
+        assert_eq!(planner.next().await?.expect("the ad").kind, Kind::Ad);
         Ok(())
     }
 

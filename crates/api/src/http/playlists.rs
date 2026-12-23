@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::channels::Channels;
-use crate::models::{Playlist, PlaylistMode, PlaylistTrack, Station, Track};
+use crate::models::{Category, Playlist, PlaylistMode, PlaylistTrack, Station, Track};
 use laravel::db;
 use laravel::http::Created;
 use laravel::http::NoContent;
@@ -18,6 +18,9 @@ const MAX_TRACKS: usize = 20_000;
 pub struct NewPlaylist {
     #[validate(required, max_length(255), unique(Playlist::name, filter = Playlist::station_id.eq(route::<Station>())))]
     name: String,
+    /// It never changes: the files would have to go.
+    #[serde(default)]
+    category: Category,
     #[validate(required)]
     mode: PlaylistMode,
 }
@@ -165,11 +168,13 @@ async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()>
     }
     let mut known = 0;
     for ids in ids.chunks(1000) {
-        let known_ids = Track::id.is_in(ids.to_vec()) & Track::station_id.eq(playlist.station_id);
+        let known_ids = Track::id.is_in(ids.to_vec())
+            & Track::station_id.eq(playlist.station_id)
+            & Track::category.eq(playlist.category);
         known += Track::query().filter(known_ids).count().await?;
     }
     if known != ids.len() as u64 {
-        invalid!(track_ids => "One of the tracks does not exist.");
+        invalid!(track_ids => "One of the tracks does not exist or is of another category.");
     }
     let id = playlist.id;
     db::transaction(async |_| {

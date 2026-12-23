@@ -3,7 +3,7 @@
 	import type { Play } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
 	import Dialog from '#lib/components/Dialog.svelte';
-	import { at, clock, hour, named } from '#lib/format.ts';
+	import { at, clock, hour, kind, named } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { current, own } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
@@ -17,7 +17,6 @@
 	const elapsed = $derived(onAir ? Math.max(0, live.time - onAir.started_at) : 0);
 	const duration = $derived((onAir?.duration_ms ?? 0) / 1000);
 	const running = $derived(now?.engine.state === 'running');
-	const kinds = { music: 'Musique', jingle: 'Jingle', live: 'En direct' };
 	const states = {
 		running: 'À l’antenne',
 		starting: 'Démarrage…',
@@ -84,7 +83,7 @@
 			<section class="card on-air" aria-label="À l’antenne">
 				{#if onAir}
 					<p class="muted">
-						{kinds[onAir.kind]}{#if onAir.playlist}&nbsp;· {onAir.playlist}{/if}
+						{kind(onAir.kind)}{#if onAir.playlist}&nbsp;· {onAir.playlist}{/if}
 					</p>
 					<h2>{onAir.title}</h2>
 					{#if onAir.artist}<p class="artist">{onAir.artist}</p>{/if}
@@ -99,7 +98,7 @@
 					<div class="foot">
 						{#if now.next}<p>
 								<span class="muted">Ensuite :</span>
-								{now.next.kind === 'jingle' ? `jingle « ${named(now.next)} »` : named(now.next)}
+								{now.next.kind === 'music' ? '' : `${kind(now.next.kind)} : `}{named(now.next)}
 							</p>{/if}
 						{#if onAir.kind !== 'live'}
 							<button class="button" disabled={busy || !running} onclick={() => engine('skip')}>
@@ -137,7 +136,7 @@
 						<li>
 							<time class="muted">{at(play.started_at, now.station.timezone)}</time>
 							<span>{named(play)}</span>
-							{#if play.kind !== 'music'}<span class="tag">{kinds[play.kind]}</span>{/if}
+							{#if play.kind !== 'music'}<span class="tag">{kind(play.kind)}</span>{/if}
 						</li>
 					{/each}
 				</ol>

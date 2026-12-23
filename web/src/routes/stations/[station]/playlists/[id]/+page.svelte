@@ -8,7 +8,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Mode from '#lib/components/Mode.svelte';
-	import { clock, count, length, named, playable } from '#lib/format.ts';
+	import { CATEGORIES, clock, count, length, named, playable } from '#lib/format.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import { own } from '#lib/station.svelte.ts';
 
@@ -34,7 +34,12 @@
 	$effect(() => {
 		void size;
 		if (!playlist) return;
-		const query = new URLSearchParams({ outside: String(playlist.id), state: 'playable', per_page: '20' });
+		const query = new URLSearchParams({
+			category: playlist.category,
+			outside: String(playlist.id),
+			state: 'playable',
+			per_page: '20'
+		});
 		if (search.trim()) query.set('search', search.trim());
 		const timer = setTimeout(
 			() => attempt(async () => (found = await get<Page<Track>>(own(`/tracks?${query}`)))),
@@ -82,6 +87,7 @@
 			<div>
 				<a class="muted" href={own('/playlists')}>Playlists</a>
 				<h1>{playlist.name}</h1>
+				{#if playlist.category !== 'music'}<span class="tag">{CATEGORIES[playlist.category].name}</span>{/if}
 			</div>
 			<div class="row">
 				<button
@@ -105,7 +111,7 @@
 
 		<div class="columns">
 			<section class="card">
-				<h2>{count(tracks.length, 'morceau', 'morceaux')} · {length(total)}</h2>
+				<h2>{count(tracks.length, 'fichier')} · {length(total)}</h2>
 				{#if tracks.length}
 					<ol>
 						{#each tracks as track, index (track.id)}
@@ -204,7 +210,7 @@
 					</div>
 				{:else if found}
 					<p class="empty">
-						{search ? 'Aucun morceau ne correspond.' : 'Toute la bibliothèque est déjà ici.'}
+						{search ? 'Aucun fichier ne correspond.' : 'Tous les fichiers de cette catégorie sont déjà ici.'}
 					</p>
 				{/if}
 			</section>
@@ -222,7 +228,7 @@
 	</Dialog>
 {:else if dialog === 'delete'}
 	<Dialog title="Supprimer « {playlist?.name} » ?" onclose={() => (dialog = null)}>
-		<p>Ses créneaux du planning disparaissent aussi. Les morceaux restent dans la bibliothèque.</p>
+		<p>Ses créneaux du planning disparaissent aussi. Les fichiers restent dans la bibliothèque.</p>
 		<div class="row end">
 			<button class="button" onclick={() => (dialog = null)}>Annuler</button>
 			<button class="button button--primary" onclick={remove}>Supprimer la playlist</button>

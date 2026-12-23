@@ -40,7 +40,7 @@ pub struct OnAir {
 pub struct Next {
     pub title: String,
     pub artist: Option<String>,
-    #[cfg_attr(test, ts(type = "\"music\" | \"jingle\""))]
+    #[cfg_attr(test, ts(type = "Category"))]
     pub kind: &'static str,
 }
 

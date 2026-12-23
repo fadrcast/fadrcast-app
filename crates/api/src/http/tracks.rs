@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::channels::Channels;
-use crate::models::{Station, Track};
+use crate::models::{Category, Station, Track};
 use laravel::db;
 use laravel::http::NoContent;
 use laravel::model::update;
@@ -35,6 +35,7 @@ pub struct Filters {
     #[validate(max_length(100))]
     search: Option<String>,
     state: Option<State>,
+    category: Option<Category>,
     /// Leave out the tracks of this playlist.
     outside: Option<i64>,
     #[default]
@@ -75,6 +76,7 @@ pub async fn index(station: Station, Query(filters): Query<Filters>) -> laravel:
             State::Missing => query.filter(Track::missing.eq(true)),
             State::Error => query.filter(Track::error.is_not_null()),
         })
+        .when_some(filters.category, |query, category| query.filter(Track::category.eq(category)))
         .when_some(filters.outside, |query, playlist| {
             query.filter(db::raw!("id NOT IN (SELECT track_id FROM playlist_tracks WHERE playlist_id = {playlist})"))
         })

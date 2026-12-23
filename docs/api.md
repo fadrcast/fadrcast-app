@@ -79,17 +79,20 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `GET /history` | morceaux passés, par pages |
 | `GET /engine` | état du flux |
 | `POST /engine/skip` | passer au morceau suivant |
-| `GET /tracks` | bibliothèque : `search`, `state`, `outside`, `sort`, `descending`, `page`, `per_page` |
+| `GET /tracks` | bibliothèque : `category`, `search`, `state`, `outside`, `sort`, `descending`, `page`, `per_page` |
 | `GET`, `PATCH`, `DELETE /tracks/{id}` | un morceau : `title`, `artist`, `album`, `genre` |
 | `GET`, `POST /library/scan` | état de l'analyse du dossier, ou en lancer une |
-| `POST /library/files` | envoyer des fichiers audio, 500 Mo au plus par requête |
-| `GET`, `POST /playlists` | playlists ; en créer une : `name`, `mode` |
+| `POST /library/files` | envoyer des fichiers audio (`files[]`, `category`), 500 Mo au plus par requête |
+| `GET`, `PUT /library/categories` | nombre de fichiers par catégorie ; en déplacer : `track_ids`, `category` |
+| `GET`, `POST /playlists` | playlists ; en créer une : `name`, `category`, `mode` |
 | `GET`, `PATCH`, `DELETE /playlists/{id}` | une playlist |
 | `PUT`, `POST /playlists/{id}/tracks` | remplacer sa liste, ou y ajouter : `track_ids` |
 | `GET`, `POST /slots` | planning ; ajouter un créneau : `playlist_id`, `days`, `starts_at`, `ends_at`, `on_time` |
 | `PUT`, `DELETE /slots/{id}` | un créneau |
 | `GET /statistics` | audience : `from`, `to`, `unit` |
 | `GET /statistics/programming` | morceaux, playlists et créneaux : `from`, `to` |
+
+Les catégories sont `music`, `jingle`, `podcast` et `ad`. Dans l'historique, `kind` prend les mêmes valeurs, ou `live`.
 
 Dans un créneau, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
 

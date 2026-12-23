@@ -24,7 +24,7 @@ pub struct Item {
     pub artist: Option<String>,
     /// Volume correction, in decibels.
     pub gain: f64,
-    /// Crossfade with the neighbours, in seconds. The shorter of the two wins.
+    /// Crossfade with the neighbours, in seconds. The shorter of the two wins, and only music is mixed.
     pub crossfade: f64,
 }
 
@@ -32,8 +32,9 @@ pub struct Item {
 pub enum Kind {
     #[default]
     Music,
-    /// Never mixed with its neighbours.
     Jingle,
+    Podcast,
+    Ad,
     Live,
 }
 
@@ -42,6 +43,8 @@ impl Kind {
         match self {
             Self::Music => "music",
             Self::Jingle => "jingle",
+            Self::Podcast => "podcast",
+            Self::Ad => "ad",
             Self::Live => "live",
         }
     }
@@ -49,6 +52,8 @@ impl Kind {
     pub(crate) fn parse(kind: &str) -> Self {
         match kind {
             "jingle" => Self::Jingle,
+            "podcast" => Self::Podcast,
+            "ad" => Self::Ad,
             "live" => Self::Live,
             _ => Self::Music,
         }
@@ -58,7 +63,7 @@ impl Kind {
 impl Item {
     /// The item as a Liquidsoap request.
     pub(crate) fn to_request(&self) -> String {
-        let crossfade = if self.kind == Kind::Jingle { 0. } else { self.crossfade.max(0.) };
+        let crossfade = if self.kind == Kind::Music { self.crossfade.max(0.) } else { 0. };
         let mut fields = vec![
             ("fadrcast_id", self.track_id.to_string()),
             ("fadrcast_kind", self.kind.as_str().to_owned()),

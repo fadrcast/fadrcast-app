@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Track } from './api';
+import type { Category, Track } from './api';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -43,3 +43,12 @@ export const named = (item: { title: string; artist: string | null }) =>
 export const playable = (track: Track) => !track.missing && !track.error;
 
 export const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
+export const CATEGORIES: Record<Category, { name: string; one: string; folder: string }> = {
+	music: { name: 'Musique', one: 'Musique', folder: 'music' },
+	jingle: { name: 'Jingles et promos', one: 'Jingle', folder: 'jingles' },
+	podcast: { name: 'Chroniques et podcasts', one: 'Chronique', folder: 'podcasts' },
+	ad: { name: 'Publicités', one: 'Publicité', folder: 'ads' }
+};
+export const ALL_CATEGORIES = Object.keys(CATEGORIES) as Category[];
+export const kind = (name: Category | 'live') => (name === 'live' ? 'En direct' : CATEGORIES[name].one);

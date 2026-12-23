@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+use super::Category;
 use laravel::model::model;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -10,6 +11,9 @@ pub struct Playlist {
     pub id: i64,
     pub station_id: i64,
     pub name: String,
+    /// Of every file it holds.
+    #[default]
+    pub category: Category,
     #[default]
     pub mode: PlaylistMode,
     /// Position of the last track chosen, when tracks play in order.

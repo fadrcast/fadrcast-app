@@ -520,6 +520,8 @@ async fn plays(history: &History, from: i64) -> laravel::Result<Vec<(PlayRow, Re
                 }
                 // People behave differently: neither compared to music, nor the opposite.
                 "jingle" => 100,
+                "podcast" => 102,
+                "ad" => 103,
                 _ => 101,
             },
         })

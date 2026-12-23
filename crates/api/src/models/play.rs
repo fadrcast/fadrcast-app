@@ -12,8 +12,8 @@ pub struct Play {
     /// The slot of the schedule at that time, if it chose what played.
     #[serde(skip)]
     pub slot_id: Option<i64>,
-    /// `music`, `jingle` or `live`.
-    #[cfg_attr(test, ts(type = "\"music\" | \"jingle\" | \"live\""))]
+    /// `music`, `jingle`, `podcast`, `ad` or `live`.
+    #[cfg_attr(test, ts(type = "Category | \"live\""))]
     pub kind: String,
     pub title: String,
     pub artist: Option<String>,
