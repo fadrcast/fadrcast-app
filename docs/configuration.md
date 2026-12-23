@@ -31,6 +31,18 @@ L'image Docker fixe `APP_ENV`, `APP_KEY`, `SERVER_HOST`, `SERVER_PORT` et `DATAB
 | `ALERT_WEBHOOK_URL` | aucune | [qui prévenir](exploitation.md#être-prévenu) d'une panne |
 | `BACKUP_KEEP` | `7` | copies quotidiennes de la base à garder ; `0` pour n'en faire aucune |
 
+## E-mails
+
+Sans `SMTP_HOST`, Fadrcast n'envoie rien : le mot de passe oublié, l'envoi des invitations et l'inscription libre ne sont pas proposés.
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `SMTP_HOST` | aucun | serveur d'envoi |
+| `SMTP_SECURITY` | `starttls` | `starttls`, `tls`, ou `none` pour un serveur de la même machine |
+| `SMTP_PORT` | selon `SMTP_SECURITY` : 587, 465 ou 25 | port |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | aucun | compte d'envoi |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | aucun, `Fadrcast` | expéditeur ; l'adresse est nécessaire avec `SMTP_HOST` |
+
 ## Flux
 
 | Variable | Défaut | Rôle |

@@ -22,7 +22,7 @@
 	let details = $state<TeamDetails>();
 	let name = $state<string | null>(null);
 	let station = $state<{ name: string; timezone: string } | null>(null);
-	let invitation = $state<{ role: Role; link: string } | null>(null);
+	let invitation = $state<{ role: Role; email: string; link: string } | null>(null);
 	let leaving = $state<Person | null>(null);
 	let deleting = $state(false);
 
@@ -46,7 +46,8 @@
 
 	async function invite() {
 		const { token } = await call<InvitationLink>('POST', `${path}/invitations`, {
-			role: invitation!.role
+			role: invitation!.role,
+			...(invitation!.email && { email: invitation!.email })
 		});
 		invitation!.link = `${location.origin}/invitation#${token}`;
 		await load();
@@ -144,9 +145,12 @@
 			</span>
 		</div>
 	{/each}
-	{#each details?.invitations ?? [] as { id, role, expires_at } (id)}
+	{#each details?.invitations ?? [] as { id, role, email, expires_at } (id)}
 		<div class="line">
-			<span class="muted">Invitation en attente, valable jusqu’au {day(expires_at)}</span>
+			<span>
+				{email ?? 'Invitation par lien'}
+				<span class="muted">en attente, jusqu’au {day(expires_at)}</span>
+			</span>
 			<span class="actions">
 				<span class="tag">{ROLES[role]}</span>
 				<button class="button button--quiet button--danger" onclick={() => withdraw(id)}>Annuler</button>
@@ -155,7 +159,7 @@
 	{/each}
 	<div class="row">
 		{#if manages}
-			<button class="button" onclick={() => (invitation = { role: 'editor', link: '' })}>
+			<button class="button" onclick={() => (invitation = { role: 'editor', email: '', link: '' })}>
 				Inviter quelqu’un
 			</button>
 		{/if}
@@ -198,13 +202,18 @@
 	</Dialog>
 {:else if invitation?.link}
 	<Dialog title="Invitation prête" onclose={() => (invitation = null)}>
-		<p>Envoie ce lien à la personne. Il sert une seule fois, pendant 7 jours, et ne sera plus affiché.</p>
+		{#if invitation.email}
+			<p>Le message est parti à {invitation.email}. Tu peux aussi donner le lien toi-même.</p>
+		{:else}
+			<p>Envoie ce lien à la personne.</p>
+		{/if}
+		<p class="muted">Il sert une seule fois, pendant 7 jours, et ne sera plus affiché.</p>
 		<Copy label="Lien d’invitation" value={invitation.link} />
 	</Dialog>
 {:else if invitation}
 	<Dialog title="Inviter quelqu’un" onclose={() => (invitation = null)}>
-		<Form submit={invite} label="Créer le lien">
-			{#snippet children()}
+		<Form submit={invite} label={invitation.email ? 'Envoyer l’invitation' : 'Créer le lien'}>
+			{#snippet children({ errors })}
 				{#if invitation}
 					<label class="field">
 						<span>Rôle</span>
@@ -213,6 +222,21 @@
 						</select>
 						<small>{ROLE_HINTS[invitation.role]}</small>
 					</label>
+					{#if session.mail}
+						<Field
+							label="Adresse e-mail (facultatif)"
+							type="email"
+							bind:value={invitation.email}
+							error={errors.email}
+							autocomplete="off"
+							hint="Pour lui envoyer le lien directement."
+						/>
+					{/if}
+					{#if session.registration === 'closed'}
+						<p class="muted">
+							Ce serveur n’accepte pas de nouveau compte : la personne doit déjà en avoir un.
+						</p>
+					{/if}
 				{/if}
 			{/snippet}
 		</Form>

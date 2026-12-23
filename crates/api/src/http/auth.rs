@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+use super::registration::who_registers;
 use super::teams::{Membership, memberships};
 use crate::accounts::{self, NewAccount};
-use crate::models::User;
+use crate::channels::Channels;
+use crate::mail;
+use crate::models::{Registration, User};
 use laravel::auth::{Auth, Authenticated};
 use laravel::hash::Password;
 use laravel::http::{Next, NoContent, Request, Response, middleware};
@@ -19,11 +22,20 @@ pub struct Session {
     /// Nobody has an account yet: the first administrator is to be created.
     setup: bool,
     teams: Vec<Membership>,
+    /// Who may create an account.
+    registration: Registration,
+    /// Whether the server sends e-mails.
+    mail: bool,
 }
 
 impl Session {
+    async fn guest() -> laravel::Result<Self> {
+        let (registration, mail) = (who_registers().await?, mail::enabled());
+        Ok(Self { user: None, setup: false, teams: Vec::new(), registration, mail })
+    }
+
     pub async fn of(user: User) -> laravel::Result<Self> {
-        Ok(Self { teams: memberships(user.id).await?, user: Some(user), setup: false })
+        Ok(Self { teams: memberships(user.id).await?, user: Some(user), ..Self::guest().await? })
     }
 }
 
@@ -63,10 +75,17 @@ pub struct ChangePassword {
     password: Password,
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct DeleteAccount {
+    #[validate(required, current_password)]
+    current_password: Password,
+}
+
 pub async fn session(auth: Auth<User>) -> laravel::Result<Json<Session>> {
     match auth.user().await? {
         Some(user) => Session::of(user).await.map(Json),
-        None => Ok(Json(Session { user: None, setup: nobody_yet().await?, teams: Vec::new() })),
+        None => Ok(Json(Session { setup: nobody_yet().await?, ..Session::guest().await? })),
     }
 }
 
@@ -98,6 +117,22 @@ pub async fn setup(auth: Auth<User>, Valid(form): Valid<Setup>) -> laravel::Resu
 
 pub async fn change_password(auth: Auth<User>, Valid(form): Valid<ChangePassword>) -> laravel::Result<NoContent> {
     auth.update_password(&form.password).await?;
+    Ok(NoContent)
+}
+
+/// Delete one's own account, with the teams where nobody else is left.
+pub async fn destroy(
+    auth: Auth<User>,
+    user: Authenticated<User>,
+    channels: Inject<Channels>,
+    Valid(_): Valid<DeleteAccount>,
+) -> laravel::Result<NoContent> {
+    let others = User::is_admin.eq(true) & User::id.ne(user.id);
+    if user.is_admin && !User::query().filter(others).exists().await? {
+        return Err(laravel::abort_with(409, "Nobody else manages this server: choose another administrator first."));
+    }
+    accounts::delete(User::find_or_fail(user.id).await?, &channels).await?;
+    auth.logout_current_device().await?;
     Ok(NoContent)
 }
 

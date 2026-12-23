@@ -14,9 +14,19 @@ Une station appartient à une équipe, et les membres de l'équipe la gèrent en
 
 Une équipe a toujours au moins un propriétaire.
 
-Pour faire venir quelqu'un, ouvrez **Équipes et stations**, puis **Inviter quelqu'un** : Fadrcast crée un lien à envoyer. Il sert une fois, pendant sept jours.
+Pour faire venir quelqu'un, ouvrez **Équipes et stations**, puis **Inviter quelqu'un** : Fadrcast crée un lien à envoyer. Il sert une fois, pendant sept jours. Si le serveur envoie des e-mails, le lien peut partir directement à l'adresse de la personne.
 
-L'administrateur du serveur gère les comptes, dans **Serveur**. Ce rôle ne donne pas accès aux stations des autres équipes.
+## Les comptes
+
+L'administrateur du serveur gère les comptes, dans **Serveur**. Ce rôle ne donne pas accès aux stations des autres équipes. C'est aussi là qu'il choisit qui peut créer un compte :
+
+| Inscriptions | Qui crée un compte |
+|---|---|
+| Fermées (par défaut) | l'administrateur seulement ; une invitation ne sert qu'à ceux qui ont déjà un compte |
+| Sur invitation | aussi les personnes invitées dans une équipe |
+| Ouvertes | tout le monde, après confirmation de son adresse. Il faut [régler l'envoi d'e-mails](configuration.md#e-mails) |
+
+Chacun peut supprimer son compte, dans **Mon compte**. Les équipes où il est seul disparaissent avec lui, stations comprises.
 
 ## Les stations
 

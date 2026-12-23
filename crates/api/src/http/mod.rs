@@ -9,6 +9,8 @@ pub mod invitations;
 pub mod library;
 pub mod now;
 pub mod playlists;
+pub mod registration;
+pub mod server;
 pub mod slots;
 pub mod stations;
 pub mod statistics;

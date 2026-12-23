@@ -52,11 +52,15 @@
 					<p class="muted">Tu es connecté avec {session.user?.email}.</p>
 				{/snippet}
 			</Form>
-		{:else if known}
+		{:else if known || !invited.registers}
 			<SignIn />
-			<button class="button button--quiet" onclick={() => (known = false)}>Je n’ai pas de compte</button>
+			{#if invited.registers}
+				<button class="button button--quiet" onclick={() => (known = false)}>Je n’ai pas de compte</button>
+			{:else}
+				<p class="muted">Pas encore de compte ? Demande à l’administrateur du serveur de t’en créer un.</p>
+			{/if}
 		{:else}
-			<NewAccount path="{path}/account" oncreated={() => (created = true)} />
+			<NewAccount path="{path}/account" email={invited.email ?? ''} oncreated={() => (created = true)} />
 			<button class="button button--quiet" onclick={() => (known = true)}>J’ai déjà un compte</button>
 		{/if}
 	</Front>

@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import type { User } from '#lib/api.ts';
+	import type { Registration, ServerSettings, User } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import { session } from '#lib/session.svelte.ts';
+	import { reload } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 
 	let users = $state<User[]>([]);
@@ -18,6 +19,26 @@
 		is_admin: boolean;
 	} | null>(null);
 	let removing = $state<User | null>(null);
+
+	let server = $state<ServerSettings>();
+	const choices: Record<Registration, [string, string]> = {
+		closed: ['Fermées', 'Tu crées les comptes toi-même, ci-dessous.'],
+		invitation: ['Sur invitation', 'Une invitation dans une équipe permet de créer un compte.'],
+		open: ['Ouvertes', 'Tout le monde peut créer un compte et ouvrir des stations.']
+	};
+
+	const loadServer = async () => (server = await get<ServerSettings>('/server'));
+	attempt(loadServer);
+
+	const choose = (registration: Registration) =>
+		attempt(async () => {
+			try {
+				await call('PATCH', '/server', { registration });
+			} finally {
+				await loadServer();
+			}
+			await reload();
+		}, 'Réglage enregistré.');
 
 	const load = async () => (users = await get<User[]>('/users'));
 	attempt(load);
@@ -43,6 +64,35 @@
 
 <div class="page">
 	<h1>Serveur</h1>
+
+	{#if server}
+		<section class="card">
+			<h2>Inscriptions</h2>
+			<div role="radiogroup" aria-label="Inscriptions" class="choices">
+				{#each Object.entries(choices) as [value, [name, hint]] (value)}
+					<label class="check">
+						<input
+							type="radio"
+							name="registration"
+							{value}
+							checked={server.registration === value}
+							disabled={value === 'open' && !server.mail}
+							onchange={() => choose(value as Registration)}
+						/>
+						<span>
+							{name}
+							<small class="muted">
+								{hint}
+								{#if value === 'open' && !server.mail}
+									Il faut d’abord régler l’envoi d’e-mails (<code>SMTP_HOST</code>).
+								{/if}
+							</small>
+						</span>
+					</label>
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	<section class="card">
 		<div class="page-head">
@@ -121,6 +171,14 @@
 {/if}
 
 <style>
+	.choices {
+		display: grid;
+		gap: 0.6rem;
+		margin-top: 0.7rem;
+	}
+	.choices small {
+		display: block;
+	}
 	.person {
 		display: flex;
 		flex-wrap: wrap;

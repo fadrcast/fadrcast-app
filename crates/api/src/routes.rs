@@ -3,12 +3,12 @@ use crate::guard;
 use crate::http::auth::{self, admins_only};
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
-    djs, engine, events, history, interface, invitations, library, now, playlists, slots, stations, statistics, teams,
-    tracks, users,
+    djs, engine, events, history, interface, invitations, library, now, playlists, registration, server, slots,
+    stations, statistics, teams, tracks, users,
 };
 use crate::models::Role;
 use laravel::auth::Authenticate;
-use laravel::http::middleware::LimitUploads;
+use laravel::http::middleware::{LimitUploads, Throttle};
 use laravel::prelude::*;
 use serde_json::json;
 
@@ -43,6 +43,13 @@ fn guests(route: &mut Router) {
     route.get("/session", auth::session);
     route.post("/session", auth::login);
     route.post("/setup", auth::setup);
+    route.middleware(Throttle::per_minute(10).bucket("emails")).group(|route| {
+        route.post("/registrations", registration::ask_account);
+        route.post("/password/forgotten", registration::ask_password);
+    });
+    route.get("/links/{token}", registration::show);
+    route.post("/links/{token}/account", registration::create_account);
+    route.post("/links/{token}/password", registration::choose_password);
     route.get("/invitations/{token}", invitations::show);
     route.post("/invitations/{token}/account", invitations::register);
 }
@@ -51,6 +58,7 @@ fn guests(route: &mut Router) {
 fn people(route: &mut Router) {
     route.delete("/session", auth::logout);
     route.put("/password", auth::change_password);
+    route.delete("/account", auth::destroy);
     route.post("/invitations/{token}", invitations::accept);
     route.get("/teams", teams::index);
     route.post("/teams", teams::store);
@@ -121,6 +129,8 @@ fn admins(route: &mut Router) {
 
 /// Those who manage the accounts of the server, and nothing in the teams of the others.
 fn server_admins(route: &mut Router) {
+    route.get("/server", server::show);
+    route.patch("/server", server::update);
     route.get("/users", users::index);
     route.post("/users", users::store);
     route.patch("/users/{user}", users::update);

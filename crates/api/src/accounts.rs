@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Accounts, their teams and their stations, which come and go together.
 
+use crate::audience::now;
 use crate::channels::Channels;
 use crate::config::Radio;
-use crate::models::{Member, Role, Station, Team, User};
+use crate::models::{EmailLink, Invitation, Member, Role, Station, Team, User};
 use laravel::hash::Password;
 use laravel::model::create;
 use std::path::Path;
@@ -61,6 +62,13 @@ pub async fn delete(user: User, channels: &Channels) -> laravel::Result<()> {
         delete_team(team, channels).await?;
     }
     user.delete().await?;
+    Ok(())
+}
+
+/// Links that nobody followed hold an address for nothing.
+pub async fn forget_old_links() -> laravel::Result<()> {
+    Invitation::query().filter(Invitation::expires_at.lt(now())).delete().await?;
+    EmailLink::query().filter(EmailLink::expires_at.lt(now())).delete().await?;
     Ok(())
 }
 

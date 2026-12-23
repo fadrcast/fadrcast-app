@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Membership, Role, Session, User } from './api';
+import type { Role, Session, User } from './api';
 import { call } from './client';
 import { attempt } from './toast.svelte';
 
 /** Who is signed in, and in which teams. `undefined` until the server answers. */
-export const session = $state<{ user: User | null | undefined; setup: boolean; teams: Membership[] }>({
+export const session = $state<Omit<Session, 'user'> & { user: User | null | undefined }>({
 	user: undefined,
 	setup: false,
-	teams: []
+	teams: [],
+	registration: 'closed',
+	mail: false
 });
 
 export function signedIn(answer: Session) {
-	session.user = answer.user;
-	session.setup = answer.setup;
-	session.teams = answer.teams;
+	Object.assign(session, answer);
 }
 
 export const logout = () =>

@@ -179,6 +179,7 @@ async fn an_invitation_works_once(app: Application) -> laravel::Result<()> {
     let token = invite("editor").await;
     app.get("/api/teams/1").acting_as(&admin).await.assert_json_count_at("invitations", 1).assert_dont_see(&token);
     app.get(format!("/api/invitations/{token}")).await.assert_json(json!({ "team": "ada", "role": "editor" }));
+    app.patch("/api/server").acting_as(&admin).json(json!({ "registration": "invitation" })).await.assert_ok();
     let form = json!({ "name": "Bob", "email": "bob@example.com", "password": "a long password" });
     let joined = app.post(format!("/api/invitations/{token}/account")).json(form.clone()).await;
     joined.assert_ok().assert_json_count_at("teams", 2);

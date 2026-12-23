@@ -32,6 +32,11 @@ pub fn configure() -> ApplicationBuilder {
         .refresh_database()
 }
 
+/// With a server for e-mails, which `mail::fake` replaces.
+pub fn create_with_mail() -> Application {
+    configure().with_envs([("SMTP_HOST", "localhost"), ("APP_URL", "https://radio.test")]).create()
+}
+
 pub fn create() -> Application {
     configure().create()
 }

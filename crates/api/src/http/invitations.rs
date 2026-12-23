@@ -2,17 +2,20 @@
 //! Links that let someone into a team: they work once, for a week.
 
 use super::auth::Session;
+use super::registration::who_registers;
 use super::teams::only_an_owner;
 use crate::accounts::{self, NewAccount};
 use crate::audience::now;
-use crate::models::{Invitation, Member, Role, Team, User};
+use crate::mail;
+use crate::models::{Invitation, Member, Registration, Role, Team, User};
+use crate::tokens::{hash, new_token};
 use laravel::auth::{Auth, Authenticated};
 use laravel::hash::Password;
 use laravel::http::{Created, NoContent};
 use laravel::model::create;
 use laravel::prelude::*;
+use laravel::rate_limit::Limit;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 const VALID_FOR: i64 = 7 * 86_400;
 
@@ -21,6 +24,10 @@ const VALID_FOR: i64 = 7 * 86_400;
 pub struct NewInvitation {
     #[validate(required)]
     role: Role,
+    /// Sent there too, when the server sends e-mails.
+    #[transform(lowercase)]
+    #[validate(email, max_length(255))]
+    email: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -39,6 +46,10 @@ pub struct Invited {
     team: String,
     role: Role,
     expires_at: i64,
+    /// Where it was sent.
+    email: Option<String>,
+    /// Whether someone without account may create one.
+    registers: bool,
 }
 
 #[laravel::input]
@@ -61,10 +72,28 @@ pub async fn store(
     if input.role == Role::Owner {
         only_an_owner(&user, &team).await?;
     }
-    let token = laravel::str::random(40);
+    if input.email.is_some() {
+        if !mail::enabled() {
+            return Err(laravel::abort_with(409, "This server does not send e-mails."));
+        }
+        laravel::rate_limit::attempt(&format!("invitations:{}", user.id), Limit::per_hour(20)).await??;
+    }
+    let token = new_token();
+    let NewInvitation { role, email } = input;
+    let expires_at = now() + VALID_FOR;
     let invitation =
-        create!(Invitation { team_id: team.id, role: input.role, token: hash(&token), expires_at: now() + VALID_FOR })
-            .await?;
+        create!(Invitation { team_id: team.id, role, email: &email, token: hash(&token), expires_at }).await?;
+    if let Some(email) = email {
+        let message = mail::invitation(&user.name, &team.name, role, &mail::link("invitation", &token));
+        if let Err(error) = laravel::mail::to(email).send(message).await {
+            tracing::warn!(%error, "invitation not sent");
+            invitation.delete().await?;
+            return Err(laravel::abort_with(
+                503,
+                "The e-mail did not leave. Check the address, or send the link yourself.",
+            ));
+        }
+    }
     Ok(Created(InvitationLink { invitation, token }))
 }
 
@@ -76,7 +105,9 @@ pub async fn destroy(invitation: Invitation) -> laravel::Result<NoContent> {
 pub async fn show(Params(token): Params<String>) -> laravel::Result<Json<Invited>> {
     let invitation = find(&token).await?;
     let team = Team::find_or_fail(invitation.team_id).await?;
-    Ok(Json(Invited { team: team.name, role: invitation.role, expires_at: invitation.expires_at }))
+    let Invitation { role, expires_at, email, .. } = invitation;
+    let registers = who_registers().await? != Registration::Closed;
+    Ok(Json(Invited { team: team.name, role, expires_at, email, registers }))
 }
 
 /// Join the team with the account that is signed in.
@@ -92,6 +123,9 @@ pub async fn register(
     Valid(input): Valid<Join>,
 ) -> laravel::Result<Json<Session>> {
     let invitation = find(&token).await?;
+    if who_registers().await? == Registration::Closed {
+        return Err(laravel::abort_with(403, "This server does not accept new accounts."));
+    }
     let Join { name, email, password } = input;
     let user = accounts::create(NewAccount { name, email, password, is_admin: false }).await?;
     join(&user, invitation).await?;
@@ -122,8 +156,4 @@ async fn find(token: &str) -> laravel::Result<Invitation> {
 
 fn gone() -> laravel::Error {
     laravel::abort_with(404, "This invitation was used, removed or is too old. Ask for another one.")
-}
-
-fn hash(token: &str) -> String {
-    Sha256::digest(token.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
 }

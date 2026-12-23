@@ -74,7 +74,7 @@
 		<p>{unreachable}</p>
 		<button class="button" onclick={load}>Réessayer</button>
 	</main>
-{:else if session.user !== undefined && page.route.id === '/invitation'}
+{:else if session.user !== undefined && ['/invitation', '/link'].includes(page.route.id ?? '')}
 	{@render children()}
 {:else if session.user === null}
 	<Welcome />

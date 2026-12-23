@@ -45,6 +45,10 @@ Une erreur contient toujours `message`, en anglais. Une saisie refusée (422) aj
 | `GET /api/session` | qui est connecté, ses équipes et leurs stations, et si le premier compte reste à créer |
 | `POST /api/session` | se connecter : `email`, `password`, `remember` |
 | `POST /api/setup` | créer le premier compte, avec le `code` du journal |
+| `POST /api/registrations` | demander un lien pour créer un compte : `email` |
+| `POST /api/password/forgotten` | demander un lien pour changer de mot de passe : `email` |
+| `GET /api/links/{token}` | à quoi sert un lien reçu par e-mail |
+| `POST /api/links/{token}/account`, `/password` | créer le compte (`name`, `password`), changer le mot de passe (`password`) |
 | `GET /api/invitations/{token}` | ce que propose une invitation |
 | `POST /api/invitations/{token}/account` | créer un compte et rejoindre l'équipe : `name`, `email`, `password` |
 
@@ -54,6 +58,7 @@ Une erreur contient toujours `message`, en anglais. Une saisie refusée (422) aj
 |---|---|
 | `DELETE /api/session` | se déconnecter |
 | `PUT /api/password` | changer son mot de passe : `current_password`, `password` |
+| `DELETE /api/account` | supprimer son compte : `current_password` |
 | `GET`, `POST /api/teams` | ses équipes ; en créer une : `name` |
 | `POST /api/invitations/{token}` | rejoindre une équipe |
 
@@ -94,7 +99,7 @@ Dans un créneau, `days` va de 0 (lundi) à 6 (dimanche), et les heures se compt
 |---|---|
 | `PATCH /api/teams/{team}` | renommer |
 | `PATCH`, `DELETE /api/teams/{team}/members/{member}` | changer un `role` (`owner`, `admin`, `editor`), retirer quelqu'un |
-| `POST /api/teams/{team}/invitations` | inviter : `role`. Le `token` du lien n'est donné qu'une fois |
+| `POST /api/teams/{team}/invitations` | inviter : `role`, et `email` pour envoyer le lien. Le `token` du lien n'est donné qu'une fois |
 | `DELETE /api/teams/{team}/invitations/{invitation}` | annuler une invitation |
 | `POST /api/teams/{team}/stations` | ouvrir une station : `name`, `timezone`, `mount` |
 | `PATCH`, `DELETE /api/stations/{station}` | régler, supprimer une station |
@@ -107,4 +112,5 @@ Supprimer une équipe (`DELETE /api/teams/{team}`) est réservé aux propriétai
 
 | Requête | Rôle |
 |---|---|
+| `GET`, `PATCH /api/server` | qui peut créer un compte : `registration` (`closed`, `invitation`, `open`) |
 | `/api/users` | comptes de l'interface |

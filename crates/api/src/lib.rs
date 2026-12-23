@@ -13,13 +13,16 @@ mod console;
 mod guard;
 mod http;
 mod library;
+mod mail;
 mod models;
 mod radio;
 mod routes;
 mod statistics;
 pub mod testing;
+mod tokens;
 
 use laravel::Application;
+use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::time::ToSpan;
 
@@ -34,11 +37,18 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
+        .with_config(|config, env| {
+            config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
+            if env.get::<String>("SMTP_HOST").is_some_and(|host| !host.trim().is_empty()) {
+                config.mail.default = "smtp".into();
+            }
+        })
         .with_services(|app| {
             app.singleton(channels::live_door);
             app.singleton_as(channels::launcher);
             app.singleton(channels::service);
             app.singleton(audience::service);
+            app.mail().extend("smtp", async |app, _| mail::SmtpTransport::new(app.config().section::<mail::Smtp>()));
         })
         .with_routing(|routing, _| {
             routing.routes(routes::public).web(routes::api);
@@ -65,6 +75,7 @@ pub fn configure() -> ApplicationBuilder {
                 .name("statistics")
                 .immediately()
                 .when(|host| host.is_server());
+            ticks.every(1.hour(), accounts::forget_old_links).name("links").immediately().when(|host| host.is_server());
             ticks
                 .every(10.minutes(), radio::scan_libraries)
                 .name("library")

@@ -24,6 +24,14 @@ const exact: Record<string, string> = {
 	'Expected something like /stream/my-radio: lowercase letters, digits and dashes.':
 		'Exemple attendu : /stream/ma-radio, en minuscules, chiffres et tirets.',
 	'Take the station off air to change its address.': 'Mets la station hors antenne pour changer son adresse.',
+	'This server does not accept new accounts.': 'Ce serveur n’accepte pas de nouveau compte.',
+	'This server does not send e-mails.': 'Ce serveur n’envoie pas d’e-mails.',
+	'This link was used or is too old. Ask for another one.':
+		'Ce lien a déjà servi ou n’est plus valable. Demandes-en un autre.',
+	'The e-mail did not leave. Check the address, or send the link yourself.':
+		'Le message n’est pas parti. Vérifie l’adresse, ou laisse-la vide et envoie le lien toi-même.',
+	'Nobody else manages this server: choose another administrator first.':
+		'Personne d’autre n’administre ce serveur : désigne un autre administrateur avant.',
 	'there is no music to play yet': 'Il n’y a pas encore de musique à diffuser.',
 	'The file is still in the music folder: remove it there first.':
 		'Le fichier est encore dans le dossier de musique : retire-le d’abord de là.',

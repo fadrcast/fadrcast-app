@@ -25,6 +25,12 @@ services:
       AUDIENCE_RETENTION_DAYS: ${AUDIENCE_RETENTION_DAYS:-90}
       GEOIP_DATABASE: ${GEOIP_DATABASE:-}
       LIVE_PORT: ${LIVE_PORT:-8005}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Fadrcast}
     volumes:
       - data:/data
       - icecast:/data/icecast

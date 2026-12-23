@@ -45,9 +45,22 @@ token: string, id: number, role: Role, email: string | null, expires_at: number,
 /**
  * What someone who follows the link sees before accepting.
  */
-export type Invited = { team: string, role: Role, expires_at: number, };
+export type Invited = { team: string, role: Role, expires_at: number, 
+/**
+ * Where it was sent.
+ */
+email: string | null, 
+/**
+ * Whether someone without account may create one.
+ */
+registers: boolean, };
 
 export type JingleUnit = "tracks" | "minutes";
+
+/**
+ * What a link received by e-mail is for.
+ */
+export type Link = { purpose: Purpose, email: string, };
 
 export type LiveAccess = { port: number, mount: string, };
 
@@ -163,6 +176,13 @@ listens: number, median: number | null, stay: number | null, };
 
 export type Programming = { tracks: Array<TrackNumbers>, playlists: Array<ProgramNumbers>, slots: Array<ProgramNumbers>, };
 
+export type Purpose = "account" | "password";
+
+/**
+ * Who may create an account, besides the administrators of the server.
+ */
+export type Registration = "closed" | "invitation" | "open";
+
 export type Report = { from: string, to: string, unit: Unit, timezone: string, current: Numbers, 
 /**
  * The period of the same length just before, when the station was already there.
@@ -213,6 +233,12 @@ failed: number,
  */
 message: string | null, started_at: number | null, finished_at: number | null, };
 
+export type ServerSettings = { registration: Registration, 
+/**
+ * Whether it can send e-mails.
+ */
+mail: boolean, };
+
 /**
  * Who is signed in, for the interface to know what to show.
  */
@@ -220,7 +246,15 @@ export type Session = { user: User | null,
 /**
  * Nobody has an account yet: the first administrator is to be created.
  */
-setup: boolean, teams: Array<Membership>, };
+setup: boolean, teams: Array<Membership>, 
+/**
+ * Who may create an account.
+ */
+registration: Registration, 
+/**
+ * Whether the server sends e-mails.
+ */
+mail: boolean, };
 
 /**
  * A playlist at a time of the week.

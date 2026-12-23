@@ -24,6 +24,10 @@ Votre reverse proxy tient son propre journal, souvent avec les adresses IP compl
 
 L'effacement est automatique, chaque heure. Vos propres copies de sauvegarde sont à effacer vous-même.
 
+## Les comptes de l'interface
+
+Pour chaque compte : nom, adresse e-mail et mot de passe haché. Chacun peut le supprimer dans **Mon compte**, ce qui efface aussi les équipes où il est seul. Les invitations et les liens envoyés par e-mail gardent l'adresse jusqu'à leur expiration (7 jours, une heure).
+
 ## Informer les auditeurs
 
 Voici une base à adapter, pour la page de votre station :

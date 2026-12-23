@@ -3,12 +3,26 @@
 	import type { Session } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { signedIn } from '#lib/session.svelte.ts';
+	import { untrack } from 'svelte';
 	import Field from './Field.svelte';
 	import Form from './Form.svelte';
 
 	/** `code`: the first account of the server, that only its owner may create. */
-	let { path, code = false, oncreated }: { path: string; code?: boolean; oncreated?: () => void } = $props();
-	let form = $state({ code: '', name: '', email: '', password: '' });
+	let {
+		path,
+		code = false,
+		email = '',
+		checked = false,
+		oncreated
+	}: {
+		path: string;
+		code?: boolean;
+		email?: string;
+		/** The address comes from an e-mail that they received: it is not theirs to change here. */
+		checked?: boolean;
+		oncreated?: () => void;
+	} = $props();
+	let form = $state({ code: '', name: '', email: untrack(() => email), password: '' });
 	async function submit() {
 		const answer = await call<Session>('POST', path, form);
 		oncreated?.();
@@ -28,6 +42,7 @@
 			bind:value={form.email}
 			error={errors.email}
 			autocomplete="username"
+			readonly={checked}
 		/>
 		<Field
 			label="Mot de passe"
