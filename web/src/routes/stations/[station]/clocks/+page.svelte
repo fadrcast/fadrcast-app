@@ -3,31 +3,30 @@
 	import Copy from '@lucide/svelte/icons/copy';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash from '@lucide/svelte/icons/trash-2';
-	import type { ClockDetails, Slot, StationDetails, Summary } from '#lib/api.ts';
+	import type { ClockDetails, Slot, StationDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import { colour, roundOf, slotTime, stepName } from '#lib/clocks.ts';
-	import ClockEditor from '#lib/components/ClockEditor.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
+	import { count } from '#lib/format.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 
+	/** A long clock is read on its own page. */
+	const FIRST = 6;
+
 	let clocks = $state<ClockDetails[]>();
 	let slots = $state<Slot[]>([]);
-	let playlists = $state<Summary[]>([]);
 	let usual = $state<number | null>(null);
-	/** `null` for a new one. */
-	let edited = $state<ClockDetails | null>();
 	let removing = $state<ClockDetails | null>(null);
 
 	const load = () =>
 		attempt(async () => {
-			const [all, week, lists, station] = await Promise.all([
+			const [all, week, station] = await Promise.all([
 				get<ClockDetails[]>(own('/clocks')),
 				get<Slot[]>(own('/slots')),
-				get<Summary[]>(own('/playlists')),
 				get<StationDetails>(own(''))
 			]);
-			[clocks, slots, playlists, usual] = [all, week, lists, station.clock_id];
+			[clocks, slots, usual] = [all, week, station.clock_id];
 		});
 	load();
 
@@ -65,9 +64,9 @@
 				Une clock enchaîne des étapes, puis recommence, pendant tout son créneau du planning.
 			</p>
 		</div>
-		<button class="button button--primary" onclick={() => (edited = null)}>
+		<a class="button button--primary" href={own('/clocks/new')}>
 			<Plus aria-hidden="true" /> Nouvelle clock
-		</button>
+		</a>
 	</header>
 	{#if clocks?.length}
 		<ul class="list">
@@ -81,16 +80,19 @@
 						{#if used.length}<span class="tag">Au planning</span>{/if}
 					</div>
 					<ol>
-						{#each clock.steps as step, index (index)}
+						{#each clock.steps.slice(0, FIRST) as step, index (index)}
 							<li class={{ empty: step.average_ms === null }}>
 								{stepName(step)}{#if step.mode === 'sequential'}<span class="muted">, dans l’ordre</span>{/if}
 								{#if step.average_ms === null}<span class="muted">(rien à diffuser)</span>{/if}
 							</li>
 						{/each}
+						{#if clock.steps.length > FIRST}
+							<li class="muted">et {count(clock.steps.length - FIRST, 'autre étape', 'autres étapes')}</li>
+						{/if}
 					</ol>
 					<p class="muted">{roundOf(clock)}</p>
 					<div class="row">
-						<button class="button" onclick={() => (edited = clock)}>Modifier</button>
+						<a class="button" href={own(`/clocks/${clock.id}`)}>Modifier</a>
 						<span class="icons">
 							<button
 								class="button button--quiet button--icon"
@@ -120,18 +122,6 @@
 		</p>
 	{/if}
 </div>
-
-{#if edited !== undefined}
-	<ClockEditor
-		clock={edited}
-		{playlists}
-		onclose={() => (edited = undefined)}
-		onsaved={() => {
-			edited = undefined;
-			load();
-		}}
-	/>
-{/if}
 
 {#if removing}
 	{const used = $derived(slotsOf(removing.id))}
