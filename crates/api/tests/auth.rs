@@ -174,7 +174,7 @@ async fn teams_see_nothing_of_each_other(app: Application) -> laravel::Result<()
     }
     let around = json!({ "name": "Mine", "days": [1], "starts_at": 0, "track_id": 2, "intro_id": 1, "outro_id": 1 });
     mine("post", "/interruptions", around).await.assert_invalid(&["intro_id", "outro_id"]);
-    mine("patch", "", json!({ "mount": "/live" })).await.assert_invalid(&["mount"]);
+    mine("patch", "", json!({ "mount": "/stream/test-radio" })).await.assert_invalid(&["mount"]);
 
     // Names are free from one station to another.
     app.get("/api/stations/1/playlists").acting_as(&admin).await.assert_json_path("0.name", "Songs");

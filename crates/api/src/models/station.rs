@@ -13,7 +13,7 @@ pub struct Station {
     pub id: i64,
     pub team_id: i64,
     pub name: String,
-    /// Icecast mount point, such as `/live`.
+    /// Icecast mount point, such as `/stream/rock`.
     pub mount: String,
     /// IANA name of its time zone, such as `Europe/Paris`.
     #[default]
@@ -28,7 +28,8 @@ pub struct Station {
     pub normalize: bool,
     /// Name of the image shown for tracks without one.
     pub cover: Option<String>,
-    /// Its music, relative to the music folder of the server. Empty: that folder itself.
+    /// Its music, relative to the music folder of the server. Empty for an older station whose files could not be
+    /// moved: that folder itself.
     #[default]
     #[serde(skip)]
     pub folder: String,

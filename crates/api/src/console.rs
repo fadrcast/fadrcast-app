@@ -16,6 +16,15 @@ pub async fn icecast_config(radio: Section<Radio>, app: Section<App>, console: &
     Ok(())
 }
 
+/// Give the first station a folder of its own, if it still has the whole music folder.
+#[command("media:move")]
+pub async fn move_media(radio: Section<Radio>, app: Section<App>) -> laravel::Result<()> {
+    let media = radio.media(&app);
+    crate::stations::move_in(&media)
+        .await
+        .map_err(|error| laravel::Error::msg(format!("the first station keeps the whole {}: {error}", media.display())))
+}
+
 /// Write a copy of the database, even while the server runs.
 #[command("backup")]
 pub async fn backup(

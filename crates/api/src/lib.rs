@@ -19,6 +19,7 @@ mod mail;
 mod models;
 mod radio;
 mod routes;
+mod stations;
 mod statistics;
 pub mod testing;
 mod tokens;

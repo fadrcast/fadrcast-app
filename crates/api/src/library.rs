@@ -155,7 +155,7 @@ impl Library {
 
     async fn synchronize(&self) -> laravel::Result<()> {
         let station = Station::find_or_fail(self.station_id).await?;
-        // The first station has the folder where those of the others are.
+        // An older station may still have the folder where those of the others are.
         let mut others = Vec::new();
         if station.folder.is_empty() {
             others = Station::query().filter(Station::folder.ne("")).get().await?;

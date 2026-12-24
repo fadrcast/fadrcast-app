@@ -11,8 +11,8 @@ services:
     environment:
       # Address of the interface, exactly as typed in the browser: the server answers to nothing else.
       APP_URL: ${APP_URL:-http://localhost:8080}
-      # Address of the first station for listeners. Those of the others follow from it.
-      STREAM_URL: ${STREAM_URL:-http://localhost:8000/live}
+      # Where listeners reach Icecast. The stream of each station is under it: /stream/its-name.
+      STREAM_URL: ${STREAM_URL:-http://localhost:8000}
       STATION_NAME: ${STATION_NAME:-Fadrcast}
       STATION_TIMEZONE: ${STATION_TIMEZONE:-UTC}
       # A reverse proxy of this machine arrives through this address.

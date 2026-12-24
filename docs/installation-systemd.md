@@ -32,7 +32,7 @@ Modifiez ensuite `/var/lib/fadrcast/.env` :
 APP_ENV=production
 APP_DEBUG=false
 APP_URL=https://radio.example.com
-STREAM_URL=https://radio.example.com/live
+STREAM_URL=https://radio.example.com
 LIQUIDSOAP_COMMAND=liquidsoap
 # Deux mots de passe différents, chacun obtenu avec : openssl rand -hex 24
 ICECAST_SOURCE_PASSWORD=
@@ -102,6 +102,6 @@ sudo systemctl enable --now fadrcast fadrcast-icecast
 sudo journalctl -u fadrcast | grep code=
 ```
 
-Ouvrez l'adresse d'`APP_URL` et entrez ce code. Le reste est comme [avec Docker](installation-docker.md#3-passer-à-lantenne) ; la musique va dans `/var/lib/fadrcast/media`.
+Ouvrez l'adresse d'`APP_URL` et entrez ce code. Le reste est comme [avec Docker](installation-docker.md#3-passer-à-lantenne) ; la musique va dans le dossier de la station, sous `/var/lib/fadrcast/media`.
 
 L'adresse doit d'abord être servie par un [reverse proxy](https.md) : Fadrcast et Icecast n'écoutent que sur `127.0.0.1`.

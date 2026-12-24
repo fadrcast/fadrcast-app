@@ -4,9 +4,10 @@ use std::process::{Command, ExitCode};
 fn main() -> ExitCode {
     // Without a command, or with `serve`, the program is the server: bring its database up to date first.
     if std::env::args().nth(1).is_none_or(|command| command == "serve") {
-        let migrated =
-            std::env::current_exe().and_then(|program| Command::new(program).args(["migrate", "--force"]).status());
-        match migrated {
+        let run = |arguments: &[&str]| {
+            std::env::current_exe().and_then(|program| Command::new(program).args(arguments).status())
+        };
+        match run(&["migrate", "--force"]) {
             Ok(status) if status.success() => {}
             Ok(_) => return ExitCode::FAILURE,
             Err(error) => {
@@ -14,6 +15,8 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
+        // When it fails, it says why: the radio works all the same.
+        let _ = run(&["media:move"]);
     }
     app::configure().run()
 }

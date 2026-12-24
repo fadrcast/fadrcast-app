@@ -21,7 +21,7 @@ pub struct Radio {
     /// Folder of the files generated for Liquidsoap and Icecast.
     #[env("DATA_PATH", default = "data")]
     pub data: PathBuf,
-    /// Folder of the music. Stations created later have a folder of their own inside.
+    /// Folder of the music. Each station has a folder of its own inside.
     #[env("MEDIA_PATH", default = "media")]
     pub media: PathBuf,
     /// Command that runs a Liquidsoap script.
@@ -49,11 +49,8 @@ pub struct Radio {
     /// Address Icecast listens on.
     #[env("ICECAST_BIND", default = "127.0.0.1")]
     pub icecast_bind: String,
-    /// Mount point of the first station.
-    #[env("ICECAST_MOUNT", default = "/live")]
-    pub icecast_mount: String,
-    /// Address of the stream of the first station for listeners, when it is not the one above: behind a reverse
-    /// proxy, for instance. The other stations are next to it.
+    /// Address of Icecast for listeners, when it is not the one above: behind a reverse proxy, for instance. The mount
+    /// point of each station comes after it.
     #[env("STREAM_URL")]
     pub stream_url: Option<String>,
     #[env("ICECAST_SOURCE_PASSWORD", required)]
@@ -71,9 +68,6 @@ pub struct Radio {
     /// Address the live port listens on.
     #[env("LIVE_BIND", default = "127.0.0.1")]
     pub live_bind: String,
-    /// Mount point the DJs of the first station type. The others use the one of their stream.
-    #[env("LIVE_MOUNT", default = "/dj")]
-    pub live_mount: String,
     /// Country database in the MMDB format.
     #[env("GEOIP_DATABASE")]
     pub geoip_database: Option<PathBuf>,
@@ -84,7 +78,6 @@ pub struct Radio {
 
 impl Radio {
     pub fn icecast(&self) -> fadrcast_core::Result<IcecastConfig> {
-        valid_mount("ICECAST_MOUNT", &self.icecast_mount)?;
         if self.icecast_source_password == self.icecast_admin_password {
             return Err(Error::Config("ICECAST_SOURCE_PASSWORD and ICECAST_ADMIN_PASSWORD must be different".into()));
         }
@@ -146,16 +139,13 @@ impl Radio {
         })
     }
 
-    pub fn live_mount(&self) -> fadrcast_core::Result<Option<String>> {
-        self.live_port.map(|_| valid_mount("LIVE_MOUNT", &self.live_mount)).transpose()
-    }
-
     /// Where listeners find the stream of a mount point.
     pub fn stream_url(&self, mount: &str) -> String {
         match &self.stream_url {
-            Some(url) if mount == self.icecast_mount => url.clone(),
             Some(url) => {
-                format!("{}{mount}", url.strip_suffix(&self.icecast_mount).unwrap_or(url).trim_end_matches('/'))
+                let url = url.trim_end_matches('/');
+                // It used to be the address of the stream of the first station.
+                format!("{}{mount}", url.strip_suffix("/live").unwrap_or(url))
             }
             None => format!("http://{}:{}{mount}", self.icecast_host, self.icecast_port),
         }
@@ -191,13 +181,6 @@ pub fn is_mount(mount: &str) -> bool {
         && mount.chars().all(simple)
 }
 
-fn valid_mount(name: &str, mount: &str) -> fadrcast_core::Result<String> {
-    if !mount.starts_with('/') || mount.len() < 2 || mount.contains(|c: char| c.is_whitespace() || c == '?') {
-        return Err(Error::Config(format!("{name} is `{mount}`: expected something like `/live`")));
-    }
-    Ok(mount.to_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,12 +198,13 @@ mod tests {
     }
 
     #[laravel::test(app = crate::testing::create)]
-    async fn stations_share_the_address_of_the_first_one(_app: Application) -> laravel::Result<()> {
+    async fn streams_are_next_to_each_other(_app: Application) -> laravel::Result<()> {
         let mut radio = (*laravel::config().section::<Radio>()).clone();
         assert_eq!(radio.stream_url("/stream/rock"), "http://127.0.0.1:8000/stream/rock");
-        radio.stream_url = Some("https://radio.example.com/live".into());
-        assert_eq!(radio.stream_url("/live"), "https://radio.example.com/live");
-        assert_eq!(radio.stream_url("/stream/rock"), "https://radio.example.com/stream/rock");
+        for url in ["https://radio.example.com", "https://radio.example.com/", "https://radio.example.com/live"] {
+            radio.stream_url = Some(url.into());
+            assert_eq!(radio.stream_url("/stream/rock"), "https://radio.example.com/stream/rock", "{url}");
+        }
         assert!(is_mount("/stream/rock.mp3"));
         for wrong in ["", "/", "live", "/a b", "/a?b", "/a/", "/../a", "/É"] {
             assert!(!is_mount(wrong), "{wrong}");

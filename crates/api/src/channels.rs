@@ -60,8 +60,6 @@ pub struct Channels {
     launcher: Arc<dyn Launcher>,
     data: PathBuf,
     media: PathBuf,
-    main_mount: String,
-    main_live_mount: Option<String>,
     has_live: bool,
     most_on_air: usize,
     open: Mutex<HashMap<i64, Arc<Channel>>>,
@@ -101,8 +99,6 @@ pub async fn service(container: laravel::container::Container) -> laravel::Resul
         launcher: container.resolve::<dyn Launcher>().await?,
         data: radio.data(&config.app).join("stations"),
         media: radio.media(&config.app),
-        main_mount: radio.icecast_mount.clone(),
-        main_live_mount: radio.live_mount()?,
         has_live: radio.live_port.is_some(),
         most_on_air: radio.stations_on_air,
         open: Mutex::default(),
@@ -167,13 +163,9 @@ impl Channels {
         self.data.join(station_id.to_string())
     }
 
-    /// What DJs of this station type in their streaming software, if the server lets them in.
+    /// The address of its stream, which DJs of this station type in their streaming software, if the server lets them in.
     pub fn live_mount(&self, station: &Station) -> Option<String> {
-        if !self.has_live {
-            return None;
-        }
-        let main = self.main_live_mount.as_ref().filter(|_| station.mount == self.main_mount);
-        Some(main.unwrap_or(&station.mount).clone())
+        self.has_live.then(|| station.mount.clone())
     }
 
     /// Put a station on air, if the server can carry one more.

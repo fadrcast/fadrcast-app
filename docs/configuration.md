@@ -25,7 +25,7 @@ L'image Docker fixe `APP_ENV`, `APP_KEY`, `SERVER_HOST`, `SERVER_PORT` et `DATAB
 |---|---|---|
 | `STATION_NAME`, `STATION_TIMEZONE` | `Fadrcast`, `UTC` | valeurs de départ de la première station, changées ensuite dans l'interface |
 | `STATIONS_ON_AIR` | `5` | [stations à l'antenne](stations.md#combien-de-stations-à-la-fois) en même temps |
-| `MEDIA_PATH` | `media` | dossier de musique de la première station ; les autres y ont un sous-dossier |
+| `MEDIA_PATH` | `media` | dossier de musique ; chaque station y a [le sien](stations.md#les-stations) |
 | `DATA_PATH` | `data` | dossier des fichiers créés pour Liquidsoap et Icecast, des pochettes et des formes d'onde |
 | `SILENCE_SECONDS` | `15` | silence toléré avant de passer au morceau suivant ; `0` pour ne rien faire |
 | `ALERT_WEBHOOK_URL` | aucune | [qui prévenir](exploitation.md#être-prévenu) d'une panne |
@@ -47,13 +47,12 @@ Sans `SMTP_HOST`, Fadrcast n'envoie rien : le mot de passe oublié, l'envoi des 
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `STREAM_URL` | adresse d'Icecast | adresse publique du flux de la première station ; celles des autres s'en déduisent |
+| `STREAM_URL` | adresse d'Icecast | adresse publique d'Icecast, sans `/stream/` |
 | `LIQUIDSOAP_COMMAND` | `liquidsoap` | commande qui lance Liquidsoap |
 | `ENGINE_START_TIMEOUT` | `20` | secondes laissées au flux pour démarrer |
 | `ICECAST_SOURCE_PASSWORD`, `ICECAST_ADMIN_PASSWORD` | aucun, obligatoires | deux mots de passe différents, internes ; l'image Docker les tire au sort |
 | `ICECAST_HOST`, `ICECAST_PORT` | `127.0.0.1`, `8000` | où joindre Icecast |
 | `ICECAST_BIND` | `127.0.0.1` | adresse sur laquelle Icecast écoute |
-| `ICECAST_MOUNT` | `/live` | adresse du flux de la première station, à sa création |
 | `ICECAST_MAX_LISTENERS` | `100` | auditeurs simultanés, toutes stations confondues |
 
 ## Directs
@@ -62,7 +61,6 @@ Sans `SMTP_HOST`, Fadrcast n'envoie rien : le mot de passe oublié, l'envoi des 
 |---|---|---|
 | `LIVE_PORT` | aucun, `8005` avec Docker | port où se connectent les logiciels de diffusion ; sans lui, pas de direct |
 | `LIVE_BIND` | `127.0.0.1` | `0.0.0.0` pour l'ouvrir au réseau |
-| `LIVE_MOUNT` | `/dj` | point de montage de la première station |
 
 ## Audience
 

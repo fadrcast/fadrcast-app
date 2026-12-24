@@ -2,9 +2,10 @@
 use crate::accounts;
 use crate::channels::Channels;
 use crate::config::{Radio, is_mount};
-use crate::models::{Category, Clock, Station, Team};
+use crate::models::{Clock, Station, Team};
+use crate::stations::{self, is_taken};
 use laravel::http::{Created, NoContent};
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::tz::TimeZone;
 use laravel::validation::{Sometimes, invalid};
@@ -83,33 +84,14 @@ pub async fn store(
     Valid(input): Valid<NewStation>,
 ) -> laravel::Result<Created<StationDetails>> {
     check_timezone(&input.timezone)?;
-    let name = slug(&input.name);
-    let mount = match input.mount {
-        Some(mount) => {
-            check_mount(&mount)?;
-            if is_taken(&mount).await? {
-                invalid!(mount => "Another station already has this address.");
-            }
-            mount
+    if let Some(mount) = &input.mount {
+        check_mount(mount)?;
+        if is_taken(mount).await? {
+            invalid!(mount => "Another station already has this address.");
         }
-        None => {
-            let mut mount = format!("/stream/{name}");
-            let mut copy = 1;
-            while is_taken(&mount).await? {
-                copy += 1;
-                mount = format!("/stream/{name}-{copy}");
-            }
-            mount
-        }
-    };
-    let folder = new_folder(&channels, &name)?;
-    let created =
-        create!(Station { team_id: team.id, name: input.name, timezone: input.timezone, mount, folder: &folder }).await;
-    if created.is_err() {
-        // Empty, and nobody knows it.
-        let _ = std::fs::remove_dir(channels.root().join(&folder));
     }
-    let station = created?;
+    let NewStation { name, timezone, mount } = input;
+    let station = stations::open(channels.root(), team.id, &name, &timezone, mount).await?;
     channels.of(&station);
     Ok(Created(details(station, &channels)))
 }
@@ -142,10 +124,6 @@ pub async fn destroy(channels: Inject<Channels>, station: Station) -> laravel::R
     Ok(NoContent)
 }
 
-async fn is_taken(mount: &str) -> laravel::Result<bool> {
-    Station::query().filter(Station::mount.eq(mount)).exists().await
-}
-
 fn check_mount(mount: &str) -> laravel::Result<()> {
     if !is_mount(mount) {
         invalid!(mount => "Expected something like /stream/my-radio: lowercase letters, digits and dashes.");
@@ -158,27 +136,4 @@ fn check_timezone(timezone: &str) -> laravel::Result<()> {
         invalid!(timezone => "This time zone does not exist. Expected a name such as Europe/Paris.");
     }
     Ok(())
-}
-
-/// `Radio Été 80` becomes `radio-ete-80`.
-fn slug(name: &str) -> String {
-    let slug = name.ascii().slug();
-    if slug.is_empty() { "station".into() } else { slug.chars().take(60).collect() }
-}
-
-/// Create a folder of music that nobody uses. Returns its name. Those of the categories belong to the first station.
-fn new_folder(channels: &Channels, name: &str) -> laravel::Result<String> {
-    std::fs::create_dir_all(channels.root())?;
-    for copy in 1..1000 {
-        let folder = if copy == 1 { name.to_owned() } else { format!("{name}-{copy}") };
-        if Category::of(&format!("{folder}/")).is_some() {
-            continue;
-        }
-        match std::fs::create_dir(channels.root().join(&folder)) {
-            Ok(()) => return Ok(folder),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(laravel::abort_with(503, format!("cannot create the music folder: {error}"))),
-        }
-    }
-    Err(laravel::Error::msg("too many folders have this name"))
 }

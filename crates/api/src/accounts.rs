@@ -5,6 +5,7 @@ use crate::audience::now;
 use crate::channels::Channels;
 use crate::config::Radio;
 use crate::models::{EmailLink, Invitation, Member, Role, Station, Team, User};
+use crate::stations;
 use laravel::hash::Password;
 use laravel::model::create;
 use std::path::Path;
@@ -31,13 +32,8 @@ pub async fn create(account: NewAccount) -> laravel::Result<User> {
         if first && Station::query().count().await? == 0 {
             let config = laravel::config();
             let radio = config.section::<Radio>();
-            create!(Station {
-                team_id: team.id,
-                name: &radio.station_name,
-                mount: &radio.icecast_mount,
-                timezone: &radio.station_timezone,
-            })
-            .await?;
+            let media = radio.media(&config.app);
+            stations::open(&media, team.id, &radio.station_name, &radio.station_timezone, None).await?;
         }
         Ok(user)
     })
@@ -80,7 +76,7 @@ pub async fn delete_team(team: Team, channels: &Channels) -> laravel::Result<()>
     Ok(())
 }
 
-/// Leave the air, then delete the station with everything it has: its files too, when it has a folder of its own.
+/// Leave the air, then delete the station with everything it has, its files too.
 pub async fn delete_station(station: Station, channels: &Channels) -> laravel::Result<()> {
     channels.close(&station).await?;
     let mut folders = vec![channels.data(station.id)];

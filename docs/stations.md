@@ -32,12 +32,17 @@ Chacun peut supprimer son compte, dans **Mon compte**. Les équipes où il est s
 
 Chaque station a sa bibliothèque, son planning, ses DJ, son flux et ses statistiques. Rien n'est partagé.
 
-- La première garde le dossier de musique du serveur (`MEDIA_PATH`) et l'adresse `ICECAST_MOUNT`.
-- Les suivantes ont un sous-dossier à leur nom et une adresse comme `/stream/ma-radio`. Les deux s'affichent dans les réglages de la station.
+À sa création, une station reçoit une adresse et un dossier à son nom, affichés dans ses réglages. Pour « Ma radio » :
 
-L'adresse du flux se change dans les réglages, station hors antenne. Avec un reverse proxy, vérifiez qu'il laisse passer `/stream/` ([HTTPS](https.md)).
+| | |
+|---|---|
+| Flux | `/stream/ma-radio` |
+| Musique | `ma-radio`, dans le dossier de musique du serveur (`MEDIA_PATH`) |
+| Point de montage des DJ | celui du flux |
 
-Supprimer une station supprime tout ce qu'elle contient, y compris les fichiers de son sous-dossier. Les fichiers de la première restent sur le disque.
+Un fichier posé à côté de ces dossiers n'est à aucune station. L'adresse du flux se change dans les réglages, station hors antenne. Avec un reverse proxy, vérifiez qu'il laisse passer `/stream/` ([HTTPS](https.md)).
+
+Supprimer une station supprime tout ce qu'elle contient, y compris les fichiers de son dossier.
 
 ## Combien de stations à la fois
 

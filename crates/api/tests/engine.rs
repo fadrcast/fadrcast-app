@@ -94,11 +94,11 @@ async fn the_engine_starts_and_stops(app: Application) -> laravel::Result<()> {
         .assert_ok()
         .assert_json(json!({ "state": "running" }));
     app.get("/api/stations/1/now").acting_as(&admin).await.assert_ok().assert_json(json!({
-        "station": { "name": "Test radio", "mount": "/live" },
+        "station": { "name": "Test radio", "mount": "/stream/test-radio" },
         "engine": { "state": "running" },
         "on_air": null,
         "next": null,
-        "stream_url": "http://127.0.0.1:8000/live",
+        "stream_url": "http://127.0.0.1:8000/stream/test-radio",
         "listeners": 0,
     }));
     app.get("/health/stream").await.assert_ok().assert_json(json!({ "status": "on_air" }));

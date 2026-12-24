@@ -35,9 +35,9 @@ ssh -L 8080:127.0.0.1:8080 -L 8000:127.0.0.1:8000 vous@votre-serveur
 
 ## 3. Passer à l'antenne
 
-1. Dans **Bibliothèque**, cliquez sur **Ajouter des fichiers**. Vous pouvez aussi copier vos morceaux dans le dossier `media`, puis cliquer sur **Analyser le dossier**.
+1. Dans **Bibliothèque**, cliquez sur **Ajouter des fichiers**. Vous pouvez aussi copier vos morceaux dans le dossier de la station, créé dans `media` et indiqué dans **Réglages**, puis cliquer sur **Analyser le dossier**.
 2. Dans **Antenne**, cliquez sur **Mettre à l'antenne**.
-3. Cliquez sur **Écouter**, en bas de l'écran. Le flux est aussi à l'adresse <http://localhost:8000/live>, pour n'importe quel lecteur.
+3. Cliquez sur **Écouter**, en bas de l'écran. Pour un autre lecteur, l'adresse du flux est dans **Réglages**.
 
 Sans clock ni planning, Fadrcast joue toute la musique au hasard. La suite est dans [Programmer l'antenne](programmation.md).
 
@@ -47,7 +47,7 @@ Les réglages vont dans un fichier `.env`, à côté de `compose.yml`. Par exemp
 
 ```sh
 APP_URL=https://radio.example.com
-STREAM_URL=https://radio.example.com/live
+STREAM_URL=https://radio.example.com
 STATION_NAME="Radio Exemple"
 STATION_TIMEZONE=Europe/Paris
 ```

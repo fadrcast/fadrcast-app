@@ -46,7 +46,7 @@ pub trait Engine: Send + Sync {
 /// What a station broadcasts. It applies from one start to the next.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Stream {
-    /// Icecast mount point, such as `/live`.
+    /// Icecast mount point, such as `/stream/rock`.
     pub mount: String,
     pub name: String,
     /// Mount point DJs type in their streaming software. Without it, nobody can take the air.

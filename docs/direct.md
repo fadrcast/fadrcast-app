@@ -20,7 +20,7 @@ Ce port n'est pas chiffré : le mot de passe y passe en clair. Donnez à chacun 
 | Type de serveur | Icecast 2 |
 | Adresse | celle du serveur, sans `https://` |
 | Port | `8005` |
-| Point de montage | celui affiché dans les réglages de la station : `/dj` pour la première, l'adresse de leur flux pour les autres |
+| Point de montage | celui affiché dans les réglages de la station, le même que son flux : `/stream/ma-radio` |
 | Utilisateur et mot de passe | ceux du DJ |
 | Format | MP3 ou Ogg Vorbis, 128 kb/s ou plus |
 
