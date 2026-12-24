@@ -136,6 +136,7 @@ fn editors(route: &mut Router) {
 
     route.get("/stations/{station}/statistics", statistics::audience);
     route.get("/stations/{station}/statistics/programming", statistics::programming);
+    route.get("/stations/{station}/statistics/live", statistics::live);
 }
 
 fn admins(route: &mut Router) {

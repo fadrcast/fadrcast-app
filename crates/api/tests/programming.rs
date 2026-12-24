@@ -495,3 +495,5 @@ async fn statistics_answer_even_without_a_listener(app: Application) -> laravel:
         .assert_json_count_at("tracks", 0);
     Ok(())
 }
+    let live = app.get("/api/stations/1/statistics/live").acting_as(&editor).await;
+    live.assert_ok().assert_json(json!({ "listeners": 0, "people": [], "moves": [] }));

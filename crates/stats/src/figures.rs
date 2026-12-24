@@ -67,6 +67,16 @@ pub fn hours(listens: &[Listen], bounds: &[i64]) -> Vec<Hour> {
     hours
 }
 
+/// Most connections at the same time in each step. `bounds` holds the start of each one, sorted, then the end of the
+/// last one.
+pub fn crowd(connections: &[(i64, i64)], bounds: &[i64]) -> Vec<i64> {
+    let present = |from: i64, to: i64| {
+        let inside = connections.iter().filter(move |(start, end)| *start < to && *end >= from);
+        inside.map(|(start, end)| (*start, *end)).collect()
+    };
+    bounds.windows(2).map(|step| peak(present(step[0], step[1]))).collect()
+}
+
 /// Most periods at the same time.
 fn peak(periods: Vec<(i64, i64)>) -> i64 {
     let mut changes: Vec<_> = periods.into_iter().flat_map(|(start, end)| [(start, 1), (end, -1)]).collect();
@@ -126,6 +136,14 @@ impl Survival {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_crowd_is_counted_at_its_largest() {
+        // Two people one after the other, one who stays, and one who only crosses the second step.
+        let connections = [(0, 40), (40, 90), (10, 300), (110, 120)];
+        assert_eq!(crowd(&connections, &[0, 100, 200, 300, 400]), [2, 2, 1, 1]);
+        assert_eq!(crowd(&[], &[0, 100]), [0]);
+    }
 
     const HOUR: i64 = 3600;
 

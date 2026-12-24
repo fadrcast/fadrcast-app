@@ -33,8 +33,17 @@
 		points: { name: string; value: number | null; detail: string }[];
 		tick?: (value: number) => string;
 		max?: number;
+		/** Too many points to draw each one. */
+		dense?: boolean;
 	}
-	let { type, label, points, tick = (value) => value.toLocaleString('fr-FR'), max }: Props = $props();
+	let {
+		type,
+		label,
+		points,
+		tick = (value) => value.toLocaleString('fr-FR'),
+		max,
+		dense = false
+	}: Props = $props();
 
 	let canvas: HTMLCanvasElement;
 	let scheme = $state(0);
@@ -71,7 +80,7 @@
 									borderColor: series,
 									borderWidth: 2,
 									fill: true,
-									pointRadius: 4,
+									pointRadius: dense ? 0 : 4,
 									pointHoverRadius: 6,
 									pointBackgroundColor: series,
 									pointBorderColor: surface,

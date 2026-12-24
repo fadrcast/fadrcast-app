@@ -63,6 +63,61 @@ impl IpHasher {
     }
 }
 
+/// What someone listens with, for people to read: `VLC`, `Chrome · Android`. Nothing when it is unknown.
+pub fn player(user_agent: &str) -> Option<String> {
+    // The first that matches wins: browsers pretend to be each other.
+    const APPS: [(&str, &str); 30] = [
+        ("vlc", "VLC"),
+        ("winamp", "Winamp"),
+        ("foobar2000", "foobar2000"),
+        ("audacious", "Audacious"),
+        ("rhythmbox", "Rhythmbox"),
+        ("clementine", "Clementine"),
+        ("strawberry", "Strawberry"),
+        ("aimp", "AIMP"),
+        ("mpv", "mpv"),
+        ("mplayer", "MPlayer"),
+        ("music player daemon", "MPD"),
+        ("itunes", "iTunes"),
+        ("sonos", "Sonos"),
+        ("alexamediaplayer", "Alexa"),
+        ("tunein", "TuneIn"),
+        ("radiodroid", "RadioDroid"),
+        ("transistor", "Transistor"),
+        ("kodi", "Kodi"),
+        ("squeeze", "Squeezebox"),
+        ("applecoremedia", "Apple"),
+        ("exoplayer", "ExoPlayer"),
+        ("lavf", "FFmpeg"),
+        ("nsplayer", "Windows Media Player"),
+        ("edg", "Edge"),
+        ("opr/", "Opera"),
+        ("samsungbrowser", "Samsung Internet"),
+        ("firefox", "Firefox"),
+        ("fxios", "Firefox"),
+        ("chrome", "Chrome"),
+        ("crios", "Chrome"),
+    ];
+    const SYSTEMS: [(&str, &str); 8] = [
+        ("iphone", "iPhone"),
+        ("ipad", "iPad"),
+        ("android", "Android"),
+        ("windows", "Windows"),
+        ("mac os x", "Mac"),
+        ("macintosh", "Mac"),
+        ("cros ", "ChromeOS"),
+        ("linux", "Linux"),
+    ];
+    let agent = user_agent.to_lowercase();
+    let find =
+        |names: &[(&str, &'static str)]| names.iter().find(|(mark, _)| agent.contains(mark)).map(|(_, name)| *name);
+    let app = find(&APPS).or_else(|| agent.contains("safari").then_some("Safari"));
+    match (app, find(&SYSTEMS)) {
+        (Some(app), Some(system)) => Some(format!("{app} · {system}")),
+        (one, other) => one.or(other).map(str::to_owned),
+    }
+}
+
 /// Crawlers and monitoring tools: kept, but left out of the figures.
 pub fn is_bot(user_agent: Option<&str>) -> bool {
     const MARKS: [&str; 14] = [
@@ -119,6 +174,27 @@ mod tests {
         std::fs::write(&file, "short").unwrap();
         assert!(IpHasher::from_file(&file).is_err(), "a damaged secret is never replaced");
         std::fs::remove_file(&file).unwrap();
+    }
+
+    #[test]
+    fn players_have_a_name() {
+        for (agent, name) in [
+            ("VLC/3.0.20 LibVLC/3.0.20", "VLC"),
+            ("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", "Firefox · Linux"),
+            (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0",
+                "Edge · Windows",
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1",
+                "Safari · iPhone",
+            ),
+            ("AppleCoreMedia/1.0.0.22A3354 (iPhone; U; CPU OS 18_0 like Mac OS X; fr_fr)", "Apple · iPhone"),
+            ("Lavf/60.16.100", "FFmpeg"),
+        ] {
+            assert_eq!(player(agent).as_deref(), Some(name));
+        }
+        assert_eq!(player("my-player/1.0"), None);
     }
 
     #[test]

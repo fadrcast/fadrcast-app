@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import { page } from '$app/state';
 	import type { Programming, Report, Unit } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
 	import Audience from '#lib/components/Audience.svelte';
+	import LiveAudience from '#lib/components/LiveAudience.svelte';
 	import Programs from '#lib/components/Programs.svelte';
 	import { monday, month, shift, show, today, type Day } from '#lib/dates.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -21,7 +23,11 @@
 
 	let choice = $state('week');
 	let custom = $state<Period>({ from: '', to: '' });
-	let view = $state<'audience' | 'programming'>('audience');
+	const views = { audience: 'Audience', programming: 'Programmation', live: 'En direct' };
+	const view = $derived.by<keyof typeof views>(() => {
+		const asked = page.url.searchParams.get('view') as keyof typeof views;
+		return asked in views ? asked : 'audience';
+	});
 	let report = $state<Report>();
 	let programming = $state<Programming>();
 	let loading = $state(false);
@@ -31,7 +37,7 @@
 	const period = $derived(timezone ? periods[choice]?.[1](today(timezone)) : undefined);
 
 	$effect(() => {
-		if (!period?.from || !period.to || period.from > period.to) return;
+		if (view === 'live' || !period?.from || !period.to || period.from > period.to) return;
 		const query = new URLSearchParams(period);
 		const wanted = view;
 		const mine = ++request;
@@ -65,49 +71,53 @@
 			<h1>Statistiques</h1>
 			<!-- Its line is kept while it loads, so that nothing moves. -->
 			<p class="muted">
-				{#if report}Du {show(report.from, day)} au {show(report.to, day)}{:else}Chargement…{/if}
+				{#if view === 'live'}Mis à jour en continu{:else if report}Du {show(report.from, day)} au {show(
+						report.to,
+						day
+					)}{:else}Chargement…{/if}
 			</p>
 		</div>
-		<div class="row">
-			<fieldset class="choice">
-				<legend class="sr-only">Période</legend>
-				{#each Object.entries(periods) as [key, [name]] (key)}
-					<label>
-						<input type="radio" name="period" value={key} bind:group={choice} onchange={choose} /><span>
-							{name}
-						</span>
-					</label>
-				{/each}
-			</fieldset>
-			{#if choice === 'custom'}
-				<input
-					class="input date"
-					type="date"
-					aria-label="Premier jour"
-					bind:value={custom.from}
-					max={custom.to}
-				/>
-				<input
-					class="input date"
-					type="date"
-					aria-label="Dernier jour"
-					bind:value={custom.to}
-					min={custom.from}
-				/>
-			{/if}
-		</div>
+		{#if view !== 'live'}<div class="row">
+				<fieldset class="choice">
+					<legend class="sr-only">Période</legend>
+					{#each Object.entries(periods) as [key, [name]] (key)}
+						<label>
+							<input type="radio" name="period" value={key} bind:group={choice} onchange={choose} /><span>
+								{name}
+							</span>
+						</label>
+					{/each}
+				</fieldset>
+				{#if choice === 'custom'}
+					<input
+						class="input date"
+						type="date"
+						aria-label="Premier jour"
+						bind:value={custom.from}
+						max={custom.to}
+					/>
+					<input
+						class="input date"
+						type="date"
+						aria-label="Dernier jour"
+						bind:value={custom.to}
+						min={custom.from}
+					/>
+				{/if}
+			</div>{/if}
 	</header>
 
 	<nav class="tabs" aria-label="Vue">
-		<button aria-current={view === 'audience' ? 'true' : undefined} onclick={() => (view = 'audience')}>
-			Audience
-		</button>
-		<button aria-current={view === 'programming' ? 'true' : undefined} onclick={() => (view = 'programming')}>
-			Programmation
-		</button>
+		{#each Object.entries(views) as [key, name] (key)}
+			<a href="?view={key}" aria-current={key === view ? 'page' : undefined} data-sveltekit-reset="false">
+				{name}
+			</a>
+		{/each}
 	</nav>
-	<div class={{ loading }} aria-busy={loading}>
-		{#if report && !report.current.seconds}
+	<div class={{ loading: loading && view !== 'live' }} aria-busy={loading}>
+		{#if view === 'live'}
+			<LiveAudience />
+		{:else if report && !report.current.seconds}
 			<p class="card empty">
 				Personne n’a écouté la station sur cette période. Les statistiques se remplissent dès la première
 				écoute de plus de 10 secondes.

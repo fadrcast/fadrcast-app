@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+use crate::listening::{self, Live};
 use crate::models::Station;
 use crate::statistics::{self, Programming, Report, Unit};
 use laravel::prelude::*;
@@ -40,6 +41,11 @@ pub async fn audience(station: Station, Query(period): Query<Period>) -> laravel
         _ => Unit::Month,
     });
     Ok(Json(statistics::report(station, from, to, unit).await?))
+}
+
+/// Who listens at this moment, without anything that tells who they are.
+pub async fn live(station: Station) -> laravel::Result<Json<Live>> {
+    Ok(Json(listening::now(&station).await?))
 }
 
 pub async fn programming(station: Station, Query(period): Query<Period>) -> laravel::Result<Json<Programming>> {
