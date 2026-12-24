@@ -11,5 +11,5 @@ export default defineConfig({
 		// A single page for every address: Fadrcast serves files only, and compiles them in.
 		sveltekit({ adapter: adapter({ fallback: 'index.html' }) })
 	],
-	server: { proxy: { '/api': api } }
+	server: { proxy: { '/api': api, '/covers': api } }
 });
