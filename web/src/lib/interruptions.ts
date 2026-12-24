@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Interruption, InterruptionDetails, MissReason, Outlook } from './api';
-import { DAYS, hour } from './format';
+import type { Interruption, InterruptionDetails, MissReason, AdBreak, Outlook } from './api';
+import { DAYS, clock, hour } from './format';
 
 const DAY = 1440;
 
@@ -17,17 +17,29 @@ export function when({ days, starts_at, every, until }: Interruption): string {
 	return `${names} à ${hour(starts_at)}${repeat}`;
 }
 
-/** intro, 3 × Publicités (dans l’ordre), extro */
-export function what({ intro, outro, source, playlist_id, count, mode }: InterruptionDetails): string {
+/** intro → 3 × Publicités (dans l’ordre) → extro */
+export function what(interruption: InterruptionDetails): string {
+	const { intro, outro, source, playlist_id, count, mode, ads, max_seconds } = interruption;
 	const order = mode === 'sequential' ? ', dans l’ordre' : '';
-	const main = source === null ? 'fichier supprimé' : playlist_id ? `${count} × ${source}${order}` : source;
+	const main = ads
+		? `Publicités du moment (${clock(max_seconds ?? 0)} au plus)`
+		: source === null
+			? 'fichier supprimé'
+			: playlist_id
+				? `${count} × ${source}${order}`
+				: source;
 	return [intro, main, outro].filter(Boolean).join(' → ');
 }
 
+/** Pub A, Pub B (1:05) */
+export const pageOf = ({ ads, duration_ms }: AdBreak) => `${ads.join(', ')} (${clock(duration_ms / 1000)})`;
+
 /** Nothing when there is always something to play. */
-export function warning({ times, empty }: Outlook): string | null {
+export function warning({ times, empty }: Outlook, ads: boolean): string | null {
 	if (!empty) return null;
-	const reason = 'fichiers absents, ou publicités hors de leur période';
+	const reason = ads
+		? 'aucune publicité assez courte n’est dans sa période'
+		: 'fichiers absents, ou publicités hors de leur période';
 	return empty === times
 		? `Rien à diffuser dans les 7 prochains jours : ${reason}.`
 		: `Rien à diffuser pour ${empty} passage${empty > 1 ? 's' : ''} sur ${times} dans les 7 prochains jours : ${reason}.`;

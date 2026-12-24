@@ -3,11 +3,10 @@
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import Pencil from '@lucide/svelte/icons/pencil';
-	import Plus from '@lucide/svelte/icons/plus';
 	import type { InterruptionDetails } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { at } from '#lib/format.ts';
-	import { warning, what, when } from '#lib/interruptions.ts';
+	import { pageOf, warning, what, when } from '#lib/interruptions.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 
@@ -19,8 +18,7 @@
 	}: {
 		interruptions: InterruptionDetails[];
 		timezone: string;
-		/** `null` for a new one. */
-		onedit: (interruption: InterruptionDetails | null) => void;
+		onedit: (interruption: InterruptionDetails) => void;
 		onchange: () => void;
 	} = $props();
 
@@ -34,73 +32,76 @@
 </script>
 
 <section class="card" id="interruptions">
-	<div class="page-head">
-		<div>
-			<h2>Interruptions</h2>
-			<p class="muted">
-				Publicités, flash, top horaire : elles passent à leur heure, puis la clock reprend où elle en était.
-			</p>
-		</div>
-		<button class="button" onclick={() => onedit(null)}>
-			<Plus aria-hidden="true" /> Nouvelle interruption
-		</button>
-	</div>
-	{#if interruptions.length}
-		<ol>
-			{#each interruptions as interruption, index (interruption.id)}
-				{const alarm = $derived(interruption.active && warning(interruption.outlook))}
-				<li class={{ paused: !interruption.active }}>
-					<div class="text">
-						<strong>{interruption.name}</strong>
-						{#if !interruption.active}<span class="tag">En pause</span>{/if}
-						<span class="tag">{interruption.on_time ? 'Heure pile' : 'Fin du titre'}</span>
-						<p>{when(interruption)}</p>
-						<p class="muted">{what(interruption)}</p>
-						{#if interruption.next_at}
-							<p class="muted">Prochaine : {at(interruption.next_at, timezone, { weekday: 'long' })}</p>
-						{/if}
-						{#if alarm}<p class="alarm">{alarm}</p>{/if}
-					</div>
-					<div class="icons">
-						{#if interruptions.length > 1}
-							<button
-								class="button button--quiet button--icon"
-								disabled={index === 0}
-								onclick={() => move(index, -1)}
-								aria-label="Passer « {interruption.name} » plus tôt"
-								title="Plus tôt"
-							>
-								<ArrowUp aria-hidden="true" />
-							</button>
-							<button
-								class="button button--quiet button--icon"
-								disabled={index === interruptions.length - 1}
-								onclick={() => move(index, 1)}
-								aria-label="Passer « {interruption.name} » plus tard"
-								title="Plus tard"
-							>
-								<ArrowDown aria-hidden="true" />
-							</button>
-						{/if}
+	<ol>
+		{#each interruptions as interruption, index (interruption.id)}
+			{const alarm = $derived(interruption.active && warning(interruption.outlook, interruption.ads))}
+			<li class={{ paused: !interruption.active }}>
+				<div class="text">
+					<strong>{interruption.name}</strong>
+					{#if !interruption.active}<span class="tag">En pause</span>{/if}
+					<span class="tag">{interruption.on_time ? 'Heure pile' : 'Fin du titre'}</span>
+					<p>{when(interruption)}</p>
+					<p class="muted">{what(interruption)}</p>
+					{#if interruption.next_at}
+						<p class="muted">Prochaine : {at(interruption.next_at, timezone, { weekday: 'long' })}</p>
+					{/if}
+					{#if interruption.active && interruption.outlook.page}
+						<p class="muted">Au prochain passage : {pageOf(interruption.outlook.page)}</p>
+					{/if}
+					{#if alarm}<p class="alarm">{alarm}</p>{/if}
+				</div>
+				<div class="icons">
+					{#if interruptions.length > 1}
 						<button
 							class="button button--quiet button--icon"
-							onclick={() => onedit(interruption)}
-							aria-label="Modifier « {interruption.name} »"
-							title="Modifier"
+							disabled={index === 0}
+							onclick={() => move(index, -1)}
+							aria-label="Passer « {interruption.name} » plus tôt"
+							title="Plus tôt"
 						>
-							<Pencil aria-hidden="true" />
+							<ArrowUp aria-hidden="true" />
 						</button>
-					</div>
-				</li>
-			{/each}
-		</ol>
-		{#if interruptions.length > 1}
-			<p class="muted">À la même heure, elles se suivent dans cet ordre, celles à l’heure pile d’abord.</p>
-		{/if}
+						<button
+							class="button button--quiet button--icon"
+							disabled={index === interruptions.length - 1}
+							onclick={() => move(index, 1)}
+							aria-label="Passer « {interruption.name} » plus tard"
+							title="Plus tard"
+						>
+							<ArrowDown aria-hidden="true" />
+						</button>
+					{/if}
+					<button
+						class="button button--quiet button--icon"
+						onclick={() => onedit(interruption)}
+						aria-label="Modifier « {interruption.name} »"
+						title="Modifier"
+					>
+						<Pencil aria-hidden="true" />
+					</button>
+				</div>
+			</li>
+		{/each}
+	</ol>
+	{#if interruptions.length > 1}
+		<p class="muted order">
+			À la même heure, elles se suivent dans cet ordre, celles à l’heure pile d’abord.
+		</p>
 	{/if}
 </section>
 
 <style>
+	li:first-child {
+		padding-top: 0;
+		border-top: 0;
+	}
+	li:last-child {
+		padding-bottom: 0;
+	}
+	.order {
+		margin-top: 0.9rem;
+		font-size: 0.87rem;
+	}
 	li {
 		display: flex;
 		justify-content: space-between;

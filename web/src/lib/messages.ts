@@ -38,7 +38,8 @@ const exact: Record<string, string> = {
 	'One of the periods ends before it starts, or has a day that does not exist.':
 		'Une des périodes se termine avant de commencer.',
 	'Only ads have periods.': 'Seules les publicités ont des périodes de diffusion.',
-	'Choose a file or a playlist.': 'Choisis un fichier.',
+	'Choose a file, a playlist or the ads of the moment.': 'Choisis un fichier.',
+	'Say how long the ads may last.': 'Indique une durée maximale.',
 	'A repetition needs both an interval and a last time.': 'Indique l’intervalle et la dernière heure.',
 	'This file cannot be played.': 'Ce fichier est absent ou illisible.',
 	'The same track is there twice.': 'Le même fichier est présent deux fois.',

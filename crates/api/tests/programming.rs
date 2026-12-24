@@ -343,6 +343,14 @@ async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel
     let created = post("", page).await;
     created.assert_status(201).assert_json(json!({ "position": 1, "source": "Ads" }));
 
+    db::query!("UPDATE tracks SET category = 'ad' WHERE id = 1").update().await?;
+    let ads = json!({ "name": "Ads", "days": [0], "starts_at": 480, "ads": true, "max_seconds": 120, "intro_id": 2 });
+    let break_of = json!({ "ads": ["ad"], "duration_ms": 120_000 });
+    post("/preview", ads.clone()).await.assert_ok().assert_json(json!({ "times": 1, "empty": 0, "page": break_of }));
+    let created = post("", ads).await;
+    created.assert_status(201).assert_json(json!({ "ads": true, "max_seconds": 120, "source": null }));
+    app.delete("/api/stations/1/interruptions/3").acting_as(&admin).await.assert_status(204);
+
     let draft = |extra: serde_json::Value| {
         let mut body = json!({ "name": "Draft", "days": [1], "starts_at": 0, "track_id": 1 });
         body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
@@ -358,6 +366,9 @@ async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel
         (json!({ "track_id": null }), "track_id"),
         (json!({ "track_id": 9 }), "track_id"),
         (json!({ "count": 0 }), "count"),
+        (json!({ "ads": true, "max_seconds": 60 }), "track_id"),
+        (json!({ "track_id": null, "ads": true }), "max_seconds"),
+        (json!({ "track_id": null, "ads": true, "max_seconds": 9 }), "max_seconds"),
     ] {
         post("", draft(extra)).await.assert_invalid(&[field]);
     }
@@ -488,6 +499,8 @@ async fn statistics_answer_even_without_a_listener(app: Application) -> laravel:
         .acting_as(&editor)
         .await
         .assert_invalid(&["from"]);
+    let live = app.get("/api/stations/1/statistics/live").acting_as(&editor).await;
+    live.assert_ok().assert_json(json!({ "listeners": 0, "people": [], "moves": [] }));
     app.get("/api/stations/1/statistics/programming")
         .acting_as(&editor)
         .await
@@ -495,5 +508,3 @@ async fn statistics_answer_even_without_a_listener(app: Application) -> laravel:
         .assert_json_count_at("tracks", 0);
     Ok(())
 }
-    let live = app.get("/api/stations/1/statistics/live").acting_as(&editor).await;
-    live.assert_ok().assert_json(json!({ "listeners": 0, "people": [], "moves": [] }));

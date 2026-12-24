@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::audience::now;
-use crate::interruptions::{Outlook, next_at, outlook};
+use crate::interruptions::{Outlook, Source, next_at, outlook};
 use crate::models::{Interruption, MissedInterruption, Playlist, Station, StepMode, Track};
 use fadrcast_schedule::Recurrence;
 use laravel::db;
@@ -42,6 +42,11 @@ pub struct NewInterruption {
     track_id: Option<i64>,
     #[validate(exists(Playlist::id, filter = Playlist::station_id.eq(route::<Station>())))]
     playlist_id: Option<i64>,
+    /// The ads of the moment, instead of a file or a playlist.
+    #[serde(default)]
+    ads: bool,
+    #[validate(between(10, 3600))]
+    max_seconds: Option<i64>,
     #[serde(default = "one")]
     #[validate(between(1, 100))]
     count: i64,
@@ -74,6 +79,11 @@ pub struct EditInterruption {
     track_id: Option<i64>,
     #[validate(exists(Playlist::id, filter = Playlist::station_id.eq(route::<Station>())))]
     playlist_id: Option<i64>,
+    /// The ads of the moment, instead of a file or a playlist.
+    #[serde(default)]
+    ads: bool,
+    #[validate(between(10, 3600))]
+    max_seconds: Option<i64>,
     #[serde(default = "one")]
     #[validate(between(1, 100))]
     count: i64,
@@ -101,6 +111,15 @@ pub struct Draft {
     track_id: Option<i64>,
     #[validate(exists(Playlist::id, filter = Playlist::station_id.eq(route::<Station>())))]
     playlist_id: Option<i64>,
+    /// The ads of the moment, instead of a file or a playlist.
+    #[serde(default)]
+    ads: bool,
+    #[validate(between(10, 3600))]
+    max_seconds: Option<i64>,
+    #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
+    intro_id: Option<i64>,
+    #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
+    outro_id: Option<i64>,
 }
 
 #[laravel::input]
@@ -115,7 +134,7 @@ pub struct Order {
 pub struct InterruptionDetails {
     #[serde(flatten)]
     interruption: Interruption,
-    /// Name of its file or of its playlist. Nothing: it was deleted.
+    /// Name of its file or of its playlist. Nothing: it was deleted, or it plays the ads of the moment.
     source: Option<String>,
     intro: Option<String>,
     outro: Option<String>,
@@ -140,7 +159,7 @@ async fn details(station: &Station, all: Vec<Interruption>) -> laravel::Result<V
             intro: title(interruption.intro_id),
             outro: title(interruption.outro_id),
             next_at: next_at(&interruption, station, now()),
-            outlook: outlook(station, &interruption.times(), track_id, playlist_id).await?,
+            outlook: outlook(station, &interruption.times(), &Source::of(&interruption)).await?,
             interruption,
         });
     }
@@ -166,13 +185,15 @@ pub async fn store(
     station: Station,
     Valid(input): Valid<NewInterruption>,
 ) -> laravel::Result<Created<InterruptionDetails>> {
-    check(times(&input.days, input.starts_at, input.every, input.until)?, input.track_id, input.playlist_id)?;
+    let times = times(&input.days, input.starts_at, input.every, input.until)?;
+    check(&times, input.track_id, input.playlist_id, input.ads, input.max_seconds)?;
+    let max_seconds = input.max_seconds.filter(|_| input.ads);
     let id = station.id;
     let position = db::query!("SELECT coalesce(max(position) + 1, 0) FROM interruptions WHERE station_id = {id}")
         .scalar::<i64>()
         .await?
         .unwrap_or(0);
-    let interruption = create!(Interruption { station_id: id, position, done_at: now(), ..input }).await?;
+    let interruption = create!(Interruption { station_id: id, position, done_at: now(), max_seconds, ..input }).await?;
     Ok(Created(alone(&station, interruption).await?))
 }
 
@@ -182,11 +203,13 @@ pub async fn update(
     mut interruption: Interruption,
     Valid(input): Valid<EditInterruption>,
 ) -> laravel::Result<Json<InterruptionDetails>> {
-    check(times(&input.days, input.starts_at, input.every, input.until)?, input.track_id, input.playlist_id)?;
+    let times = times(&input.days, input.starts_at, input.every, input.until)?;
+    check(&times, input.track_id, input.playlist_id, input.ads, input.max_seconds)?;
+    let max_seconds = input.max_seconds.filter(|_| input.ads);
     // Another playlist starts from its beginning.
     let cursor = interruption.cursor.filter(|_| interruption.playlist_id == input.playlist_id);
     let done_at = interruption.done_at.max(now());
-    update!(interruption { cursor, done_at, ..input }).await?;
+    update!(interruption { cursor, done_at, max_seconds, ..input }).await?;
     Ok(Json(alone(&station, interruption).await?))
 }
 
@@ -198,8 +221,13 @@ pub async fn destroy(interruption: Interruption) -> laravel::Result<NoContent> {
 /// What the seven days to come look like, before saving.
 pub async fn preview(station: Station, Valid(input): Valid<Draft>) -> laravel::Result<Json<Outlook>> {
     let times = times(&input.days, input.starts_at, input.every, input.until)?;
-    check(times.clone(), input.track_id, input.playlist_id)?;
-    Ok(Json(outlook(&station, &times, input.track_id, input.playlist_id).await?))
+    let Draft { track_id, playlist_id, ads, max_seconds, intro_id, outro_id, .. } = input;
+    check(&times, track_id, playlist_id, ads, max_seconds)?;
+    let source = match max_seconds {
+        Some(max_seconds) if ads => Source::Ads { max_seconds, around: [intro_id, outro_id] },
+        _ => Source::Files { track_id, playlist_id },
+    };
+    Ok(Json(outlook(&station, &times, &source).await?))
 }
 
 pub async fn order(station: Station, Valid(input): Valid<Order>) -> laravel::Result<NoContent> {
@@ -237,12 +265,21 @@ fn times(days: &[u8], starts_at: i64, every: Option<i64>, until: Option<i64>) ->
     Ok(Recurrence { days: days.to_vec(), starts_at: starts_at as u32, repeat })
 }
 
-fn check(times: Recurrence, track_id: Option<i64>, playlist_id: Option<i64>) -> laravel::Result<()> {
+fn check(
+    times: &Recurrence,
+    track_id: Option<i64>,
+    playlist_id: Option<i64>,
+    ads: bool,
+    max_seconds: Option<i64>,
+) -> laravel::Result<()> {
     if !times.is_valid() {
         invalid!(days => "Each day is a number from 0 (Monday) to 6 (Sunday), and comes once.");
     }
-    if track_id.is_some() == playlist_id.is_some() {
-        invalid!(track_id => "Choose a file or a playlist.");
+    if [track_id.is_some(), playlist_id.is_some(), ads].into_iter().filter(|chosen| *chosen).count() != 1 {
+        invalid!(track_id => "Choose a file, a playlist or the ads of the moment.");
+    }
+    if ads && max_seconds.is_none() {
+        invalid!(max_seconds => "Say how long the ads may last.");
     }
     Ok(())
 }

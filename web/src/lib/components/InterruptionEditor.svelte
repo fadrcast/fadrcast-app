@@ -3,7 +3,7 @@
 	import type { InterruptionDetails, Outlook, StepMode, Summary } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { ALL_CATEGORIES, CATEGORIES, hour, minutes } from '#lib/format.ts';
-	import { warning } from '#lib/interruptions.ts';
+	import { pageOf, warning } from '#lib/interruptions.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import Days from './Days.svelte';
@@ -36,9 +36,11 @@
 		every: old?.every ?? 60,
 		until: hour(old?.until ?? 18 * 60),
 		on_time: old?.on_time ?? true,
-		source: old?.playlist_id ? 'playlist' : 'track',
+		source: old?.ads ? 'ads' : old?.playlist_id ? 'playlist' : 'track',
 		track_id: old?.track_id ?? null,
 		playlist_id: old?.playlist_id ?? null,
+		/** The longest, in minutes. */
+		longest: (old?.max_seconds ?? 120) / 60,
 		count: old?.count ?? 1,
 		mode: (old?.mode ?? 'shuffle') as StepMode,
 		intro_id: old?.intro_id ?? null,
@@ -59,12 +61,16 @@
 		every: form.repeats ? form.every : null,
 		until: form.repeats ? minutes(form.until) : null,
 		track_id: form.source === 'track' ? form.track_id : null,
-		playlist_id: form.source === 'playlist' ? form.playlist_id : null
+		playlist_id: form.source === 'playlist' ? form.playlist_id : null,
+		ads: form.source === 'ads',
+		max_seconds: form.source === 'ads' ? Math.round(form.longest * 60) : null,
+		intro_id: form.intro_id,
+		outro_id: form.outro_id
 	});
 	$effect(() => {
 		const body = draft;
 		outlook = undefined;
-		if ((!body.track_id && !body.playlist_id) || !body.days.length) return;
+		if ((!body.track_id && !body.playlist_id && !body.ads) || !body.days.length) return;
 		let current = true;
 		const timer = setTimeout(() => {
 			// A form half filled is not an error yet.
@@ -77,11 +83,11 @@
 			clearTimeout(timer);
 		};
 	});
-	const alarm = $derived(outlook && warning(outlook));
+	const alarm = $derived(outlook && warning(outlook, draft.ads));
 
 	async function save() {
-		const { name, active, on_time, count, mode, intro_id, outro_id } = form;
-		const body = { ...draft, name, active, on_time, count, mode, intro_id, outro_id };
+		const { name, active, on_time, count, mode } = form;
+		const body = { ...draft, name, active, on_time, count, mode };
 		await (old
 			? call('PUT', own(`/interruptions/${old.id}`), body)
 			: call('POST', own('/interruptions'), body));
@@ -100,7 +106,7 @@
 		{#snippet children({ errors })}
 			<Field label="Nom" placeholder="Flash de 9 h" bind:value={form.name} error={errors.name} />
 			<Days bind:value={form.days} error={errors.days && 'Choisis au moins un jour.'} />
-			<div class="row times">
+			<div class="times">
 				<Field label="Heure" type="time" bind:value={form.starts} error={errors.starts_at} />
 				<label class="check">
 					<input type="checkbox" bind:checked={form.repeats} /><span>Répéter</span>
@@ -140,6 +146,15 @@
 						Des fichiers d’une playlist
 					</span>
 				</label>
+				<label class="check">
+					<input type="radio" bind:group={form.source} value="ads" />
+					<span>
+						Les publicités du moment
+						<small class="muted">
+							Celles qui sont dans leur période, en commençant par la moins récemment diffusée.
+						</small>
+					</span>
+				</label>
 			</fieldset>
 			{#if form.source === 'track'}
 				<TrackPicker
@@ -148,6 +163,29 @@
 					title={old?.track_id ? old.source : null}
 					error={errors.track_id}
 				/>
+			{:else if form.source === 'ads'}
+				<div class="longest">
+					<Field
+						label="Durée maximale (min)"
+						type="number"
+						min="0.5"
+						max="60"
+						step="0.5"
+						bind:value={form.longest}
+						error={errors.max_seconds}
+						hint="Intro et extro comprises."
+					/>
+				</div>
+				{#if outlook?.page}
+					<p class="next">
+						<strong>Au prochain passage</strong>
+						<span>{pageOf(outlook.page)}</span>
+						<small class="muted">Si rien ne change d’ici là.</small>
+					</p>
+				{/if}
+				{#if outlook?.too_long.length}
+					<p class="alarm">Trop longues pour cette durée : {outlook.too_long.join(', ')}.</p>
+				{/if}
 			{:else}
 				<label class="field">
 					<span>Playlist</span>
@@ -162,7 +200,7 @@
 						<span class="error">{errors.playlist_id ?? 'Choisis une playlist.'}</span>
 					{/if}
 				</label>
-				<div class="row times">
+				<div class="times">
 					<Field
 						label="Nombre de fichiers"
 						type="number"
@@ -220,11 +258,24 @@
 		font-weight: 550;
 		font-size: 0.9rem;
 	}
-	.times {
-		align-items: start;
+	.longest {
+		max-width: 12rem;
 	}
-	.times :global(.field) {
-		width: 9rem;
+	.next {
+		display: grid;
+		padding: 0.6rem 0.8rem;
+		border-radius: 8px;
+		background: var(--sunken);
+		overflow-wrap: anywhere;
+	}
+	.next small {
+		color: var(--ink-2);
+	}
+	.times {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+		gap: 0.8rem;
 	}
 	/* Level with the fields, which have their names above them. */
 	.times .check {

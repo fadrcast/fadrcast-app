@@ -5,9 +5,10 @@ use crate::audience::now;
 use crate::autodj::Planner;
 use crate::models::{Category, Interruption, MissReason, MissedInterruption, Station, Track};
 use fadrcast_engine::{Engine, LEAD};
-use fadrcast_schedule::{Period, Recurrence, is_open};
+use fadrcast_schedule::{Period, Recurrence, fill, is_open};
 use laravel::db;
 use laravel::model::create;
+use laravel::time::civil::DateTime;
 use serde::Serialize;
 
 /// Seconds after which an interruption that nobody could play is given up: the server was down, or off the air.
@@ -128,45 +129,113 @@ pub fn next_at(interruption: &Interruption, station: &Station, now: i64) -> Opti
     times.find(|time| *time > interruption.done_at).filter(|_| interruption.active)
 }
 
+/// What an interruption plays.
+pub enum Source {
+    Files {
+        track_id: Option<i64>,
+        playlist_id: Option<i64>,
+    },
+    /// The ads of the moment. `around`: the intro and the outro, which count in the time they have.
+    Ads {
+        max_seconds: i64,
+        around: [Option<i64>; 2],
+    },
+}
+
+impl Source {
+    pub fn of(interruption: &Interruption) -> Self {
+        let Interruption { track_id, playlist_id, ads, max_seconds, intro_id, outro_id, .. } = *interruption;
+        if ads {
+            Self::Ads { max_seconds: max_seconds.unwrap_or(0), around: [intro_id, outro_id] }
+        } else {
+            Self::Files { track_id, playlist_id }
+        }
+    }
+}
+
+/// Every ad that can play, whatever its periods: those heard the longest ago first.
+pub async fn ads(station_id: i64) -> laravel::Result<Vec<Track>> {
+    Track::query()
+        .filter(Track::station_id.eq(station_id) & Track::category.eq(Category::Ad) & Track::is_playable())
+        .order_by(Track::chosen_at.asc())
+        .order_by(Track::id.asc())
+        .get()
+        .await
+}
+
 /// The seven days to come.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
 pub struct Outlook {
     /// How many times it happens.
     pub times: usize,
     /// How many of those have no file to play: gone, or ads out of their periods.
     pub empty: usize,
+    /// With the ads of the moment: what would play the next time, if nothing changed until then.
+    pub page: Option<AdBreak>,
+    /// Titles of the ads that are too long to ever play in it.
+    pub too_long: Vec<String>,
 }
 
-pub async fn outlook(
-    station: &Station,
-    times: &Recurrence,
-    track_id: Option<i64>,
-    playlist_id: Option<i64>,
-) -> laravel::Result<Outlook> {
-    #[derive(db::FromRow)]
-    struct Row {
-        category: Category,
-        periods: db::Json<Vec<Period>>,
-    }
-    let rows = db::query!(
-        "SELECT category, periods FROM tracks WHERE NOT missing AND error IS NULL
-         AND (id = {track_id} OR id IN (SELECT track_id FROM playlist_tracks WHERE playlist_id = {playlist_id}))"
-    )
-    .select_as::<Row>()
-    .await?;
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
+pub struct AdBreak {
+    /// Titles of the ads.
+    pub ads: Vec<String>,
+    /// Intro and outro included.
+    pub duration_ms: i64,
+}
+
+pub async fn outlook(station: &Station, times: &Recurrence, source: &Source) -> laravel::Result<Outlook> {
     let now = now();
     let waits = times.waits(station.local_minute(now));
-    let is_empty = |wait: &&u32| {
-        let at = station.local(station.later(now, **wait));
-        !rows.iter().any(|row| row.category != Category::Ad || is_open(&row.periods, at))
-    };
-    Ok(Outlook { times: waits.len(), empty: waits.iter().filter(is_empty).count() })
+    let local: Vec<_> = waits.iter().map(|wait| station.local(station.later(now, *wait))).collect();
+    match *source {
+        Source::Files { track_id, playlist_id } => {
+            #[derive(db::FromRow)]
+            struct Row {
+                category: Category,
+                periods: db::Json<Vec<Period>>,
+            }
+            let rows = db::query!(
+                "SELECT category, periods FROM tracks WHERE NOT missing AND error IS NULL
+                 AND (id = {track_id} OR id IN (SELECT track_id FROM playlist_tracks WHERE playlist_id = {playlist_id}))"
+            )
+            .select_as::<Row>()
+            .await?;
+            let is_empty =
+                |at: &&DateTime| !rows.iter().any(|row| row.category != Category::Ad || is_open(&row.periods, **at));
+            let empty = local.iter().filter(is_empty).count();
+            Ok(Outlook { times: local.len(), empty, ..Outlook::default() })
+        }
+        Source::Ads { max_seconds, around } => {
+            let around = Track::query().filter(Track::id.is_in(around.into_iter().flatten()) & Track::is_playable());
+            let around: i64 = around.get().await?.iter().map(Track::played_ms).sum();
+            let room = max_seconds * 1000 - around;
+            let (short, long): (Vec<_>, Vec<_>) =
+                ads(station.id).await?.into_iter().partition(|ad| ad.played_ms() <= room);
+            let is_empty = |at: &&DateTime| !short.iter().any(|ad| ad.is_open(**at));
+            let page = local.first().map(|at| {
+                let open: Vec<_> = short.iter().filter(|ad| ad.is_open(*at)).collect();
+                let durations: Vec<_> = open.iter().map(|ad| ad.played_ms()).collect();
+                let chosen = fill(&durations, room);
+                let ads: Vec<_> = chosen.iter().map(|index| open[*index].title.clone()).collect();
+                let lasts: i64 = chosen.iter().map(|index| durations[*index]).sum();
+                AdBreak { duration_ms: if ads.is_empty() { 0 } else { around + lasts }, ads }
+            });
+            Ok(Outlook {
+                times: local.len(),
+                empty: local.iter().filter(is_empty).count(),
+                page: page.filter(|page| !page.ads.is_empty()),
+                too_long: long.into_iter().map(|ad| ad.title).collect(),
+            })
+        }
+    }
 }
 
 impl Track {
     /// Whether it may start at this time, for its periods.
-    pub fn is_open(&self, at: laravel::time::civil::DateTime) -> bool {
+    pub fn is_open(&self, at: DateTime) -> bool {
         self.category != Category::Ad || is_open(&self.periods, at)
     }
 }
@@ -415,8 +484,66 @@ mod tests {
         let mondays = Period { days: vec![0], ..Period::default() };
         laravel::model::update!(ad { periods: vec![mondays] }).await?;
         let times = Recurrence { days: vec![0, 1, 2], starts_at: 600, repeat: Some((60, 660)) };
-        assert_eq!(outlook(&station, &times, Some(id), None).await?, Outlook { times: 6, empty: 4 });
-        assert_eq!(outlook(&station, &times, None, None).await?, Outlook { times: 6, empty: 6 });
+        let files = |track_id| Source::Files { track_id, playlist_id: None };
+        let expected = |empty| Outlook { times: 6, empty, ..Outlook::default() };
+        assert_eq!(outlook(&station, &times, &files(Some(id))).await?, expected(4));
+        assert_eq!(outlook(&station, &times, &files(None)).await?, expected(6));
+
+        // The ads of the moment, a minute at most with ten seconds of intro.
+        let mut intro = Track::find_or_fail(lab.track("intro", Category::Jingle).await?).await?;
+        laravel::model::update!(intro { duration_ms: 10_000 }).await?;
+        let mut long = Track::find_or_fail(lab.track("long", Category::Ad).await?).await?;
+        laravel::model::update!(long { duration_ms: 50_001 }).await?;
+        let ads = |max_seconds| Source::Ads { max_seconds, around: [Some(intro.id), None] };
+        let answer = outlook(&station, &times, &ads(60)).await?;
+        assert_eq!((answer.times, answer.empty, answer.too_long), (6, 4, vec!["long".into()]));
+        let everyday = Recurrence { days: (0..7).collect(), starts_at: 600, repeat: None };
+        laravel::model::update!(ad { periods: Vec::<Period>::new() }).await?;
+        let answer = outlook(&station, &everyday, &ads(60)).await?;
+        assert_eq!(answer.page, Some(AdBreak { ads: vec!["ad".into()], duration_ms: 40_000 }));
+        assert_eq!(outlook(&station, &everyday, &ads(39)).await?.empty, 7, "no room for anything");
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn the_ads_of_the_moment_take_turns_in_the_time_they_have(_app: Application) -> laravel::Result<()> {
+        let mut lab = Lab::new("turns").await?;
+        lab.track("song", Category::Music).await?;
+        for (name, seconds) in [("ad 1", 20), ("ad 2", 45), ("ad 3", 30), ("ad 4", 10), ("closed", 5)] {
+            let mut ad = Track::find_or_fail(lab.track(name, Category::Ad).await?).await?;
+            let past = Period { ends_on: Some("2025-12-31".parse().unwrap()), ..Period::default() };
+            let periods = if name == "closed" { vec![past] } else { Vec::new() };
+            laravel::model::update!(ad { duration_ms: seconds * 1000, periods }).await?;
+        }
+        let mut intro = Track::find_or_fail(lab.track("intro", Category::Jingle).await?).await?;
+        laravel::model::update!(intro { duration_ms: 5000 }).await?;
+        create!(Interruption {
+            station_id: 1,
+            name: "Page",
+            days: vec![0],
+            starts_at: 600,
+            every: Some(1),
+            until: Some(603),
+            on_time: false,
+            ads: true,
+            max_seconds: Some(60),
+            intro_id: Some(intro.id),
+        })
+        .await?;
+        lab.titles(1).await?;
+        assert_eq!(lab.tick(0, false).await?, ["refresh"]);
+        // 55 seconds are left: the second one would not fit, and a shorter one takes its place.
+        assert_eq!(lab.titles(4).await?, ["intro", "ad 1", "ad 3", "song"]);
+        // Those that did not play come first now.
+        assert_eq!(lab.tick(60, false).await?, ["refresh"]);
+        assert_eq!(lab.titles(4).await?, ["intro", "ad 2", "ad 4", "song"]);
+        // Two breaks in a row: the second one does not repeat the first.
+        lab.tick(120, false).await?;
+        lab.tick(180, false).await?;
+        let titles = lab.titles(6).await?;
+        let mut ads: Vec<_> = titles.iter().filter(|title| title.starts_with("ad")).collect();
+        ads.sort();
+        assert_eq!(ads, ["ad 1", "ad 2", "ad 3", "ad 4"], "{titles:?}");
         Ok(())
     }
 }

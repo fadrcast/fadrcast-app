@@ -27,9 +27,13 @@ pub struct Interruption {
     /// Cut the track on air, or wait for its end.
     #[default]
     pub on_time: bool,
-    /// What plays: a file, or some of a playlist.
+    /// What plays: a file, some of a playlist, or the ads of the moment.
     pub track_id: Option<i64>,
     pub playlist_id: Option<i64>,
+    #[default]
+    pub ads: bool,
+    /// The longest it may last with ads, intro and outro included.
+    pub max_seconds: Option<i64>,
     #[default]
     pub count: i64,
     #[default]

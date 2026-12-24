@@ -66,6 +66,18 @@ pub fn minute_of_week(day: u8, hour: u32, minute: u32) -> u32 {
     u32::from(day) * DAY + hour * 60 + minute
 }
 
+/// Which of these fit together in `room`, taken in order: one that is too long leaves its place to a shorter one.
+pub fn fill(durations: &[i64], mut room: i64) -> Vec<usize> {
+    let mut chosen = Vec::new();
+    for (index, duration) in durations.iter().enumerate() {
+        if *duration <= room {
+            room -= duration;
+            chosen.push(index);
+        }
+    }
+    chosen
+}
+
 /// A track that could be next.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
@@ -96,6 +108,14 @@ mod tests {
 
     fn slot(days: &[u8], starts_at: u32, ends_at: u32) -> Slot {
         Slot { days: days.into(), starts_at, ends_at }
+    }
+
+    #[test]
+    fn a_long_one_leaves_its_place_to_a_shorter_one() {
+        assert_eq!(fill(&[20, 45, 30, 10], 55), [0, 2]);
+        assert_eq!(fill(&[60, 20], 55), [1]);
+        assert_eq!(fill(&[60], 55), [0; 0]);
+        assert_eq!(fill(&[10], -5), [0; 0]);
     }
 
     #[test]

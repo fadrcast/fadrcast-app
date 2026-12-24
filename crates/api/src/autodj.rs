@@ -3,9 +3,10 @@
 
 use crate::audience::now;
 use crate::http::now::Next;
+use crate::interruptions;
 use crate::models::{Category, ClockStep, Dj, Interruption, Point, Programme, Round, Station, StepMode, Track};
 use fadrcast_engine::{Item, Mix, Program};
-use fadrcast_schedule::{Candidate, Period, is_open, shuffle};
+use fadrcast_schedule::{Candidate, Period, fill, is_open, shuffle};
 use laravel::db;
 use laravel::model::update;
 use serde::{Deserialize, Serialize};
@@ -318,7 +319,19 @@ impl Planner {
         let station = Station::find_or_fail(self.station_id).await?;
         let local = station.local(at);
         let mut files = Vec::new();
-        if let Some(id) = interruption.track_id {
+        if interruption.ads {
+            let mut room = interruption.max_seconds.unwrap_or(0) * 1000;
+            for id in [interruption.intro_id, interruption.outro_id].into_iter().flatten() {
+                let around = Track::find(id).await?.filter(|track| self.is_playable(track));
+                room -= around.map_or(0, |track| track.played_ms());
+            }
+            let mut ads = interruptions::ads(station.id).await?;
+            ads.retain(|ad| ad.is_open(local) && self.is_playable(ad));
+            // Those of another break that is about to play come last.
+            ads.sort_by_key(|ad| self.guests.iter().any(|guest| guest.track_id == ad.id));
+            let durations: Vec<_> = ads.iter().map(Track::played_ms).collect();
+            files.extend(fill(&durations, room).into_iter().map(|index| (ads[index].id, None)));
+        } else if let Some(id) = interruption.track_id {
             let track = Track::find(id).await?;
             files.extend(track.filter(|track| self.is_playable(track) && track.is_open(local)).map(|_| (id, None)));
         } else if let Some(playlist_id) = interruption.playlist_id {
