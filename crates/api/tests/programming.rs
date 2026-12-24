@@ -200,6 +200,20 @@ async fn the_points_of_a_track_are_chosen(app: Application) -> laravel::Result<(
 }
 
 #[laravel::test(app = create)]
+async fn a_file_is_heard_in_parts(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    tracks(&["a"]).await?;
+    let get = |path: &'static str| app.get(format!("/api/stations/1{path}")).acting_as(&admin);
+    get("/tracks/1/file").await.assert_status(409);
+    let media = get("").await.json()["media"].as_str().unwrap().to_owned();
+    std::fs::write(format!("{media}/a.mp3"), "0123456789")?;
+    get("/tracks/1/file").await.assert_ok().assert_header("accept-ranges", "bytes").assert_see("0123456789");
+    let part = get("/tracks/1/file").header("range", "bytes=2-4").await;
+    part.assert_status(206).assert_header("content-range", "bytes 2-4/10").assert_see("234").assert_dont_see("5");
+    Ok(())
+}
+
+#[laravel::test(app = create)]
 async fn the_cover_on_air_has_a_public_address(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
     tracks(&["a"]).await?;

@@ -106,6 +106,7 @@ fn editors(route: &mut Router) {
     route.put("/stations/{station}/tracks/{track}/points", points::set);
     route.get("/stations/{station}/tracks/{track}/waveform", points::waveform);
     route.get("/stations/{station}/tracks/{track}/excerpt", points::listen);
+    route.get("/stations/{station}/tracks/{track}/file", points::file);
     route.delete("/stations/{station}/tracks/{track}", tracks::destroy);
 
     route.get("/stations/{station}/clocks", clocks::index);

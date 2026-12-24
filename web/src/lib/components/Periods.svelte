@@ -11,7 +11,8 @@
 	import Field from './Field.svelte';
 	import Form from './Form.svelte';
 
-	let { track, onclose, onsaved }: { track: Track; onclose: () => void; onsaved: () => void } = $props();
+	let { track, onclose, onsaved }: { track: Track; onclose: () => void; onsaved: (track: Track) => void } =
+		$props();
 
 	const empty = () => ({
 		starts_on: '',
@@ -44,12 +45,11 @@
 			}))
 			// A period without any limit is the same as none.
 			.filter((period) => period.starts_on || period.ends_on || period.days.length || period.hours.length);
-		await call('PUT', own(`/tracks/${track.id}/periods`), { periods: body });
-		onsaved();
+		onsaved(await call<Track>('PUT', own(`/tracks/${track.id}/periods`), { periods: body }));
 	}
 </script>
 
-<Dialog title="Diffusion de « {track.title} »" {onclose}>
+<Dialog title="Périodes de « {track.title} »" {onclose}>
 	<p class="muted">
 		La publicité peut commencer pendant l’une de ces périodes, à l’heure de la radio. Ce qui reste vide ne
 		limite rien.

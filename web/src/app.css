@@ -436,6 +436,7 @@ input[type='range'] {
 	padding-right: 0;
 }
 .table tbody tr:last-child td {
+	height: 2.45rem;
 	padding-bottom: 0;
 }
 .table input[type='checkbox'] {

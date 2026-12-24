@@ -6,6 +6,7 @@ use crate::channels::Channels;
 use crate::models::{Point, Station, Track, merge};
 use crate::waveforms;
 use fadrcast_library::{LONGEST_MIX_MS, Points, analyse, excerpt};
+use laravel::http::File;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::{Sometimes, invalid};
@@ -89,6 +90,12 @@ pub async fn listen(
     let (file, gain) = (playable(&channels, &station, &track)?, track.gain(&station));
     let sound = laravel::task::spawn_blocking(move || excerpt(&file, part.from, part.length, gain));
     Ok(bytes(sound.await?.map_err(api_error)?, "audio/wav"))
+}
+
+/// The whole file as it is. Players ask for the parts they need.
+pub async fn file(channels: Inject<Channels>, station: Station, track: Track) -> laravel::Result<File> {
+    let file = playable(&channels, &station, &track)?;
+    Ok(File::new(file).with_header("cache-control", "private, no-cache"))
 }
 
 fn playable(channels: &Channels, station: &Station, track: &Track) -> laravel::Result<PathBuf> {

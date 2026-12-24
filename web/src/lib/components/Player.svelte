@@ -1,69 +1,74 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
+	import RadioTower from '@lucide/svelte/icons/radio-tower';
 	import Square from '@lucide/svelte/icons/square';
 	import Volume from '@lucide/svelte/icons/volume-2';
 	import Cover from './Cover.svelte';
 	import { clock, named } from '#lib/format.ts';
+	import { listening } from '#lib/listening.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import { toast } from '#lib/toast.svelte.ts';
 	import { untrack } from 'svelte';
-
-	let audio = $state<HTMLAudioElement>();
-	let listening = $state(false);
-	let volume = $state(0.8);
 
 	const running = $derived(live.now?.engine.state === 'running');
 	const onAir = $derived(live.now?.on_air ?? null);
 	const elapsed = $derived(onAir ? Math.max(0, live.time - onAir.started_at) : 0);
-
-	$effect(() => {
-		if (audio) audio.volume = volume;
-	});
-
-	/** Leave for good: a paused stream would resume late, and count as someone listening. */
-	function leave() {
-		if (!audio || !listening) return;
-		audio.removeAttribute('src');
-		audio.load();
-		listening = false;
-	}
+	const track = $derived(listening.track);
+	const duration = $derived((track?.duration_ms ?? 0) / 1000);
+	const action = $derived(
+		track
+			? listening.playing
+				? 'Mettre en pause'
+				: 'Reprendre la lecture'
+			: listening.playing
+				? 'Arrêter l’écoute'
+				: 'Écouter la station'
+	);
 
 	// Another station: what is heard must be what is shown.
 	const station = $derived(live.now?.station.id);
 	$effect(() => {
 		void station;
-		return () => untrack(leave);
+		return () => untrack(() => listening.stop());
 	});
-
-	async function toggle() {
-		if (!audio || !live.now) return;
-		if (listening) return leave();
-		audio.src = `${live.now.stream_url}?t=${Date.now()}`;
-		listening = true;
-		try {
-			await audio.play();
-		} catch {
-			listening = false;
-			toast('Impossible de lire le flux.', true);
-		}
-	}
 </script>
 
 <div class="player">
-	<audio bind:this={audio} onended={() => (listening = false)}></audio>
 	<button
 		class="play"
-		onclick={toggle}
-		disabled={!running && !listening}
-		aria-label={listening ? 'Arrêter l’écoute' : 'Écouter la station'}
-		title={listening ? 'Arrêter l’écoute' : 'Écouter la station'}
+		onclick={() => listening.toggle()}
+		disabled={!track && !running && !listening.playing}
+		aria-label={action}
+		title={action}
 	>
-		{#if listening}<Square aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
+		{#if !listening.playing}
+			<Play aria-hidden="true" />
+		{:else if track}
+			<Pause aria-hidden="true" />
+		{:else}
+			<Square aria-hidden="true" />
+		{/if}
 	</button>
-	<Cover cover={onAir?.cover} />
+	<Cover cover={track ? track.cover : onAir?.cover} />
 	<div class="what">
-		{#if onAir}
+		{#if track}
+			<strong>{named(track)}</strong>
+			<span class="muted position">
+				<span>{clock(listening.elapsed)}</span>
+				<input
+					type="range"
+					min="0"
+					max={duration}
+					step="0.1"
+					aria-label="Position dans le fichier"
+					aria-valuetext="{clock(listening.elapsed)} sur {clock(duration)}"
+					value={listening.elapsed}
+					oninput={(event) => listening.seek(event.currentTarget.valueAsNumber)}
+				/>
+				<span>{clock(duration)}</span>
+			</span>
+		{:else if onAir}
 			<strong>{named(onAir)}</strong>
 			<span class="muted">
 				{clock(elapsed)}{#if onAir.duration_ms}&nbsp;/ {clock(onAir.duration_ms / 1000)}{/if}
@@ -73,10 +78,20 @@
 			<span class="muted">{running ? 'En attente du morceau' : 'Hors antenne'}</span>
 		{/if}
 	</div>
+	{#if track}
+		<button
+			class="button radio"
+			onclick={() => listening.station()}
+			aria-label={running ? 'Revenir à la radio' : 'Fermer le fichier'}
+			title={running ? 'Revenir à la radio' : 'Fermer le fichier'}
+		>
+			<RadioTower aria-hidden="true" /><span>{running ? 'Revenir à la radio' : 'Fermer'}</span>
+		</button>
+	{/if}
 	<label class="volume">
 		<span class="sr-only">Volume</span>
 		<Volume aria-hidden="true" />
-		<input type="range" min="0" max="1" step="0.01" bind:value={volume} />
+		<input type="range" min="0" max="1" step="0.01" bind:value={listening.volume} />
 	</label>
 </div>
 
@@ -130,6 +145,20 @@
 		font-size: 0.87rem;
 		font-variant-numeric: tabular-nums;
 	}
+	.position {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	.position input {
+		flex: 1;
+		min-width: 0;
+		max-width: 32rem;
+		height: 1.1rem;
+	}
+	.radio {
+		flex: none;
+	}
 	.volume {
 		display: flex;
 		align-items: center;
@@ -138,8 +167,13 @@
 		color: var(--ink-3);
 	}
 	@media (max-width: 40rem) {
-		.volume {
+		.volume,
+		.radio span {
 			display: none;
+		}
+		.radio {
+			width: var(--control);
+			padding: 0;
 		}
 	}
 </style>

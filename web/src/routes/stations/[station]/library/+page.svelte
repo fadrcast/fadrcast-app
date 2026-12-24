@@ -1,6 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+	import Pause from '@lucide/svelte/icons/pause';
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import Play from '@lucide/svelte/icons/play';
 	import Search from '@lucide/svelte/icons/search';
 	import FolderSync from '@lucide/svelte/icons/folder-sync';
 	import Upload from '@lucide/svelte/icons/upload';
@@ -18,6 +21,7 @@
 	import { today } from '#lib/dates.ts';
 	import { ALL_CATEGORIES, CATEGORIES, clock, count, playable } from '#lib/format.ts';
 	import { adState, describe } from '#lib/periods.ts';
+	import { listening } from '#lib/listening.svelte.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { attempt, toast } from '#lib/toast.svelte.ts';
@@ -188,12 +192,44 @@
 	}
 </script>
 
+{#snippet air(track: Track)}
+	{const state = $derived(adState(track.periods, day))}
+	<button
+		class="air"
+		onclick={() => (timed = track)}
+		aria-label="Périodes de diffusion de {track.title}"
+		title="Régler les périodes de diffusion"
+	>
+		{#if track.periods.length}
+			<span class={['tag', `tag--${state}`]}>{STATES[state]}</span>
+		{:else}
+			<span class="tag">Sans limite</span>
+		{/if}
+		{#each track.periods as period, index (index)}
+			<span class="muted">{describe(period, day)}</span>
+		{/each}
+	</button>
+{/snippet}
+
 {#snippet column(key: string, name: string, kind = '')}
 	<th class={kind} aria-sort={view.sort === key ? (view.descending ? 'descending' : 'ascending') : undefined}>
 		<button class="sort" onclick={() => sortBy(key)}>
 			{name}{#if view.sort === key}&nbsp;{view.descending ? '↓' : '↑'}{/if}
 		</button>
 	</th>
+{/snippet}
+
+{#snippet hear(track: Track)}
+	{const heard = $derived(listening.track?.id === track.id && listening.playing)}
+	<button
+		class={['button button--quiet button--icon hear', { heard }]}
+		disabled={!playable(track)}
+		onclick={() => listening.file(track)}
+		aria-label="{heard ? 'Mettre en pause' : 'Écouter'} {track.title}"
+		title={heard ? 'Mettre en pause' : 'Écouter'}
+	>
+		{#if heard}<Pause aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
+	</button>
 {/snippet}
 
 <svelte:head><title>Bibliothèque · Fadrcast</title></svelte:head>
@@ -241,7 +277,7 @@
 			<a
 				href="?category={name}"
 				aria-current={name === category ? 'page' : undefined}
-				data-sveltekit-noscroll
+				data-sveltekit-reset="false"
 			>
 				{CATEGORIES[name].name}
 				{#if counts}<span class="muted">{counts[name].toLocaleString('fr-FR')}</span>{/if}
@@ -252,7 +288,10 @@
 	<!-- The same height, so that the list does not move when files are ticked. -->
 	{#if selected.length}
 		<div class="tools selection" role="group" aria-label="Sélection">
-			<span class="many">{count(selected.length, 'sélectionné')}</span>
+			<span class="many">
+				{selected.length.toLocaleString('fr-FR')}
+				<span>{selected.length > 1 ? 'sélectionnés' : 'sélectionné'}</span>
+			</span>
 			<select class="input state" aria-label="Ajouter à une playlist" onchange={addTo}>
 				<option value="">Ajouter à…</option>
 				{#each playlists.filter((playlist) => playlist.category === category) as playlist (playlist.id)}<option
@@ -323,13 +362,13 @@
 							</th>
 							{@render column('title', 'Titre')}
 							{#if category === 'ad'}
-								<th>Diffusion</th>
+								<th class="wide">Diffusion</th>
 							{:else}
 								{@render column('artist', 'Artiste', 'wide')}
 							{/if}
 							<th class="wide">Fichier</th>
 							{@render column('duration', 'Durée', 'number')}
-							<th><span class="sr-only">Modifier</span></th>
+							<th><span class="sr-only">Actions</span></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -345,27 +384,19 @@
 								</td>
 								<td>
 									<div class="title">
-										<Cover cover={track.cover} />
+										{@render hear(track)}
+										<span class="cover"><Cover cover={track.cover} /></span>
 										<span class="name">
 											{track.title}
 											{#if track.missing}<span class="tag tag--bad">Absent</span>{/if}
 											{#if track.error}<span class="tag tag--bad" title={track.error}>Illisible</span>{/if}
+											{#if category === 'ad'}<span class="under">{@render air(track)}</span>{/if}
 										</span>
 									</div>
 								</td>
 								{#if category === 'ad'}
-									{const state = $derived(adState(track.periods, day))}
-									<td>
-										<button
-											class="air"
-											onclick={() => (timed = track)}
-											aria-label="Diffusion de {track.title}"
-										>
-											<span class={['tag', `tag--${state}`]}>{STATES[state]}</span>
-											{#each track.periods as period, index (index)}
-												<span class="muted">{describe(period, day)}</span>
-											{/each}
-										</button>
+									<td class="wide">
+										{@render air(track)}
 									</td>
 								{:else}
 									<td class="wide">{track.artist ?? '–'}</td>
@@ -374,6 +405,16 @@
 								<td class="number">{playable(track) ? clock(track.duration_ms / 1000) : '–'}</td>
 								<td>
 									<div class="icons">
+										{#if category === 'ad'}
+											<button
+												class="button button--quiet button--icon wide"
+												onclick={() => (timed = track)}
+												aria-label="Régler les périodes de diffusion de {track.title}"
+												title="Périodes de diffusion"
+											>
+												<CalendarClock aria-hidden="true" />
+											</button>
+										{/if}
 										<button
 											class="button button--quiet button--icon"
 											onclick={() => edit(track)}
@@ -403,18 +444,6 @@
 	</section>
 </div>
 
-{#if timed}
-	<Periods
-		track={timed}
-		onclose={() => (timed = null)}
-		onsaved={() => {
-			timed = null;
-			toast('Diffusion enregistrée.');
-			load();
-		}}
-	/>
-{/if}
-
 {#if edited}
 	{const track = $derived(edited!)}
 	<Dialog title="Modifier la fiche" onclose={() => (edited = null)}>
@@ -429,6 +458,21 @@
 				<Field label="Artiste" bind:value={form.artist} error={errors.artist} />
 				<Field label="Album" bind:value={form.album} error={errors.album} />
 				<Field label="Genre" bind:value={form.genre} error={errors.genre} />
+				{#if track.category === 'ad'}
+					<div class="field periods" role="group" aria-labelledby="periods">
+						<span id="periods">Périodes de diffusion</span>
+						{#each track.periods as period, index (index)}
+							<p>{describe(period, day)}</p>
+						{:else}
+							<p class="muted">Sans limite : cette publicité peut passer à tout moment.</p>
+						{/each}
+						<div class="row">
+							<button class="button" type="button" onclick={() => (timed = track)}>
+								<CalendarClock aria-hidden="true" /> Régler les périodes
+							</button>
+						</div>
+					</div>
+				{/if}
 				<p class="muted details">
 					{track.path}{#if track.loudness !== null}<br />Volume mesuré : {track.loudness.toLocaleString(
 							'fr-FR',
@@ -452,6 +496,19 @@
 	</Dialog>
 {/if}
 
+{#if timed}
+	<Periods
+		track={timed}
+		onclose={() => (timed = null)}
+		onsaved={(track) => {
+			timed = null;
+			if (edited?.id === track.id) edited.periods = track.periods;
+			toast('Périodes enregistrées.');
+			load();
+		}}
+	/>
+{/if}
+
 <style>
 	.sort {
 		padding: 0;
@@ -468,6 +525,7 @@
 		display: grid;
 		justify-items: start;
 		gap: 0.15rem;
+		width: 15rem;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -491,10 +549,12 @@
 		align-items: center;
 		gap: 0.6rem;
 	}
+	/* As wide as the card under it, and what it holds is level with what the card holds. */
 	.selection {
+		--inside: calc(1.2rem + 1px);
 		grid-template-columns: minmax(0, 1fr) 11rem 11rem auto;
-		margin: -0.35rem -0.6rem;
-		padding: 0.35rem 0.6rem;
+		margin-block: -0.35rem;
+		padding: 0.35rem calc(var(--inside) - (var(--control) - 1.15rem) / 2) 0.35rem var(--inside);
 		border-radius: 12px;
 		background: var(--accent-wash);
 	}
@@ -504,6 +564,22 @@
 	}
 	.tick {
 		width: 1.6rem;
+	}
+	.hear {
+		flex: none;
+		margin-inline: -0.35rem;
+	}
+	.heard {
+		color: var(--accent) !important;
+	}
+	.cover {
+		flex: none;
+	}
+	.under {
+		display: none;
+	}
+	.periods .button {
+		margin-top: 0.2rem;
 	}
 	.name {
 		min-width: 0;
@@ -526,20 +602,31 @@
 	}
 	@media (max-width: 48rem) {
 		.wide,
+		.cover,
 		.air .muted {
 			display: none;
+		}
+		.under {
+			display: block;
+		}
+		.air {
+			width: auto;
 		}
 		.tools {
 			grid-template-columns: minmax(0, 1fr) 9rem;
 		}
+		/* On one line, so that the list stays where it is. */
 		.selection {
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
-		.selection :global(.button) {
-			grid-area: 1 / 2;
+			--inside: calc(1rem + 1px);
+			grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+			gap: 0.4rem;
 		}
 		.selection select {
-			grid-column: 1 / -1;
+			padding-inline: 0.5rem 1.5rem;
+			background-position-x: right 0.35rem;
+		}
+		.many span {
+			display: none;
 		}
 	}
 </style>
