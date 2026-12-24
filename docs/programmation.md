@@ -15,6 +15,10 @@ Chaque fichier a une seule catégorie, et la bibliothèque un onglet pour chacun
 - Un fichier copié sur le serveur prend la catégorie du sous-dossier où il se trouve, à la racine du dossier de musique de la station. Partout ailleurs, il est rangé dans Musique.
 - Pour changer des fichiers de catégorie, cochez-les, puis choisissez **Déplacer dans…**. Ils restent au même endroit sur le disque, et sortent des playlists de leur ancienne catégorie.
 
+## Écouter un fichier
+
+Le bouton de lecture, devant chaque titre, joue le fichier dans la barre du bas, sans rien changer à l'antenne. **Revenir à la radio** reprend le flux.
+
 ## Pochettes
 
 La pochette contenue dans un fichier est reprise à l'analyse. Pour la changer ou la retirer, cliquez sur **Modifier** dans la bibliothèque : votre choix reste, même si le fichier change. Le fichier audio n'est jamais modifié.
@@ -44,7 +48,7 @@ L'analyse propose le début, le départ du titre suivant et la fin d'après le v
 
 ## Limiter une publicité dans le temps
 
-Dans l'onglet **Publicités**, cliquez sur la colonne **Diffusion** d'un fichier. Une période peut réunir des dates (premier et dernier jour inclus), des jours de la semaine et des plages horaires. Ce qui reste vide ne limite rien.
+Dans l'onglet **Publicités**, cliquez sur le calendrier d'un fichier, ou sur **Modifier** puis **Régler les périodes**. Une période peut réunir des dates (premier et dernier jour inclus), des jours de la semaine et des plages horaires. Ce qui reste vide ne limite rien.
 
 Exemple : du 5 au 31 janvier, du lundi au vendredi, de 7 h à 9 h et de 17 h à 19 h.
 
@@ -61,7 +65,7 @@ Elle ne dit pas comment elle passe : c'est la clock qui choisit entre le hasard 
 
 ## Clocks
 
-Une clock est une suite d'étapes : tant de titres d'une playlist, au hasard ou dans l'ordre. Une fois la dernière étape jouée, elle recommence à la première.
+Une clock est une suite d'étapes, 100 au plus : tant de titres d'une playlist, au hasard ou dans l'ordre. Une fois la dernière étape jouée, elle recommence à la première.
 
 Exemple : 1 jingle, 2 titres récents, 1 classique, 1 jingle, 2 titres calmes.
 
@@ -69,7 +73,7 @@ Exemple : 1 jingle, 2 titres récents, 1 classique, 1 jingle, 2 titres calmes.
 - **Dans l'ordre** : la clock retient sa place dans la playlist d'un tour à l'autre et d'un jour à l'autre. Deux clocks qui jouent la même playlist avancent chacune de leur côté.
 - **Au hasard** : le titre passé il y a le plus longtemps a le plus de chances de sortir.
 - Une étape sans fichier à diffuser est sautée. Si aucune n'en a, la musique de la bibliothèque passe au hasard.
-- La durée d'un tour est une moyenne : elle dépend des titres choisis.
+- La durée d'un tour, l'heure de chaque étape et les parts d'antenne sont des moyennes : elles dépendent des titres choisis.
 
 ## Planning
 
@@ -81,7 +85,7 @@ Supprimer une clock supprime ses créneaux : ils sont listés avant de confirmer
 
 ## Interruptions
 
-Une interruption passe à une heure donnée par-dessus la clock, qui reprend ensuite où elle en était : top horaire, page de publicité, flash. Elles se règlent sous la semaine, dans **Planning**.
+Une interruption passe à une heure donnée par-dessus la clock, qui reprend ensuite où elle en était : top horaire, page de publicité, flash. Elles se règlent dans **Planning** > **Interruptions**.
 
 | Réglage | Effet |
 |---|---|
@@ -90,10 +94,12 @@ Une interruption passe à une heure donnée par-dessus la clock, qui reprend ens
 | À la fin du titre en cours | passe avant le titre déjà prévu, qui garde sa place |
 | Un fichier | toujours le même, de n'importe quelle catégorie |
 | Des fichiers d'une playlist | autant que demandé, au hasard ou dans l'ordre ; la place dans la playlist est retenue d'une fois à l'autre |
+| Les publicités du moment | celles qui sont dans leur période, jusqu'à la durée maximale |
 | Intro, extro | un fichier avant, un fichier après |
 
 Exemple : chaque jour à 9 h, à la fin du titre en cours, un jingle d'intro, trois publicités, un jingle d'extro.
 
+- Les publicités du moment passent de la moins récemment diffusée à la plus récente, chacune une fois au plus. Celle qui dépasserait la durée maximale, intro et extro comprises, laisse sa place à une plus courte. Pour ajouter une publicité à toutes ces pages, il suffit de l'envoyer dans l'onglet **Publicités**.
 - Une publicité hors de sa période ne passe pas. S'il ne reste rien à diffuser, l'intro et l'extro ne passent pas non plus. L'écran prévient quand cela arrivera dans les 7 prochains jours.
 - À la même heure, les interruptions se suivent dans l'ordre de la liste, celles à l'heure pile d'abord. Le programme n'est coupé qu'une fois.
 - Pendant un direct, aucune interruption ne passe.

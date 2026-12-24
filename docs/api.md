@@ -85,6 +85,7 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `PUT /tracks/{id}/points` | points de mixage, en millisecondes : `start`, `intro`, `next`, `end`. `null` efface un point ; un point absent reprend la suggestion (`points_found`) |
 | `GET /tracks/{id}/waveform` | forme d'onde : un octet par tranche de 20 ms |
 | `GET /tracks/{id}/excerpt` | un extrait en WAV, au volume de l'antenne : `from` et `length` en millisecondes, 90 s au plus |
+| `GET /tracks/{id}/file` | le fichier tel quel, entier ou par parties (`Range`) |
 | `PUT /tracks/{id}/periods` | quand une publicité peut passer : `periods`, liste de `starts_on`, `ends_on`, `days`, `hours` (`starts_at`, `ends_at`) |
 | `GET`, `POST /library/scan` | état de l'analyse du dossier, ou en lancer une |
 | `POST /library/files` | envoyer des fichiers audio (`files[]`, `category`), 500 Mo au plus par requête |
@@ -99,10 +100,11 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `GET`, `POST /interruptions` | interruptions ; en créer une, voir plus bas |
 | `PUT`, `DELETE /interruptions/{id}` | une interruption |
 | `PUT /interruptions/order` | leur ordre à la même heure : `ids` |
-| `POST /interruptions/preview` | passages des 7 prochains jours, et combien n'auraient rien à diffuser |
+| `POST /interruptions/preview` | passages des 7 prochains jours, combien n'auraient rien à diffuser et, avec `ads`, ce qui passerait au prochain |
 | `GET /interruptions/missed` | les 50 dernières non diffusées ; `reason` vaut `live` ou `empty` |
 | `GET /statistics` | audience : `from`, `to`, `unit` |
 | `GET /statistics/programming` | morceaux, playlists et créneaux : `from`, `to` |
+| `GET /statistics/live` | qui écoute en ce moment, arrivées et départs des 6 dernières heures |
 
 Le champ `cover` d'un fichier, d'une station ou du titre en cours est le nom d'une image : `/covers/{cover}.jpg` (800 pixels au plus) ou `/covers/{cover}-small.jpg` (160). Ces adresses sont publiques, comme `/stations/{station}/cover`, qui renvoie vers la pochette du titre en cours.
 
@@ -112,7 +114,7 @@ Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les p
 
 Une étape de clock contient `playlist_id`, `count` et `mode` (`shuffle` ou `sequential`).
 
-Une interruption contient `name`, `active`, `days`, `starts_at`, `on_time` (`true` : coupe le titre en cours), soit `track_id`, soit `playlist_id` avec `count` et `mode`, et au besoin `every` avec `until`, `intro_id`, `outro_id`.
+Une interruption contient `name`, `active`, `days`, `starts_at`, `on_time` (`true` : coupe le titre en cours), soit `track_id`, soit `playlist_id` avec `count` et `mode`, soit `ads` (`true`) avec `max_seconds` (10 à 3600), et au besoin `every` avec `until`, `intro_id`, `outro_id`.
 
 Dans un créneau ou une période, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
 
