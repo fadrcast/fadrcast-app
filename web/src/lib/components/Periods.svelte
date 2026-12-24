@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
+	import X from '@lucide/svelte/icons/x';
 	import type { Track } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { hour, minutes } from '#lib/format.ts';
@@ -69,12 +71,13 @@
 								<span>à</span>
 								<input class="input" type="time" aria-label="À" bind:value={range.ends} required />
 								<button
-									class="button button--quiet"
+									class="button button--quiet button--icon"
 									type="button"
 									aria-label="Retirer cette plage"
+									title="Retirer cette plage"
 									onclick={() => period.hours.splice(place, 1)}
 								>
-									✕
+									<X aria-hidden="true" />
 								</button>
 								{#if minutes(range.ends) <= minutes(range.starts)}<small class="muted">
 										le lendemain
@@ -82,11 +85,11 @@
 							</div>
 						{/each}
 						<button
-							class="button button--quiet"
+							class="button"
 							type="button"
 							onclick={() => period.hours.push({ starts: '07:00', ends: '09:00' })}
 						>
-							+ Ajouter une plage horaire
+							<Plus aria-hidden="true" /> Ajouter une plage horaire
 						</button>
 					</fieldset>
 					{#if periods.length > 1}
@@ -96,10 +99,12 @@
 					{/if}
 				</section>
 			{/each}
+			<div class="row">
+				<button class="button" type="button" onclick={() => periods.push(empty())}>
+					<Plus aria-hidden="true" /> Ajouter une période
+				</button>
+			</div>
 			{#if errors.periods}<p class="error" role="alert">{errors.periods}</p>{/if}
-		{/snippet}
-		{#snippet extra()}
-			<button class="button" type="button" onclick={() => periods.push(empty())}>Ajouter une période</button>
 		{/snippet}
 	</Form>
 </Dialog>
@@ -110,6 +115,7 @@
 	}
 	section {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.8rem;
 		padding: 0.9rem;
 		border: 1px solid var(--line);
@@ -118,7 +124,7 @@
 	}
 	.two {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(auto-fit, minmax(min(10.5rem, 100%), 1fr));
 		gap: 0.8rem;
 		width: 100%;
 	}
@@ -132,6 +138,7 @@
 	}
 	legend {
 		margin-bottom: 0.3rem;
+		padding: 0;
 		font-weight: 550;
 		font-size: 0.9rem;
 	}

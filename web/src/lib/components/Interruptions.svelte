@@ -1,5 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Plus from '@lucide/svelte/icons/plus';
 	import type { InterruptionDetails } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { at } from '#lib/format.ts';
@@ -37,7 +41,9 @@
 				Publicités, flash, top horaire : elles passent à leur heure, puis la clock reprend où elle en était.
 			</p>
 		</div>
-		<button class="button" onclick={() => onedit(null)}>Nouvelle interruption</button>
+		<button class="button" onclick={() => onedit(null)}>
+			<Plus aria-hidden="true" /> Nouvelle interruption
+		</button>
 	</div>
 	{#if interruptions.length}
 		<ol>
@@ -55,26 +61,35 @@
 						{/if}
 						{#if alarm}<p class="alarm">{alarm}</p>{/if}
 					</div>
-					<div class="actions">
+					<div class="icons">
 						{#if interruptions.length > 1}
 							<button
-								class="button button--quiet"
+								class="button button--quiet button--icon"
 								disabled={index === 0}
 								onclick={() => move(index, -1)}
 								aria-label="Passer « {interruption.name} » plus tôt"
+								title="Plus tôt"
 							>
-								↑
+								<ArrowUp aria-hidden="true" />
 							</button>
 							<button
-								class="button button--quiet"
+								class="button button--quiet button--icon"
 								disabled={index === interruptions.length - 1}
 								onclick={() => move(index, 1)}
 								aria-label="Passer « {interruption.name} » plus tard"
+								title="Plus tard"
 							>
-								↓
+								<ArrowDown aria-hidden="true" />
 							</button>
 						{/if}
-						<button class="button" onclick={() => onedit(interruption)}>Modifier</button>
+						<button
+							class="button button--quiet button--icon"
+							onclick={() => onedit(interruption)}
+							aria-label="Modifier « {interruption.name} »"
+							title="Modifier"
+						>
+							<Pencil aria-hidden="true" />
+						</button>
 					</div>
 				</li>
 			{/each}
@@ -86,28 +101,22 @@
 </section>
 
 <style>
-	section {
-		display: grid;
-		gap: 0.6rem;
-	}
 	li {
 		display: flex;
-		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: 0.6rem;
+		gap: 0.9rem;
 		padding: 0.7rem 0;
 		border-top: 1px solid var(--line);
 	}
 	.text {
-		flex: 1 1 18rem;
+		flex: 1;
 		min-width: 0;
 	}
 	.paused .text {
 		color: var(--ink-3);
 	}
-	.actions {
-		display: flex;
-		align-items: start;
+	.icons {
+		align-self: start;
 	}
 	.alarm {
 		color: var(--critical);

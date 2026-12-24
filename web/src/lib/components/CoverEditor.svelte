@@ -40,9 +40,7 @@
 				{busy ? 'Un instant…' : cover ? 'Changer l’image' : 'Choisir une image'}
 			</button>
 			{#if cover}
-				<button class="button button--quiet" type="button" disabled={busy} onclick={() => save('DELETE')}>
-					Retirer
-				</button>
+				<button class="button" type="button" disabled={busy} onclick={() => save('DELETE')}> Retirer </button>
 			{/if}
 		</div>
 		<input

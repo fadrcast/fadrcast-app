@@ -40,7 +40,7 @@
 	<div class="row end">
 		<button class="button" onclick={onclose}>Annuler</button>
 		<button
-			class="button button--primary"
+			class="button button--destroy"
 			disabled={busy || (!!expected && typed.trim() !== expected.trim())}
 			onclick={confirm}
 		>

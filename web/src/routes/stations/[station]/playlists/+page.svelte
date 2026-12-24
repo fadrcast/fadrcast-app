@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
 	import type { Playlist, Summary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
@@ -30,7 +31,9 @@
 <div class="page">
 	<header class="page-head">
 		<h1>Playlists</h1>
-		<button class="button button--primary" onclick={() => (creating = true)}>Nouvelle playlist</button>
+		<button class="button button--primary" onclick={() => (creating = true)}>
+			<Plus aria-hidden="true" /> Nouvelle playlist
+		</button>
 	</header>
 	{#if playlists?.length}
 		<ul class="list">
@@ -82,17 +85,23 @@
 		gap: 0.9rem;
 	}
 	a {
-		display: block;
+		display: grid;
+		grid-template-rows: auto auto 1fr;
+		justify-items: start;
 		height: 100%;
 		text-decoration: none;
+	}
+	a:hover h2 {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 	a:hover {
 		border-color: var(--line-strong);
 	}
-	p {
-		margin: 0.2rem 0 0.7rem;
-	}
-	.empty {
+	h2 {
 		margin: 0;
+	}
+	.tag {
+		margin-top: 0.6rem;
 	}
 </style>

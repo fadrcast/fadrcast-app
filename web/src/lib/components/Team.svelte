@@ -1,5 +1,12 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import LogOut from '@lucide/svelte/icons/log-out';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Plus from '@lucide/svelte/icons/plus';
+	import UserMinus from '@lucide/svelte/icons/user-minus';
+	import UserPlus from '@lucide/svelte/icons/user-plus';
+	import X from '@lucide/svelte/icons/x';
 	import { goto } from '$app/navigation';
 	import type { InvitationLink, Membership, Person, Role, StationDetails, TeamDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
@@ -97,76 +104,108 @@
 			<p class="muted">{ROLES[team.role]}. {ROLE_HINTS[team.role]}</p>
 		</div>
 		{#if manages}
-			<button class="button button--quiet" onclick={() => (name = team.name)}>Renommer</button>
+			<span class="icons">
+				<button
+					class="button button--quiet button--icon"
+					onclick={() => (name = team.name)}
+					aria-label="Renommer l’équipe"
+					title="Renommer l’équipe"
+				>
+					<Pencil aria-hidden="true" />
+				</button>
+			</span>
 		{/if}
 	</div>
 
 	<h3>Stations</h3>
-	{#each team.stations as { id, name } (id)}
-		<div class="line">
-			<a href="/stations/{id}">{name}</a>
-		</div>
+	{#if team.stations.length}
+		<ul class="lines">
+			{#each team.stations as { id, name } (id)}
+				<li>
+					<a class="grow station" href="/stations/{id}">{name}<ChevronRight aria-hidden="true" /></a>
+				</li>
+			{/each}
+		</ul>
 	{:else}
 		<p class="muted">Aucune station pour l’instant.</p>
-	{/each}
+	{/if}
 	{#if manages}
 		<button
 			class={['button', !team.stations.length && 'button--primary']}
 			onclick={() => (station = { name: '', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })}
 		>
-			Nouvelle station
+			<Plus aria-hidden="true" /> Nouvelle station
 		</button>
 	{/if}
 
 	<h3>Membres</h3>
-	{#each details?.members ?? [] as person (person.id)}
-		<div class="line">
-			<span>{person.name} <span class="muted">{person.email}</span></span>
-			<span class="actions">
-				{#if manages && (owns || person.role !== 'owner')}
-					<select
-						class="input"
-						aria-label="Rôle de {person.name}"
-						value={person.role}
-						onchange={(event) => change(person, event.currentTarget.value as Role)}
+	<div class="lines">
+		{#each details?.members ?? [] as person (person.id)}
+			<div>
+				<span class="grow">{person.name} <span class="muted">{person.email}</span></span>
+				<span class="icons">
+					{#if manages && (owns || person.role !== 'owner')}
+						<select
+							class="input"
+							aria-label="Rôle de {person.name}"
+							value={person.role}
+							onchange={(event) => change(person, event.currentTarget.value as Role)}
+						>
+							{#each roles as role (role)}<option value={role}>{ROLES[role]}</option>{/each}
+						</select>
+					{:else}
+						<span class="tag">{ROLES[person.role]}</span>
+					{/if}
+					{#if mine(person)}
+						<button
+							class="button button--quiet button--icon"
+							onclick={() => (leaving = person)}
+							aria-label="Quitter l’équipe"
+							title="Quitter l’équipe"
+						>
+							<LogOut aria-hidden="true" />
+						</button>
+					{:else if manages && (owns || person.role !== 'owner')}
+						<button
+							class="button button--quiet button--danger button--icon"
+							onclick={() => (leaving = person)}
+							aria-label="Retirer {person.name}"
+							title="Retirer de l’équipe"
+						>
+							<UserMinus aria-hidden="true" />
+						</button>
+					{/if}
+				</span>
+			</div>
+		{/each}
+		{#each details?.invitations ?? [] as { id, role, email, expires_at } (id)}
+			<div>
+				<span class="grow">
+					{email ?? 'Invitation par lien'}
+					<span class="muted">en attente, jusqu’au {day(expires_at)}</span>
+				</span>
+				<span class="icons">
+					<span class="tag">{ROLES[role]}</span>
+					<button
+						class="button button--quiet button--danger button--icon"
+						onclick={() => withdraw(id)}
+						aria-label="Annuler l’invitation"
+						title="Annuler l’invitation"
 					>
-						{#each roles as role (role)}<option value={role}>{ROLES[role]}</option>{/each}
-					</select>
-				{:else}
-					<span class="tag">{ROLES[person.role]}</span>
-				{/if}
-				{#if mine(person)}
-					<button class="button button--quiet" onclick={() => (leaving = person)}>Quitter</button>
-				{:else if manages && (owns || person.role !== 'owner')}
-					<button class="button button--quiet button--danger" onclick={() => (leaving = person)}>
-						Retirer
+						<X aria-hidden="true" />
 					</button>
-				{/if}
-			</span>
-		</div>
-	{/each}
-	{#each details?.invitations ?? [] as { id, role, email, expires_at } (id)}
-		<div class="line">
-			<span>
-				{email ?? 'Invitation par lien'}
-				<span class="muted">en attente, jusqu’au {day(expires_at)}</span>
-			</span>
-			<span class="actions">
-				<span class="tag">{ROLES[role]}</span>
-				<button class="button button--quiet button--danger" onclick={() => withdraw(id)}>Annuler</button>
-			</span>
-		</div>
-	{/each}
+				</span>
+			</div>
+		{/each}
+	</div>
 	<div class="row">
 		{#if manages}
 			<button class="button" onclick={() => (invitation = { role: 'editor', email: '', link: '' })}>
-				Inviter quelqu’un
+				<UserPlus aria-hidden="true" /> Inviter quelqu’un
 			</button>
 		{/if}
 		{#if owns}
-			<button class="button button--quiet button--danger" onclick={() => (deleting = true)}>
-				Supprimer l’équipe
-			</button>
+			<button class="button button--danger" onclick={() => (deleting = true)}> Supprimer l’équipe </button>
 		{/if}
 	</div>
 </section>
@@ -276,26 +315,33 @@
 		margin: 1.1rem 0 0.4rem;
 		font-size: 0.95rem;
 	}
-	.line {
+	.station {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.6rem;
-		min-height: 2.6rem;
-		padding: 0.35rem 0;
-		border-top: 1px solid var(--line);
+		justify-content: space-between;
+		min-height: var(--control);
+		text-decoration: none;
 	}
-	.actions {
-		display: flex;
-		align-items: center;
+	.station:hover {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	.station :global(.lucide) {
+		color: var(--ink-3);
+	}
+	.icons {
 		gap: 0.4rem;
-		margin-left: auto;
 	}
-	.actions .input {
-		width: auto;
+	.icons .input {
+		width: 10.5rem;
+	}
+	@media (pointer: coarse) {
+		.icons .input {
+			width: 12rem;
+		}
 	}
 	section .row,
 	section > .button {
-		margin-top: 0.7rem;
+		margin-top: 1rem;
 	}
 </style>

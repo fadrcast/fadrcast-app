@@ -1,5 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Trash from '@lucide/svelte/icons/trash-2';
 	import type { Registration, ServerSettings, User } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import Confirm from '#lib/components/Confirm.svelte';
@@ -104,25 +107,39 @@
 				class="button"
 				onclick={() => (user = { id: null, name: '', email: '', password: '', is_admin: false })}
 			>
-				Ajouter un compte
+				<Plus aria-hidden="true" /> Ajouter un compte
 			</button>
 		</div>
-		{#each users as person (person.id)}
-			<div class="person">
-				<span>{person.name} <span class="muted">{person.email}</span></span>
-				{#if person.is_admin}<span class="tag">Administrateur du serveur</span>{/if}
-				<span class="actions">
-					<button class="button button--quiet" onclick={() => (user = { ...person, password: '' })}>
-						Modifier
-					</button>
-					{#if person.id !== session.user?.id}
-						<button class="button button--quiet button--danger" onclick={() => (removing = person)}>
-							Supprimer
+		<div class="lines">
+			{#each users as person (person.id)}
+				<div>
+					<span class="grow">
+						{person.name} <span class="muted">{person.email}</span>
+						{#if person.is_admin}<span class="tag">Administrateur du serveur</span>{/if}
+					</span>
+					<span class="icons">
+						{#if person.id !== session.user?.id}
+							<button
+								class="button button--quiet button--danger button--icon"
+								onclick={() => (removing = person)}
+								aria-label="Supprimer {person.name}"
+								title="Supprimer"
+							>
+								<Trash aria-hidden="true" />
+							</button>
+						{/if}
+						<button
+							class="button button--quiet button--icon"
+							onclick={() => (user = { ...person, password: '' })}
+							aria-label="Modifier {person.name}"
+							title="Modifier"
+						>
+							<Pencil aria-hidden="true" />
 						</button>
-					{/if}
-				</span>
-			</div>
-		{/each}
+					</span>
+				</div>
+			{/each}
+		</div>
 	</section>
 </div>
 
@@ -174,23 +191,5 @@
 	.choices {
 		display: grid;
 		gap: 0.6rem;
-		margin-top: 0.7rem;
-	}
-	.choices small {
-		display: block;
-	}
-	.person {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.45rem 0;
-		border-top: 1px solid var(--line);
-	}
-	.actions {
-		margin-left: auto;
-	}
-	.page-head {
-		margin-bottom: 0.8rem;
 	}
 </style>

@@ -225,7 +225,7 @@
 		padding: 0.05rem 0.4rem;
 		background: var(--accent);
 		color: var(--accent-ink);
-		font-size: 0.75rem;
+		font-size: 0.72rem;
 		font-weight: 600;
 		white-space: nowrap;
 		pointer-events: none;

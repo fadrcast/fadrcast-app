@@ -1,5 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
+	import GripVertical from '@lucide/svelte/icons/grip-vertical';
+	import Plus from '@lucide/svelte/icons/plus';
+	import X from '@lucide/svelte/icons/x';
 	import type { ClockDetails, StepMode, Summary } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { COLOURS, colour } from '#lib/clocks.ts';
@@ -116,7 +121,7 @@
 									}}
 									ondragend={() => (dragged = null)}
 								>
-									⠿
+									<GripVertical aria-hidden="true" />
 								</span>
 								<input
 									class="input count"
@@ -137,32 +142,32 @@
 									<option value="shuffle">Au hasard</option>
 									<option value="sequential">Dans l’ordre</option>
 								</select>
-								<span class="actions">
+								<span class="icons">
 									<button
-										class="button button--quiet"
+										class="button button--quiet button--icon"
 										type="button"
 										disabled={index === 0}
 										onclick={() => move(index, index - 1)}
 										aria-label="Monter l’étape {index + 1}"
 									>
-										↑
+										<ArrowUp aria-hidden="true" />
 									</button>
 									<button
-										class="button button--quiet"
+										class="button button--quiet button--icon"
 										type="button"
 										disabled={index === form.steps.length - 1}
 										onclick={() => move(index, index + 1)}
 										aria-label="Descendre l’étape {index + 1}"
 									>
-										↓
+										<ArrowDown aria-hidden="true" />
 									</button>
 									<button
-										class="button button--quiet"
+										class="button button--quiet button--icon"
 										type="button"
 										onclick={() => form.steps.splice(index, 1)}
 										aria-label="Retirer l’étape {index + 1}"
 									>
-										✕
+										<X aria-hidden="true" />
 									</button>
 								</span>
 							</li>
@@ -177,7 +182,7 @@
 							type="button"
 							onclick={() => form.steps.push(row(form.steps.at(-1)?.playlist_id ?? playlists[0]!.id))}
 						>
-							Ajouter une étape
+							<Plus aria-hidden="true" /> Ajouter une étape
 						</button>
 						{#if round}<span class="muted">Un tour dure environ {duration(round / 1000)}.</span>{/if}
 					</div>
@@ -228,7 +233,9 @@
 		opacity: 0.4;
 	}
 	.handle {
+		display: grid;
 		flex: none;
+		margin-inline: -0.25rem;
 		color: var(--ink-3);
 		cursor: grab;
 	}
@@ -238,16 +245,16 @@
 		min-width: 0;
 	}
 	li .count {
-		flex: 0 0 4rem;
+		flex: 0 0 3.6rem;
 	}
 	li .mode {
 		flex: 0 0 8.5rem;
 	}
-	.actions {
-		display: flex;
+	.icons .button {
+		width: 1.9rem;
 	}
-	.actions .button {
-		padding-inline: 0.35rem;
+	.icons > .button:last-child {
+		margin-right: -0.35rem;
 	}
 	.foot {
 		margin-top: 0.5rem;
@@ -255,6 +262,15 @@
 	.error {
 		color: var(--critical);
 		font-size: 0.87rem;
+	}
+	/* A finger cannot drag a row: it has the arrows. */
+	@media (pointer: coarse) {
+		.handle {
+			display: none;
+		}
+		.icons .button {
+			width: 2.4rem;
+		}
 	}
 	@media (max-width: 30rem) {
 		li {
@@ -264,7 +280,6 @@
 			flex-basis: 60%;
 		}
 		li .mode {
-			margin-left: 1.3rem;
 			flex-grow: 1;
 		}
 	}

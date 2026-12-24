@@ -28,4 +28,18 @@
 		width: min(26rem, 100%);
 		padding: 1.8rem;
 	}
+	/* The only button of the page is as wide as its fields. */
+	.card :global(.foot > .button) {
+		flex: 1;
+	}
+	/* The words, not the invisible edge of the buttons, are level with the fields. */
+	.card > :global(.button--quiet) {
+		justify-self: start;
+	}
+	.card > :global(:is(.row, .button--quiet)) {
+		margin: -0.4rem 0 -0.4rem calc(-0.55rem - 1px);
+	}
+	.card > :global(.row) {
+		gap: 0;
+	}
 </style>

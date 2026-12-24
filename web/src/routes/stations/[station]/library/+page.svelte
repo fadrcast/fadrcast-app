@@ -1,5 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Search from '@lucide/svelte/icons/search';
+	import FolderSync from '@lucide/svelte/icons/folder-sync';
+	import Upload from '@lucide/svelte/icons/upload';
+	import X from '@lucide/svelte/icons/x';
 	import { page as here } from '$app/state';
 	import type { Category, Counts, Moved, ScanStatus, Summary, Track } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
@@ -8,6 +13,7 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Pager from '#lib/components/Pager.svelte';
 	import Periods from '#lib/components/Periods.svelte';
 	import { today } from '#lib/dates.ts';
 	import { ALL_CATEGORIES, CATEGORIES, clock, count, playable } from '#lib/format.ts';
@@ -205,9 +211,11 @@
 		<h1>Bibliothèque</h1>
 		<div class="row">
 			<button class="button" onclick={rescan} disabled={scan?.running}>
+				<FolderSync aria-hidden="true" />
 				{scan?.running ? 'Analyse en cours…' : 'Analyser le dossier'}
 			</button>
 			<button class="button button--primary" onclick={() => picker?.click()} disabled={sending}>
+				<Upload aria-hidden="true" />
 				{sending ? 'Envoi en cours…' : 'Ajouter des fichiers'}
 			</button>
 			<input
@@ -241,32 +249,10 @@
 		{/each}
 	</nav>
 
-	<div class="row">
-		<input
-			class="input search"
-			type="search"
-			placeholder="Titre, artiste, album ou fichier"
-			aria-label="Rechercher"
-			bind:value={view.search}
-			oninput={() => (view.number = 1)}
-		/>
-		<select
-			class="input state"
-			aria-label="Filtrer"
-			bind:value={view.filter}
-			onchange={() => (view.number = 1)}
-		>
-			<option value="">Tous les fichiers</option>
-			<option value="missing">Fichiers absents</option>
-			<option value="error">Fichiers illisibles</option>
-			{#if category === 'ad'}
-				<option value="current">En cours</option>
-				<option value="upcoming">À venir</option>
-				<option value="over">Terminées</option>
-			{/if}
-		</select>
-		{#if selected.length}
-			<span>{count(selected.length, 'sélectionné')}</span>
+	<!-- The same height, so that the list does not move when files are ticked. -->
+	{#if selected.length}
+		<div class="tools selection" role="group" aria-label="Sélection">
+			<span class="many">{count(selected.length, 'sélectionné')}</span>
 			<select class="input state" aria-label="Ajouter à une playlist" onchange={addTo}>
 				<option value="">Ajouter à…</option>
 				{#each playlists.filter((playlist) => playlist.category === category) as playlist (playlist.id)}<option
@@ -281,9 +267,45 @@
 					<option value={name}>{CATEGORIES[name].name}</option>
 				{/each}
 			</select>
-			<button class="button button--quiet" onclick={() => (selected = [])}>Désélectionner</button>
-		{/if}
-	</div>
+			<button
+				class="button button--quiet button--icon"
+				onclick={() => (selected = [])}
+				aria-label="Désélectionner"
+				title="Désélectionner"
+			>
+				<X aria-hidden="true" />
+			</button>
+		</div>
+	{:else}
+		<div class="tools">
+			<div class="search">
+				<Search aria-hidden="true" />
+				<input
+					class="input"
+					type="search"
+					placeholder="Titre, artiste, album ou fichier"
+					aria-label="Rechercher"
+					bind:value={view.search}
+					oninput={() => (view.number = 1)}
+				/>
+			</div>
+			<select
+				class="input state"
+				aria-label="Filtrer"
+				bind:value={view.filter}
+				onchange={() => (view.number = 1)}
+			>
+				<option value="">Tous les fichiers</option>
+				<option value="missing">Fichiers absents</option>
+				<option value="error">Fichiers illisibles</option>
+				{#if category === 'ad'}
+					<option value="current">En cours</option>
+					<option value="upcoming">À venir</option>
+					<option value="over">Terminées</option>
+				{/if}
+			</select>
+		</div>
+	{/if}
 
 	<section class="card">
 		{#if page && shown.length}
@@ -291,7 +313,7 @@
 				<table class="table">
 					<thead>
 						<tr>
-							<th>
+							<th class="tick">
 								<input
 									type="checkbox"
 									aria-label="Tout sélectionner"
@@ -307,7 +329,7 @@
 							{/if}
 							<th class="wide">Fichier</th>
 							{@render column('duration', 'Durée', 'number')}
-							<th></th>
+							<th><span class="sr-only">Modifier</span></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -324,7 +346,7 @@
 								<td>
 									<div class="title">
 										<Cover cover={track.cover} />
-										<span>
+										<span class="name">
 											{track.title}
 											{#if track.missing}<span class="tag tag--bad">Absent</span>{/if}
 											{#if track.error}<span class="tag tag--bad" title={track.error}>Illisible</span>{/if}
@@ -350,24 +372,24 @@
 								{/if}
 								<td class="wide path muted" title={track.path}>{track.path}</td>
 								<td class="number">{playable(track) ? clock(track.duration_ms / 1000) : '–'}</td>
-								<td class="number">
-									<button class="button button--quiet" onclick={() => edit(track)}>Modifier</button>
+								<td>
+									<div class="icons">
+										<button
+											class="button button--quiet button--icon"
+											onclick={() => edit(track)}
+											aria-label="Modifier {track.title}"
+											title="Modifier"
+										>
+											<Pencil aria-hidden="true" />
+										</button>
+									</div>
 								</td>
 							</tr>
 						{/each}
 					</tbody>
 				</table>
 			</div>
-			<div class="row pages">
-				<span class="muted">{count(page.total, 'fichier')}</span>
-				{#if page.last_page > 1}
-					<button class="button" disabled={view.number <= 1} onclick={() => view.number--}>Précédents</button>
-					<span>Page {page.current_page} sur {page.last_page}</span>
-					<button class="button" disabled={view.number >= page.last_page} onclick={() => view.number++}>
-						Suivants
-					</button>
-				{/if}
-			</div>
+			<Pager total={count(page.total, 'fichier')} last={page.last_page} bind:number={view.number} />
 		{:else if page}
 			<p class="empty">
 				{#if view.search || view.filter}
@@ -462,14 +484,30 @@
 	}
 	progress {
 		width: 100%;
-		accent-color: var(--accent);
 	}
-	.search {
-		flex: 1 1 16rem;
-		width: auto;
+	.tools {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.6rem;
 	}
-	.state {
-		width: auto;
+	.selection {
+		grid-template-columns: minmax(0, 1fr) 11rem 11rem auto;
+		margin: -0.35rem -0.6rem;
+		padding: 0.35rem 0.6rem;
+		border-radius: 12px;
+		background: var(--accent-wash);
+	}
+	.many {
+		font-weight: 550;
+		font-variant-numeric: tabular-nums;
+	}
+	.tick {
+		width: 1.6rem;
+	}
+	.name {
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.title {
 		display: flex;
@@ -482,20 +520,26 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.pages {
-		justify-content: flex-end;
-		padding-top: 0.9rem;
-	}
-	.pages span:first-child {
-		margin-right: auto;
-	}
 	.details {
 		overflow-wrap: anywhere;
 		font-size: 0.87rem;
 	}
 	@media (max-width: 48rem) {
-		.wide {
+		.wide,
+		.air .muted {
 			display: none;
+		}
+		.tools {
+			grid-template-columns: minmax(0, 1fr) 9rem;
+		}
+		.selection {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.selection :global(.button) {
+			grid-area: 1 / 2;
+		}
+		.selection select {
+			grid-column: 1 / -1;
 		}
 	}
 </style>

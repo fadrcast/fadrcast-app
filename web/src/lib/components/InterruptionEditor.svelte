@@ -200,7 +200,7 @@
 		{/snippet}
 		{#snippet extra()}
 			{#if old}
-				<button class="button button--danger" type="button" onclick={remove}>Supprimer l’interruption</button>
+				<button class="button button--danger" type="button" onclick={remove}>Supprimer</button>
 			{/if}
 		{/snippet}
 	</Form>
@@ -221,18 +221,25 @@
 		font-size: 0.9rem;
 	}
 	.times {
-		align-items: end;
+		align-items: start;
 	}
 	.times :global(.field) {
 		width: 9rem;
 	}
+	/* Level with the fields, which have their names above them. */
 	.times .check {
-		padding-bottom: 0.6rem;
+		align-items: center;
+		min-height: var(--control);
+		margin-top: 1.6rem;
+	}
+	.times .check input {
+		margin: 0;
 	}
 	.alarm {
 		padding: 0.6rem 0.8rem;
-		border-left: 3px solid var(--critical);
-		background: var(--sunken);
+		border-radius: 8px;
+		background: var(--critical-wash);
+		color: var(--critical);
 	}
 	.error {
 		color: var(--critical);

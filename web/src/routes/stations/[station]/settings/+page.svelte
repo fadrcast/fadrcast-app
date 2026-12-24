@@ -1,5 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Trash from '@lucide/svelte/icons/trash-2';
 	import { goto } from '$app/navigation';
 	import type { ClockDetails, Dj, StationDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
@@ -112,7 +115,7 @@
 							</label>
 						</div>
 						<h2>Son</h2>
-						<label class="field">
+						<label class="field narrow">
 							<span>
 								Fondu entre les morceaux : {station.crossfade
 									? `${station.crossfade.toLocaleString('fr-FR')} s`
@@ -120,7 +123,7 @@
 							</span>
 							<input type="range" min="0" max="15" step="0.5" bind:value={station.crossfade} />
 						</label>
-						<label class="check">
+						<label class="check narrow">
 							<input type="checkbox" bind:checked={station.normalize} />
 							<span>Même volume pour tous les morceaux</span>
 						</label>
@@ -166,28 +169,42 @@
 					class="button"
 					onclick={() => (dj = { id: null, name: '', username: '', password: '', enabled: true })}
 				>
-					Ajouter un DJ
+					<Plus aria-hidden="true" /> Ajouter un DJ
 				</button>
 			</div>
-			{#each djs as person (person.id)}
-				<div class="person">
-					<span>
-						{person.name} <span class="muted">{person.username}</span>
-						{#if !person.enabled}<span class="tag">Désactivé</span>{/if}
-					</span>
-					<span class="muted when">
-						{person.last_live_at
-							? `Dernier direct : ${at(person.last_live_at, live.now?.station.timezone ?? 'UTC', { day: 'numeric', month: 'short' })}`
-							: 'Jamais en direct'}
-					</span>
-					<button class="button button--quiet" onclick={() => (dj = { ...person, password: '' })}>
-						Modifier
-					</button>
-					<button class="button button--quiet button--danger" onclick={() => (removing = person)}>
-						Supprimer
-					</button>
-				</div>
-			{/each}
+			<div class="lines">
+				{#each djs as person (person.id)}
+					<div>
+						<span class="grow">
+							{person.name} <span class="muted">{person.username}</span>
+							{#if !person.enabled}<span class="tag">Désactivé</span>{/if}
+						</span>
+						<span class="muted when">
+							{person.last_live_at
+								? `Dernier direct : ${at(person.last_live_at, live.now?.station.timezone ?? 'UTC', { day: 'numeric', month: 'short' })}`
+								: 'Jamais en direct'}
+						</span>
+						<span class="icons">
+							<button
+								class="button button--quiet button--danger button--icon"
+								onclick={() => (removing = person)}
+								aria-label="Supprimer {person.name}"
+								title="Supprimer"
+							>
+								<Trash aria-hidden="true" />
+							</button>
+							<button
+								class="button button--quiet button--icon"
+								onclick={() => (dj = { ...person, password: '' })}
+								aria-label="Modifier {person.name}"
+								title="Modifier"
+							>
+								<Pencil aria-hidden="true" />
+							</button>
+						</span>
+					</div>
+				{/each}
+			</div>
 		</section>
 
 		<section class="card">
@@ -196,7 +213,7 @@
 				Son planning, ses clocks, ses playlists, son historique et ses statistiques disparaissent avec elle.
 			</p>
 			<div class="row">
-				<button class="button button--quiet button--danger" onclick={() => (deleting = true)}>
+				<button class="button button--danger" onclick={() => (deleting = true)}>
 					Supprimer la station
 				</button>
 			</div>
@@ -262,27 +279,21 @@
 		display: grid;
 		gap: 0.9rem;
 	}
+	.addresses h2 {
+		margin: 0;
+	}
 	.two {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
 		gap: 0.9rem;
 	}
-	input[type='range'] {
-		accent-color: var(--accent);
+	h2:not(:first-child) {
+		margin-top: 0.6rem;
 	}
-	.person {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.45rem 0;
-		border-top: 1px solid var(--line);
-	}
-	.page-head {
-		margin-bottom: 0.8rem;
+	.muted + .row {
+		margin-top: 0.8rem;
 	}
 	.when {
-		margin-left: auto;
 		font-size: 0.87rem;
 	}
 </style>

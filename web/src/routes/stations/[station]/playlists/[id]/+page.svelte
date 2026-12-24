@@ -1,5 +1,12 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import GripVertical from '@lucide/svelte/icons/grip-vertical';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Search from '@lucide/svelte/icons/search';
+	import X from '@lucide/svelte/icons/x';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ClockDetails, Details, InterruptionDetails, Track } from '#lib/api.ts';
@@ -99,7 +106,7 @@
 	<div class="page">
 		<header class="page-head">
 			<div>
-				<a class="muted" href={own('/playlists')}>Playlists</a>
+				<a class="back" href={own('/playlists')}><ChevronLeft aria-hidden="true" />Playlists</a>
 				<h1>{playlist.name}</h1>
 				{#if playlist.category !== 'music'}<span class="tag">{CATEGORIES[playlist.category].name}</span>{/if}
 			</div>
@@ -140,7 +147,7 @@
 									dragged = null;
 								}}
 							>
-								<span class="handle" aria-hidden="true">⠿</span>
+								<span class="handle" aria-hidden="true"><GripVertical /></span>
 								<Cover cover={track.cover} />
 								<span class="title">
 									{named(track)}
@@ -149,29 +156,32 @@
 										</span>{/if}
 								</span>
 								<span class="muted time">{clock(track.duration_ms / 1000)}</span>
-								<span class="actions">
+								<span class="icons">
 									<button
-										class="button button--quiet"
+										class="button button--quiet button--icon"
 										disabled={index === 0}
 										onclick={() => move(index, index - 1)}
 										aria-label="Monter {track.title}"
+										title="Monter"
 									>
-										↑
+										<ArrowUp aria-hidden="true" />
 									</button>
 									<button
-										class="button button--quiet"
+										class="button button--quiet button--icon"
 										disabled={index === tracks.length - 1}
 										onclick={() => move(index, index + 1)}
 										aria-label="Descendre {track.title}"
+										title="Descendre"
 									>
-										↓
+										<ArrowDown aria-hidden="true" />
 									</button>
 									<button
-										class="button button--quiet"
+										class="button button--quiet button--icon"
 										onclick={() => write(tracks.filter(({ id }) => id !== track.id))}
 										aria-label="Retirer {track.title}"
+										title="Retirer"
 									>
-										✕
+										<X aria-hidden="true" />
 									</button>
 								</span>
 							</li>
@@ -184,13 +194,16 @@
 
 			<section class="card">
 				<h2>Ajouter</h2>
-				<input
-					class="input"
-					type="search"
-					placeholder="Chercher dans la bibliothèque"
-					aria-label="Chercher dans la bibliothèque"
-					bind:value={search}
-				/>
+				<div class="search">
+					<Search aria-hidden="true" />
+					<input
+						class="input"
+						type="search"
+						placeholder="Chercher dans la bibliothèque"
+						aria-label="Chercher dans la bibliothèque"
+						bind:value={search}
+					/>
+				</div>
 				{#if found?.data.length}
 					<ul>
 						{#each found.data as track (track.id)}
@@ -198,13 +211,16 @@
 								<Cover cover={track.cover} />
 								<span class="title">{named(track)}</span>
 								<span class="muted time">{clock(track.duration_ms / 1000)}</span>
-								<button
-									class="button button--quiet"
-									onclick={() => add([track.id])}
-									aria-label="Ajouter {track.title}"
-								>
-									+
-								</button>
+								<span class="icons">
+									<button
+										class="button button--quiet button--icon"
+										onclick={() => add([track.id])}
+										aria-label="Ajouter {track.title}"
+										title="Ajouter"
+									>
+										<Plus aria-hidden="true" />
+									</button>
+								</span>
 							</li>
 						{/each}
 					</ul>
@@ -253,7 +269,7 @@
 		<p>Les fichiers restent dans la bibliothèque.</p>
 		<div class="row end">
 			<button class="button" onclick={() => (dialog = null)}>Annuler</button>
-			<button class="button button--primary" onclick={remove}>Supprimer la playlist</button>
+			<button class="button button--destroy" onclick={remove}>Supprimer la playlist</button>
 		</div>
 	</Dialog>
 {/if}
@@ -261,19 +277,18 @@
 <style>
 	.columns {
 		display: grid;
-		grid-template-columns: 3fr 2fr;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		align-items: start;
 		gap: 1.1rem;
 	}
-	ol,
-	ul {
-		margin-top: 0.6rem;
+	.search {
+		margin-bottom: 0.7rem;
 	}
 	li {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		padding: 0.2rem 0;
+		min-height: 3rem;
 		border-top: 1px solid var(--line);
 	}
 	ol li {
@@ -286,7 +301,15 @@
 		color: var(--ink-3);
 	}
 	.handle {
+		display: grid;
+		margin-inline: -0.25rem;
 		color: var(--ink-3);
+	}
+	/* A finger cannot drag a row: it has the arrows. */
+	@media (pointer: coarse) {
+		.handle {
+			display: none;
+		}
 	}
 	.title {
 		flex: 1;
@@ -295,12 +318,6 @@
 	}
 	.time {
 		font-variant-numeric: tabular-nums;
-	}
-	.actions {
-		display: flex;
-	}
-	.card .input {
-		margin-top: 0.6rem;
 	}
 	.more {
 		margin-top: 0.7rem;

@@ -1,5 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Play from '@lucide/svelte/icons/play';
+	import Square from '@lucide/svelte/icons/square';
+	import Volume from '@lucide/svelte/icons/volume-2';
 	import Cover from './Cover.svelte';
 	import { clock, named } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -53,13 +56,10 @@
 		class="play"
 		onclick={toggle}
 		disabled={!running && !listening}
-		aria-label={listening ? 'Couper' : 'Écouter'}
+		aria-label={listening ? 'Arrêter l’écoute' : 'Écouter la station'}
+		title={listening ? 'Arrêter l’écoute' : 'Écouter la station'}
 	>
-		{#if listening}
-			<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-		{:else}
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l11-6.500z" /></svg>
-		{/if}
+		{#if listening}<Square aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
 	</button>
 	<Cover cover={onAir?.cover} />
 	<div class="what">
@@ -75,6 +75,7 @@
 	</div>
 	<label class="volume">
 		<span class="sr-only">Volume</span>
+		<Volume aria-hidden="true" />
 		<input type="range" min="0" max="1" step="0.01" bind:value={volume} />
 	</label>
 </div>
@@ -84,7 +85,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.9rem;
-		padding: 0.6rem 1rem;
+		padding: 0.55rem 1rem 0.55rem 1.1rem;
 		border-top: 1px solid var(--line);
 		background: var(--surface);
 	}
@@ -92,8 +93,8 @@
 		flex: none;
 		display: grid;
 		place-items: center;
-		width: 2.6rem;
-		height: 2.6rem;
+		width: max(2.6rem, var(--control));
+		height: max(2.6rem, var(--control));
 		border: 0;
 		border-radius: 50%;
 		background: var(--accent);
@@ -104,9 +105,15 @@
 		opacity: 0.4;
 		cursor: not-allowed;
 	}
-	.play svg {
-		width: 1.4rem;
+	.play:hover:not(:disabled) {
+		background: color-mix(in oklab, var(--accent) 88%, var(--ink));
+	}
+	.play :global(.lucide) {
 		fill: currentColor;
+	}
+	/* A triangle looks centred a little to the right. */
+	.play :global(.lucide-play) {
+		translate: 1px 0;
 	}
 	.what {
 		display: grid;
@@ -123,9 +130,12 @@
 		font-size: 0.87rem;
 		font-variant-numeric: tabular-nums;
 	}
-	.volume input {
-		width: 6.5rem;
-		accent-color: var(--accent);
+	.volume {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		width: 8.5rem;
+		color: var(--ink-3);
 	}
 	@media (max-width: 40rem) {
 		.volume {

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
 	import type { ClockDetails, InterruptionDetails, Slot, StationDetails, Summary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import { colour, slotTime } from '#lib/clocks.ts';
@@ -16,6 +17,8 @@
 	import { own } from '#lib/station.svelte.ts';
 
 	const DAY = 1440;
+	/** Under this many minutes, a slot has room for one line only. */
+	const SHORT = 80;
 
 	let slots = $state<Slot[]>([]);
 	let clocks = $state<ClockDetails[]>([]);
@@ -87,6 +90,16 @@
 		};
 	});
 
+	let scroller = $state<HTMLElement>();
+	/** On a phone, the week is wider than the screen: open it on today. */
+	const today = $derived(here?.day);
+	$effect(() => {
+		if (!scroller || today === undefined) return;
+		const column = scroller.querySelectorAll<HTMLElement>('.day')[today];
+		const hours = scroller.querySelector<HTMLElement>('.hours');
+		if (column && hours) scroller.scrollLeft = column.offsetLeft - hours.offsetLeft - hours.offsetWidth - 8;
+	});
+
 	function create(day: number, event?: MouseEvent & { currentTarget: HTMLElement }) {
 		let start = 8 * 60;
 		// A click from the keyboard has no position.
@@ -149,7 +162,7 @@
 			{/if}
 		</div>
 		<button class="button button--primary" disabled={!clocks.length} onclick={() => create(here?.day ?? 0)}>
-			Nouveau créneau
+			<Plus aria-hidden="true" /> Nouveau créneau
 		</button>
 	</header>
 	{#if station && !clocks.length}
@@ -158,7 +171,7 @@
 			<button class="button button--primary" onclick={() => (creating = true)}>Créer une clock</button>
 		</div>
 	{:else}
-		<div class="scroll">
+		<div class="scroll" bind:this={scroller}>
 			<div class="week">
 				<div class="hours" aria-hidden="true">
 					{#each { length: 8 }, index}<span style:top="{(index / 8) * 100}%">{hour(index * 180)}</span>{/each}
@@ -175,7 +188,7 @@
 							{#each blocks as { slot, from, to, continues } (`${slot.id}-${continues}`)}
 								{const clock = $derived(clockOf(slot.clock_id))}
 								<button
-									class="slot"
+									class={['slot', { short: to - from < SHORT }]}
 									style:top="{(from / DAY) * 100}%"
 									style:height="{((to - from) / DAY) * 100}%"
 									style:--colour={colour(clock?.color ?? 1)}
@@ -183,12 +196,14 @@
 									title="{clock?.name}, {slotTime(slot)}"
 								>
 									<strong>{clock?.name}</strong>
-									<span>{hour(slot.starts_at)} – {hour(slot.ends_at % DAY)}</span>
+									<span>
+										{hour(slot.starts_at)}{#if to - from >= SHORT}&nbsp;– {hour(slot.ends_at % DAY)}{/if}
+									</span>
 								</button>
 							{/each}
 							{#each marked[day] as { from, to, items } (`${items[0]!.id}-${from}`)}
 								<button
-									class={['mark', { span: to > from }]}
+									class={['mark', { span: to > from, late: to === from && from > DAY - 45 }]}
 									style:top="{(from / DAY) * 100}%"
 									style:height={to > from ? `${((to - from) / DAY) * 100}%` : null}
 									title={items.map((item) => `${item.name}, ${when(item)}`).join('\n')}
@@ -267,7 +282,7 @@
 			{/snippet}
 			{#snippet extra()}
 				{#if form?.id}
-					<button class="button button--danger" type="button" onclick={remove}>Supprimer le créneau</button>
+					<button class="button button--danger" type="button" onclick={remove}>Supprimer</button>
 				{/if}
 			{/snippet}
 		</Form>
@@ -298,12 +313,17 @@
 		margin-top: 0.8rem;
 	}
 	.scroll {
+		position: relative;
 		overflow-x: auto;
 	}
+	/* They stay in view when the days scroll under them. */
 	.hours {
-		position: relative;
+		position: sticky;
+		left: 0;
+		z-index: 2;
 		height: 44rem;
 		margin-top: 2rem;
+		background: var(--page);
 		color: var(--ink-3);
 		font-size: 0.8rem;
 		font-variant-numeric: tabular-nums;
@@ -311,14 +331,18 @@
 	.hours span {
 		position: absolute;
 		right: 0.35rem;
+		line-height: 1;
 		transform: translateY(-50%);
 	}
+	/* Its middle would be in the names of the days. */
 	.hours span:first-child {
-		transform: none;
+		transform: translateY(2px);
 	}
 	.day h2 {
 		height: 2rem;
+		padding-left: 0.2rem;
 		font-size: 0.9rem;
+		line-height: 2rem;
 		color: var(--ink-2);
 	}
 	.today h2 {
@@ -350,17 +374,34 @@
 		inset-inline: 2px;
 		display: flex;
 		flex-direction: column;
-		min-height: 1.3rem;
-		padding: 0.1rem 0.45rem;
-		border: 0;
-		border-left: 4px solid var(--colour);
-		border-radius: 5px;
+		min-height: 1.35rem;
+		padding: 0.2rem 0.45rem;
+		border: 1px solid color-mix(in oklab, var(--colour) 65%, var(--surface));
+		border-radius: 6px;
 		background: color-mix(in oklab, var(--colour) 20%, var(--surface));
 		text-align: left;
 		font-size: 0.8rem;
 		line-height: 1.25;
 		overflow: hidden;
 		cursor: pointer;
+	}
+	.slot :is(strong, span) {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.slot.short {
+		flex-direction: row;
+		align-items: center;
+		gap: 0.4rem;
+		padding-block: 0;
+		line-height: 1;
+	}
+	.slot.short span {
+		flex: none;
+	}
+	.slot.short strong {
+		flex: 0 1 auto;
 	}
 	.slot:hover {
 		background: color-mix(in oklab, var(--colour) 32%, var(--surface));
@@ -382,14 +423,19 @@
 		align-self: start;
 		max-width: 75%;
 		padding: 0 0.3rem;
-		border-radius: 0 0 0 5px;
+		border-radius: 0 0 0 6px;
 		background: var(--ink-2);
 		color: var(--surface);
-		font-size: 0.7rem;
+		font-size: 0.72rem;
 		line-height: 1.3;
 		white-space: nowrap;
 		text-overflow: ellipsis;
 		overflow: hidden;
+	}
+	/* Near midnight, there is no room left under the line. */
+	.mark.late span {
+		align-self: end;
+		border-radius: 6px 0 0 0;
 	}
 	.mark.span {
 		inset-inline: auto 0;

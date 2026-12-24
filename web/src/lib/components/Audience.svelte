@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Download from '@lucide/svelte/icons/download';
 	import type { Numbers, Report } from '#lib/api.ts';
 	import { download } from '#lib/csv.ts';
 	import { show } from '#lib/dates.ts';
@@ -113,19 +114,27 @@
 </script>
 
 <div class="page">
-	<dl class="figures">
+	<dl class="card figures">
 		{#each figures as { name, value, change, before, hint } (name)}
-			<div class="card">
+			<div class="figure">
 				<dt>{name}</dt>
 				<dd class="value">{value}</dd>
 				<dd class="muted">
 					{#if change !== null}
 						<span title="Période précédente : {before}">
-							{Math.abs(change) < 0.005 ? 'Stable' : `${change > 0 ? '▲' : '▼'} ${percent(Math.abs(change))}`}
+							{Math.abs(change) < 0.005
+								? 'Stable'
+								: change
+										.toLocaleString('fr-FR', {
+											style: 'percent',
+											maximumFractionDigits: 0,
+											signDisplay: 'always'
+										})
+										.replace('-', '−')}
 						</span>
 					{/if}
+					{#if hint}<span class="hint">{hint}</span>{/if}
 				</dd>
-				{#if hint}<dd class="muted">{hint}</dd>{/if}
 			</div>
 		{/each}
 	</dl>
@@ -142,7 +151,7 @@
 	<section class="card">
 		<div class="page-head">
 			<h2>Auditeurs différents {unit.each}</h2>
-			<button class="button" onclick={exportCsv}>Exporter en CSV</button>
+			<button class="button" onclick={exportCsv}><Download aria-hidden="true" /> Exporter en CSV</button>
 		</div>
 		<Chart
 			type="bar"
@@ -287,14 +296,41 @@
 </div>
 
 <style>
+	/* One card for all of them. Names, values and changes are level, even when a name takes two lines. */
 	.figures {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
-		gap: 0.9rem;
+		grid-template-columns: repeat(5, auto);
+		grid-template-rows: auto auto auto;
+		gap: 0 1.2rem;
 		margin: 0;
+	}
+	.figure {
+		display: grid;
+		grid-row: span 3;
+		grid-template-rows: subgrid;
+		align-content: start;
+	}
+	.figure + .figure {
+		padding-left: 1.2rem;
+		border-left: 1px solid var(--line);
 	}
 	dt {
 		color: var(--ink-2);
+	}
+	@media (max-width: 64rem) {
+		.figures {
+			grid-template-columns: 1fr 1fr;
+			grid-template-rows: none;
+			row-gap: 1rem;
+		}
+		.figure {
+			display: block;
+			grid-row: auto;
+		}
+		.figure:nth-child(odd) {
+			padding-left: 0;
+			border-left: 0;
+		}
 	}
 	dd {
 		margin: 0;
@@ -302,7 +338,11 @@
 	.value {
 		font-size: 1.9rem;
 		font-weight: 600;
+		line-height: 1.35;
 		letter-spacing: -0.03em;
+	}
+	.hint {
+		display: block;
 	}
 	.note {
 		font-size: 0.87rem;
@@ -315,7 +355,6 @@
 	.two {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
-		align-items: start;
 		gap: 1.1rem;
 	}
 	.heat {
@@ -377,7 +416,7 @@
 	.countries div {
 		height: 6px;
 		min-width: 2px;
-		border-radius: 0 4px 4px 0;
+		border-radius: 0 3px 3px 0;
 		background: var(--series);
 	}
 </style>

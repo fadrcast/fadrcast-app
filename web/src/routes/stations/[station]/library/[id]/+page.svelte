@@ -1,5 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import Crosshair from '@lucide/svelte/icons/crosshair';
+	import Play from '@lucide/svelte/icons/play';
+	import Search from '@lucide/svelte/icons/search';
+	import Square from '@lucide/svelte/icons/square';
+	import X from '@lucide/svelte/icons/x';
+	import ZoomIn from '@lucide/svelte/icons/zoom-in';
+	import ZoomOut from '@lucide/svelte/icons/zoom-out';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Point, Points, Track } from '#lib/api.ts';
@@ -148,7 +156,9 @@
 <div class="page">
 	<header class="page-head">
 		<div>
-			<a class="muted" href={own(`/library?category=${track?.category ?? 'music'}`)}>Bibliothèque</a>
+			<a class="back" href={own(`/library?category=${track?.category ?? 'music'}`)}>
+				<ChevronLeft aria-hidden="true" />Bibliothèque
+			</a>
 			<h1>{track ? named(track) : 'Points de mixage'}</h1>
 		</div>
 		<div class="row">
@@ -173,14 +183,29 @@
 			/>
 			<div class="row tools">
 				<button class="button" onclick={() => hear('cursor', cursor, cursor + 60_000)}>
+					{#if sound.playing === 'cursor'}<Square aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
 					{sound.playing === 'cursor' ? 'Arrêter' : `Écouter depuis ${precise(cursor)}`}
 				</button>
 				<span class="row zoom">
 					<button class="button" onclick={() => drawing?.show(start - 2000, 15_000)}>Début</button>
 					<button class="button" onclick={() => drawing?.show(end - 23_000, 25_000)}>Fin</button>
 					<button class="button" onclick={() => drawing?.show(0, duration)}>Tout</button>
-					<button class="button" onclick={() => drawing?.zoom(0.5)} aria-label="Zoomer">+</button>
-					<button class="button" onclick={() => drawing?.zoom(2)} aria-label="Dézoomer">−</button>
+					<button
+						class="button button--icon"
+						onclick={() => drawing?.zoom(0.5)}
+						aria-label="Zoomer"
+						title="Zoomer"
+					>
+						<ZoomIn aria-hidden="true" />
+					</button>
+					<button
+						class="button button--icon"
+						onclick={() => drawing?.zoom(2)}
+						aria-label="Dézoomer"
+						title="Dézoomer"
+					>
+						<ZoomOut aria-hidden="true" />
+					</button>
 				</span>
 			</div>
 			<ul>
@@ -205,19 +230,36 @@
 								event.currentTarget.value = points[point] === null ? '' : precise(points[point]);
 							}}
 						/>
-						<div class="row actions">
-							<button class="button" disabled={at === null} onclick={() => hearPoint(point)}>
-								{sound.playing === point ? 'Arrêter' : 'Écouter'}
+						<div class="actions">
+							<button
+								class="button button--icon"
+								disabled={at === null}
+								onclick={() => hearPoint(point)}
+								aria-label="{sound.playing === point ? 'Arrêter' : 'Écouter'} : {POINTS[point].name}"
+								title={sound.playing === point ? 'Arrêter' : 'Écouter'}
+							>
+								{#if sound.playing === point}<Square aria-hidden="true" />{:else}<Play
+										aria-hidden="true"
+									/>{/if}
 							</button>
-							<button class="button" onclick={() => place(point, cursor)}>Placer au curseur</button>
-							<button class="button button--quiet" disabled={at === null} onclick={() => place(point, null)}>
-								Effacer
+							<button class="button" onclick={() => place(point, cursor)}>
+								<Crosshair aria-hidden="true" />
+								<span class="long">Placer au curseur</span><span class="short">Au curseur</span>
 							</button>
 							{#if point !== 'intro'}
-								<button class="button button--quiet" disabled={!byHand} onclick={() => suggest(point)}>
+								<button class="button suggest" disabled={!byHand} onclick={() => suggest(point)}>
 									Suggestion
 								</button>
 							{/if}
+							<button
+								class="button button--quiet button--icon erase"
+								disabled={at === null}
+								onclick={() => place(point, null)}
+								aria-label="Effacer : {POINTS[point].name}"
+								title="Effacer"
+							>
+								<X aria-hidden="true" />
+							</button>
 						</div>
 					</li>
 				{/each}
@@ -227,17 +269,23 @@
 		<section class="card">
 			<h2>Enchaînement</h2>
 			<div class="row following">
-				<input
-					class="input"
-					type="search"
-					placeholder="Chercher le titre suivant"
-					aria-label="Chercher le titre suivant"
-					bind:value={search}
-				/>
+				<div class="search">
+					<Search aria-hidden="true" />
+					<input
+						class="input"
+						type="search"
+						placeholder="Chercher le titre suivant"
+						aria-label="Chercher le titre suivant"
+						bind:value={search}
+					/>
+				</div>
 				<select class="input" aria-label="Titre suivant" bind:value={following}>
 					{#each found as track (track.id)}<option value={track.id}>{named(track)}</option>{/each}
 				</select>
 				<button class="button button--primary" disabled={!next} onclick={hearTransition}>
+					{#if sound.playing === 'transition'}<Square aria-hidden="true" />{:else}<Play
+							aria-hidden="true"
+						/>{/if}
 					{sound.playing === 'transition' ? 'Arrêter' : 'Écouter l’enchaînement'}
 				</button>
 			</div>
@@ -261,37 +309,65 @@
 		justify-content: space-between;
 		margin: 0.8rem 0;
 	}
-	.zoom,
-	.actions {
+	.zoom {
 		gap: 0.35rem;
 	}
+	/* Each kind of button has its column, whatever the point allows. */
 	li {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 7rem auto;
 		align-items: center;
 		gap: 0.5rem 1rem;
 		padding: 0.55rem 0;
 		border-top: 1px solid var(--line);
-	}
-	.name {
-		flex: 1 1 15rem;
 	}
 	small {
 		display: block;
 		color: var(--ink-3);
 	}
 	li .input {
-		width: 7rem;
 		font-variant-numeric: tabular-nums;
 	}
 	.actions {
-		flex: 0 1 28rem;
+		display: grid;
+		grid-template-columns: var(--control) auto 7rem var(--control);
+		gap: 0.35rem;
+	}
+	.erase {
+		grid-column: 4;
+	}
+	.short {
+		display: none;
+	}
+	li:last-child {
+		padding-bottom: 0;
 	}
 	.following {
 		margin: 0.7rem 0;
 	}
-	.following .input {
+	.following > :is(.search, .input) {
 		flex: 1 1 14rem;
 		width: auto;
+	}
+	@media (max-width: 56rem) {
+		li {
+			grid-template-columns: minmax(0, 1fr) 7rem;
+		}
+		.actions {
+			grid-column: 1 / -1;
+			grid-template-columns: var(--control) 1fr auto var(--control);
+		}
+	}
+	@media (max-width: 30rem) {
+		.actions :global(.lucide-crosshair),
+		.long {
+			display: none;
+		}
+		.short {
+			display: inline;
+		}
+		.actions .button:not(.button--icon) {
+			padding-inline: 0.5rem;
+		}
 	}
 </style>

@@ -20,15 +20,18 @@
 
 <style>
 	fieldset {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: 0.35rem;
+		width: 100%;
+		max-width: 24rem;
 		margin: 0;
 		padding: 0;
 		border: 0;
 	}
 	legend {
 		margin-bottom: 0.3rem;
+		padding: 0;
 		font-weight: 550;
 		font-size: 0.9rem;
 	}
@@ -40,10 +43,14 @@
 		opacity: 0;
 	}
 	label span {
-		display: block;
-		padding: 0.3rem 0.65rem;
+		display: grid;
+		place-items: center;
+		min-height: var(--control);
 		border: 1px solid var(--line-strong);
 		border-radius: 8px;
+	}
+	label:hover input:not(:checked) + span {
+		background: var(--sunken);
 	}
 	input:checked + span {
 		border-color: transparent;
@@ -55,7 +62,7 @@
 		outline-offset: 2px;
 	}
 	.error {
-		width: 100%;
+		grid-column: 1 / -1;
 		color: var(--critical);
 		font-size: 0.87rem;
 	}

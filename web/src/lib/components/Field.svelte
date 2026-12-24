@@ -13,8 +13,13 @@
 
 <label class="field">
 	<span>{label}</span>
-	<input class="input" bind:value aria-invalid={!!error} aria-describedby="{id}-help" {...rest} />
-	<span id="{id}-help">
-		{#if error}<span class="error">{error}</span>{:else if hint}<small>{hint}</small>{/if}
-	</span>
+	<input
+		class="input"
+		bind:value
+		aria-invalid={!!error}
+		aria-describedby={error || hint ? `${id}-help` : undefined}
+		{...rest}
+	/>
+	{#if error}<span class="error" id="{id}-help" role="alert">{error}</span>
+	{:else if hint}<small id="{id}-help">{hint}</small>{/if}
 </label>

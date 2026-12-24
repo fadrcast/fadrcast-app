@@ -63,9 +63,10 @@
 	<header class="page-head">
 		<div>
 			<h1>Statistiques</h1>
-			{#if report}
-				<p class="muted">Du {show(report.from, day)} au {show(report.to, day)}</p>
-			{/if}
+			<!-- Its line is kept while it loads, so that nothing moves. -->
+			<p class="muted">
+				{#if report}Du {show(report.from, day)} au {show(report.to, day)}{:else}Chargement…{/if}
+			</p>
 		</div>
 		<div class="row">
 			<fieldset class="choice">
@@ -97,16 +98,14 @@
 		</div>
 	</header>
 
-	<fieldset class="choice views">
-		<legend class="sr-only">Vue</legend>
-		<label>
-			<input type="radio" name="view" value="audience" bind:group={view} /><span>Audience</span>
-		</label>
-		<label>
-			<input type="radio" name="view" value="programming" bind:group={view} /><span> Programmation </span>
-		</label>
-	</fieldset>
-
+	<nav class="tabs" aria-label="Vue">
+		<button aria-current={view === 'audience' ? 'true' : undefined} onclick={() => (view = 'audience')}>
+			Audience
+		</button>
+		<button aria-current={view === 'programming' ? 'true' : undefined} onclick={() => (view = 'programming')}>
+			Programmation
+		</button>
+	</nav>
 	<div class={{ loading }} aria-busy={loading}>
 		{#if report && !report.current.seconds}
 			<p class="card empty">
@@ -124,20 +123,27 @@
 <style>
 	.choice {
 		display: flex;
-		flex-wrap: wrap;
+		max-width: 100%;
+		overflow-x: auto;
+		scrollbar-width: none;
 		margin: 0;
 		padding: 0.2rem;
 		border: 0;
-		border-radius: 10px;
+		border-radius: 12px;
 		background: var(--sunken);
 	}
 	.choice input {
 		position: absolute;
 		opacity: 0;
 	}
+	.choice label {
+		flex: none;
+	}
 	.choice span {
-		display: block;
-		padding: 0.25rem 0.75rem;
+		display: grid;
+		align-items: center;
+		min-height: calc(var(--control) - 0.4rem);
+		padding: 0 0.75rem;
 		border-radius: 8px;
 		color: var(--ink-2);
 		cursor: pointer;
@@ -150,9 +156,7 @@
 	}
 	.choice input:focus-visible + span {
 		outline: 2px solid var(--accent);
-	}
-	.views {
-		justify-self: start;
+		outline-offset: -2px;
 	}
 	.date {
 		width: auto;

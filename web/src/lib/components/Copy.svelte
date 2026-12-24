@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import CopyIcon from '@lucide/svelte/icons/copy';
 	import { toast } from '#lib/toast.svelte.ts';
 	let { label, value }: { label: string; value: string } = $props();
 	let input = $state<HTMLInputElement>();
@@ -20,7 +21,7 @@
 	<span>{label}</span>
 	<div class="line">
 		<input class="input" readonly {value} aria-label={label} bind:this={input} />
-		<button class="button" type="button" onclick={copy}>Copier</button>
+		<button class="button" type="button" onclick={copy}><CopyIcon aria-hidden="true" /> Copier</button>
 	</div>
 </div>
 

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import LogOut from '@lucide/svelte/icons/log-out';
 	import { call } from '#lib/client.ts';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -32,30 +33,32 @@
 			<h1>Mon compte</h1>
 			<p class="muted">{session.user?.name}, {session.user?.email}</p>
 		</div>
-		<button class="button" onclick={logout}>Se déconnecter</button>
+		<button class="button" onclick={logout}><LogOut aria-hidden="true" /> Se déconnecter</button>
 	</div>
 
 	<section class="card">
-		<Form submit={savePassword} label="Changer le mot de passe">
-			{#snippet children({ errors })}
-				<h2>Mot de passe</h2>
-				<Field
-					label="Mot de passe actuel"
-					type="password"
-					autocomplete="current-password"
-					bind:value={password.current_password}
-					error={errors.current_password}
-				/>
-				<Field
-					label="Nouveau mot de passe"
-					type="password"
-					autocomplete="new-password"
-					bind:value={password.password}
-					error={errors.password}
-					hint="10 caractères au moins."
-				/>
-			{/snippet}
-		</Form>
+		<h2>Mot de passe</h2>
+		<div class="narrow">
+			<Form submit={savePassword} label="Changer le mot de passe">
+				{#snippet children({ errors })}
+					<Field
+						label="Mot de passe actuel"
+						type="password"
+						autocomplete="current-password"
+						bind:value={password.current_password}
+						error={errors.current_password}
+					/>
+					<Field
+						label="Nouveau mot de passe"
+						type="password"
+						autocomplete="new-password"
+						bind:value={password.password}
+						error={errors.password}
+						hint="10 caractères au moins."
+					/>
+				{/snippet}
+			</Form>
+		</div>
 	</section>
 
 	<section class="card">
@@ -65,10 +68,7 @@
 			reste un propriétaire.
 		</p>
 		<div class="row">
-			<button
-				class="button button--quiet button--danger"
-				onclick={() => (leaving = { current_password: '' })}
-			>
+			<button class="button button--danger" onclick={() => (leaving = { current_password: '' })}>
 				Supprimer mon compte
 			</button>
 		</div>
@@ -83,7 +83,7 @@
 
 {#if leaving}
 	<Dialog title="Supprimer mon compte ?" onclose={() => (leaving = null)}>
-		<Form submit={destroy} label="Supprimer définitivement">
+		<Form submit={destroy} label="Supprimer définitivement" danger>
 			{#snippet children({ errors })}
 				{#if leaving}
 					<p>
@@ -107,6 +107,9 @@
 {/if}
 
 <style>
+	.muted + .row {
+		margin-top: 0.8rem;
+	}
 	.about {
 		font-size: 0.87rem;
 	}

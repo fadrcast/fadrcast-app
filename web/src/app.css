@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+@import '@fontsource-variable/inter/wght.css';
+
 :root {
 	color-scheme: light dark;
 	--page: light-dark(#f6f5f2, #0e0e0d);
@@ -14,6 +16,7 @@
 	--accent-wash: light-dark(#fbe9e0, #33201a);
 	--good: light-dark(#006300, #0ca30c);
 	--critical: light-dark(#b42f2f, #ef7f7f);
+	--critical-ink: light-dark(#ffffff, #210a0a);
 	--critical-wash: light-dark(#fbe7e7, #371d1d);
 	--series: light-dark(#2a78d6, #3987e5);
 	--clock-1: light-dark(#2a78d6, #3987e5);
@@ -25,7 +28,10 @@
 	--clock-7: light-dark(#6250d6, #9085e9);
 	--clock-8: light-dark(#e34948, #e66767);
 	--radius: 12px;
+	/* The height shared by buttons and fields, so that a row of them is always level. */
+	--control: 2.35rem;
 	font-family:
+		'Inter Variable',
 		system-ui,
 		-apple-system,
 		'Segoe UI',
@@ -57,13 +63,20 @@ ul,
 ol {
 	list-style: none;
 }
+h1,
+h2,
+h3 {
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
 h1 {
 	font-size: 1.5rem;
-	line-height: 1.2;
+	line-height: 1.25;
 	letter-spacing: -0.02em;
 }
 h2 {
 	font-size: 1rem;
+	line-height: 1.4;
 }
 a {
 	color: inherit;
@@ -74,6 +87,21 @@ select {
 	font: inherit;
 	color: inherit;
 }
+button,
+a,
+label,
+summary {
+	touch-action: manipulation;
+}
+::selection {
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+.lucide {
+	flex: none;
+	width: 1.15rem;
+	height: 1.15rem;
+}
 :focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
@@ -83,12 +111,13 @@ select {
 	align-items: center;
 	justify-content: center;
 	gap: 0.45rem;
-	min-height: 2.35rem;
+	min-height: var(--control);
 	padding: 0.35rem 0.85rem;
 	border: 1px solid var(--line-strong);
 	border-radius: 8px;
 	background: var(--surface);
 	font-weight: 550;
+	line-height: 1.2;
 	text-decoration: none;
 	white-space: nowrap;
 	cursor: pointer;
@@ -111,10 +140,40 @@ select {
 .button--danger {
 	color: var(--critical);
 }
+.button--danger:hover:not(:disabled) {
+	background: var(--critical-wash);
+}
+/* What cannot be undone, in the dialog that asks for a confirmation. */
+.button--destroy {
+	border-color: transparent;
+	background: var(--critical);
+	color: var(--critical-ink);
+}
+.button--destroy:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--critical) 88%, var(--ink));
+}
 .button--quiet {
 	border-color: transparent;
 	background: transparent;
 	padding-inline: 0.55rem;
+}
+/* A square with an icon alone. It needs an `aria-label`, and a `title` for the mouse. */
+.button--icon {
+	width: var(--control);
+	padding: 0;
+}
+.button--icon:not(.button--danger):not(:hover) {
+	color: var(--ink-2);
+}
+.icons {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: flex-end;
+}
+/* The drawing, not the square around it, follows the edge of the card. */
+.icons > .button--icon:last-child {
+	margin-right: calc((1.15rem - var(--control)) / 2 + 1px);
 }
 .field {
 	display: grid;
@@ -134,11 +193,40 @@ select {
 }
 .input {
 	width: 100%;
-	min-height: 2.35rem;
+	/* Date and time fields would be a pixel taller. */
+	height: var(--control);
 	padding: 0.35rem 0.65rem;
 	border: 1px solid var(--line-strong);
 	border-radius: 8px;
 	background: var(--surface);
+}
+.input::placeholder {
+	color: var(--ink-3);
+	opacity: 1;
+}
+/* The same arrow, at the same distance from the edge, in every browser. */
+select.input:not([size]) {
+	appearance: none;
+	padding-right: 2rem;
+	background: var(--surface)
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2384827b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+		no-repeat right 0.6rem center / 1rem;
+	text-overflow: ellipsis;
+}
+/* A search field with its icon. */
+.search {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+.search .lucide {
+	position: absolute;
+	left: 0.65rem;
+	color: var(--ink-3);
+	pointer-events: none;
+}
+.search .input {
+	padding-left: 2.2rem;
 }
 .input[aria-invalid='true'] {
 	border-color: var(--critical);
@@ -150,8 +238,24 @@ select {
 	cursor: pointer;
 }
 .check input {
-	margin: 0.22rem 0 0;
+	flex: none;
+	width: 1rem;
+	height: 1rem;
+	/* In the middle of the first line of text. */
+	margin: calc((1lh - 1rem) / 2) 0 0;
+}
+.check small {
+	display: block;
+}
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'],
+progress {
 	accent-color: var(--accent);
+}
+input[type='range'] {
+	width: 100%;
+	margin: 0;
 }
 .card {
 	padding: 1.1rem 1.2rem;
@@ -170,7 +274,67 @@ select {
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.75rem;
+	gap: 0.75rem 1rem;
+}
+.page-head > :first-child {
+	min-width: 0;
+}
+/* A title with a line of text: it folds before it pushes the button to the next line. */
+.page-head > div:first-child:not(:only-child, .row) {
+	flex: 1 1 14rem;
+}
+/* The way back, above the title of a page. */
+.back {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	margin-left: -0.25rem;
+	color: var(--ink-3);
+	font-size: 0.9rem;
+	text-decoration: none;
+}
+.back:hover {
+	color: var(--ink);
+}
+/* The title of a card, and what comes with it. */
+.card > .page-head,
+.card > h2 {
+	margin-bottom: 0.7rem;
+}
+.card > h2:has(+ .muted) {
+	margin-bottom: 0;
+}
+.card > h2 + .muted {
+	margin-bottom: 0.7rem;
+}
+.card > .page-head:last-child,
+.card > h2:last-child {
+	margin-bottom: 0;
+}
+/* A form that is read from top to bottom is not stretched over a wide screen. */
+.narrow {
+	max-width: 30rem;
+}
+/* Things under one another in a card: people, stations, addresses. */
+.lines > * {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.3rem 0.9rem;
+	min-height: 3rem;
+	padding-block: 0.3rem;
+	border-top: 1px solid var(--line);
+}
+.lines > :last-child {
+	margin-bottom: -0.5rem;
+}
+.lines .icons {
+	margin-left: auto;
+}
+.lines .grow {
+	flex: 1 1 14rem;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 .row {
 	display: flex;
@@ -180,21 +344,32 @@ select {
 }
 .tabs {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 0.2rem 1.4rem;
-	border-bottom: 1px solid var(--line);
+	gap: 1.4rem;
+	overflow-x: auto;
+	scrollbar-width: none;
+	box-shadow: inset 0 -1px var(--line);
 }
-.tabs a {
+.tabs > * {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.35rem;
+	min-height: var(--control);
 	padding: 0.5rem 0;
-	margin-bottom: -1px;
+	border: 0;
 	border-bottom: 2px solid transparent;
+	background: none;
 	color: var(--ink-2);
 	text-decoration: none;
+	cursor: pointer;
 }
-.tabs a:hover {
+.tabs > :hover {
 	color: var(--ink);
 }
-.tabs a[aria-current] {
+.tabs > :focus-visible {
+	outline-offset: -2px;
+}
+.tabs > [aria-current] {
 	border-color: var(--accent);
 	color: var(--ink);
 	font-weight: 600;
@@ -209,16 +384,28 @@ select {
 }
 .tag {
 	display: inline-block;
-	padding: 0.05rem 0.5rem;
+	padding: 0.1rem 0.5rem;
 	border-radius: 99px;
 	background: var(--sunken);
 	font-size: 0.8rem;
+	font-weight: 450;
+	line-height: 1.35;
+	vertical-align: 0.06em;
 	color: var(--ink-2);
 	white-space: nowrap;
 }
 .tag--bad {
 	background: var(--critical-wash);
 	color: var(--critical);
+}
+/* The colour of a clock, wherever it is named. */
+.dot {
+	display: inline-block;
+	flex: none;
+	width: 0.7rem;
+	height: 0.7rem;
+	border-radius: 50%;
+	margin-right: 0.15rem;
 }
 .table-wrap {
 	position: relative;
@@ -229,16 +416,33 @@ select {
 	border-collapse: collapse;
 }
 .table th {
-	padding: 0.5rem 0.6rem;
+	padding: 0.3rem 0.6rem 0.5rem;
 	text-align: left;
-	font-size: 0.82rem;
+	font-size: 0.8rem;
 	font-weight: 550;
 	color: var(--ink-3);
 	white-space: nowrap;
 }
 .table td {
-	padding: 0.5rem 0.6rem;
+	height: 2.75rem;
+	padding: 0.3rem 0.6rem;
 	border-top: 1px solid var(--line);
+}
+/* The first and the last column are level with the titles of the card. */
+.table :is(th, td):first-child {
+	padding-left: 0;
+}
+.table :is(th, td):last-child {
+	padding-right: 0;
+}
+.table tbody tr:last-child td {
+	padding-bottom: 0;
+}
+.table input[type='checkbox'] {
+	display: block;
+	width: 1rem;
+	height: 1rem;
+	margin: 0;
 }
 .number {
 	text-align: right;
@@ -254,6 +458,27 @@ select {
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
+}
+/* A finger needs more room than a mouse, and iOS zooms on fields under 16px. */
+@media (pointer: coarse) {
+	:root {
+		--control: 2.75rem;
+	}
+	.input {
+		font-size: 16px;
+	}
+}
+@media (max-width: 40rem) {
+	.card {
+		padding: 1rem;
+	}
+	/* Two buttons fit side by side without their drawings. */
+	.page-head .row .button:not(.button--icon) {
+		padding-inline: 0.75rem;
+	}
+	.page-head .row .button:not(.button--icon) .lucide {
+		display: none;
+	}
 }
 @media (prefers-reduced-motion: reduce) {
 	*,

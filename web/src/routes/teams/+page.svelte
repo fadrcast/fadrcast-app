@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
 	import { call } from '#lib/client.ts';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -25,7 +26,7 @@
 			<h1>Équipes et stations</h1>
 			<p class="muted">Les membres d’une équipe gèrent ensemble ses stations.</p>
 		</div>
-		<button class="button" onclick={() => (name = '')}>Nouvelle équipe</button>
+		<button class="button" onclick={() => (name = '')}><Plus aria-hidden="true" /> Nouvelle équipe</button>
 	</div>
 	{#each session.teams as team (team.id)}
 		<Team {team} />

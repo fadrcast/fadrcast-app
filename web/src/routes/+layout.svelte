@@ -1,53 +1,54 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import '../app.css';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import CalendarDays from '@lucide/svelte/icons/calendar-days';
+	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import CircleUser from '@lucide/svelte/icons/circle-user';
+	import Clock from '@lucide/svelte/icons/clock-3';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import ListMusic from '@lucide/svelte/icons/list-music';
+	import Music from '@lucide/svelte/icons/music';
+	import RadioTower from '@lucide/svelte/icons/radio-tower';
+	import Server from '@lucide/svelte/icons/server';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+	import Users from '@lucide/svelte/icons/users';
 	import type { Session } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
+	import Dialog from '#lib/components/Dialog.svelte';
 	import Player from '#lib/components/Player.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { session, signedIn } from '#lib/session.svelte.ts';
 	import { current, own } from '#lib/station.svelte.ts';
 	import { dismiss, toasts } from '#lib/toast.svelte.ts';
-	import { untrack } from 'svelte';
+	import { untrack, type Component } from 'svelte';
 
 	let { children } = $props();
 	let unreachable = $state('');
 
+	/** `main`: it has its place in the bar at the bottom of a phone. The others are behind « Plus ». */
 	const pages = [
-		{
-			href: '',
-			name: 'Antenne',
-			icon: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7.800 16.200a6 6 0 0 1 0-8.400M16.200 7.800a6 6 0 0 1 0 8.400M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14'
-		},
-		{
-			href: '/library',
-			name: 'Bibliothèque',
-			icon: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0'
-		},
-		{ href: '/playlists', name: 'Playlists', icon: 'M4 6h16M4 12h10M4 18h7M17 13v8l5-4z' },
-		{
-			href: '/clocks',
-			name: 'Clocks',
-			icon: 'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3.500 2'
-		},
-		{ href: '/schedule', name: 'Planning', icon: 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4' },
-		{ href: '/statistics', name: 'Statistiques', icon: 'M4 20h16M7 20v-7M12 20V5M17 20v-10' },
-		{
-			href: '/settings',
-			name: 'Réglages',
-			managed: true,
-			icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 7m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M9 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0'
-		}
+		{ href: '', name: 'Antenne', Icon: RadioTower, main: true },
+		{ href: '/library', name: 'Bibliothèque', Icon: Music, main: true },
+		{ href: '/playlists', name: 'Playlists', Icon: ListMusic },
+		{ href: '/clocks', name: 'Clocks', Icon: Clock },
+		{ href: '/schedule', name: 'Planning', Icon: CalendarDays, main: true },
+		{ href: '/statistics', name: 'Statistiques', Icon: ChartColumn, main: true },
+		{ href: '/settings', name: 'Réglages', Icon: SlidersHorizontal, managed: true }
 	];
+	const mine = $derived(pages.filter((entry) => current.managed || !entry.managed));
 
-	const around = [
-		{ href: '/teams', name: 'Équipes et stations' },
-		{ href: '/server', name: 'Serveur', server: true },
-		{ href: '/account', name: 'Mon compte' }
+	const everywhere = [
+		{ href: '/teams', name: 'Équipes et stations', Icon: Users },
+		{ href: '/server', name: 'Serveur', Icon: Server, server: true },
+		{ href: '/account', name: 'Mon compte', Icon: CircleUser }
 	];
+	const around = $derived(everywhere.filter((entry) => session.user?.is_admin || !entry.server));
+
+	let more = $state(false);
+	afterNavigate(() => (more = false));
 
 	async function load() {
 		unreachable = '';
@@ -69,6 +70,8 @@
 	/** The page of the station that is open: `/library`, for example. */
 	const section = $derived(page.url.pathname.match(/^\/stations\/\d+(\/[a-z]+)?/)?.[1] ?? '');
 	const here = (href: string) => !!page.params.station && section === href;
+	/** The page that is open is behind « Plus ». */
+	const elsewhere = $derived(!mine.some((entry) => entry.main && here(entry.href)));
 
 	/** Same page, another station. */
 	const change = (id: string) => goto(`/stations/${id}${section}`);
@@ -84,44 +87,26 @@
 {:else if session.user === null}
 	<Welcome />
 {:else if session.user}
+	<a class="skip" href="#content">Aller au contenu</a>
 	<div class="app">
-		<nav aria-label="Principale">
+		<nav class="side" aria-label="Principale">
 			<a class="brand" href="/">
-				<img src="/favicon.svg" alt="" width="28" height="28" /> <span>Fadrcast</span>
+				<img src="/favicon.svg" alt="" width="28" height="28" /> <span translate="no">Fadrcast</span>
 			</a>
 			{#if current.station}
-				<select
-					class="input station"
-					aria-label="Station"
-					value={String(current.station.id)}
-					onchange={(event) => change(event.currentTarget.value)}
-				>
-					{#each session.teams.filter((team) => team.stations.length) as team (team.id)}
-						<optgroup label={team.name}>
-							{#each team.stations as { id, name } (id)}<option value={String(id)}>{name}</option>{/each}
-						</optgroup>
-					{/each}
-				</select>
+				{@render stations()}
 				<ul>
-					{#each pages.filter((entry) => current.managed || !entry.managed) as { href, name, icon } (href)}
-						<li>
-							<a href={own(href)} aria-current={here(href) ? 'page' : undefined}>
-								<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
-								<span>{name}</span>
-							</a>
-						</li>
-					{/each}
+					{#each mine as { href, name, Icon } (href)}{@render entry(own(href), name, Icon, here(href))}{/each}
 				</ul>
 			{/if}
 			<ul class="around">
-				{#each around.filter((entry) => session.user?.is_admin || !entry.server) as { href, name } (href)}
-					<li>
-						<a {href} aria-current={page.url.pathname === href ? 'page' : undefined}>{name}</a>
-					</li>
+				{#each around as { href, name, Icon } (href)}
+					{@render entry(href, name, Icon, page.url.pathname === href)}
 				{/each}
 			</ul>
 		</nav>
-		<main>
+		{#if current.station}<div class="top">{@render stations()}</div>{/if}
+		<main id="content" tabindex="-1">
 			{#if live.stale}
 				<p class="stale" role="status">
 					Connexion au serveur perdue. Les informations affichées peuvent être périmées.
@@ -130,8 +115,61 @@
 			{@render children()}
 		</main>
 		{#if current.station}<div class="bar"><Player /></div>{/if}
+		<nav class="tabbar" aria-label="Principale">
+			<ul>
+				{#if current.station}
+					{#each mine.filter((entry) => entry.main) as { href, name, Icon } (href)}
+						{@render entry(own(href), name, Icon, here(href))}
+					{/each}
+					<li>
+						<button class={{ on: elsewhere }} aria-haspopup="dialog" onclick={() => (more = true)}>
+							<Ellipsis aria-hidden="true" /><span>Plus</span>
+						</button>
+					</li>
+				{:else}
+					{#each around as { href, name, Icon } (href)}
+						{@render entry(href, name, Icon, page.url.pathname === href)}
+					{/each}
+				{/if}
+			</ul>
+		</nav>
 	</div>
+	{#if more}
+		<Dialog title="Plus" onclose={() => (more = false)}>
+			<ul class="more">
+				{#each mine.filter((entry) => !entry.main) as { href, name, Icon } (href)}
+					{@render entry(own(href), name, Icon, here(href))}
+				{/each}
+			</ul>
+			<ul class="more">
+				{#each around as { href, name, Icon } (href)}
+					{@render entry(href, name, Icon, page.url.pathname === href)}
+				{/each}
+			</ul>
+		</Dialog>
+	{/if}
 {/if}
+
+{#snippet entry(href: string, name: string, Icon: Component<{ 'aria-hidden': 'true' }>, open: boolean)}
+	<li>
+		<a {href} aria-current={open ? 'page' : undefined}><Icon aria-hidden="true" /><span>{name}</span></a>
+	</li>
+{/snippet}
+
+{#snippet stations()}
+	<select
+		class="input"
+		aria-label="Station"
+		value={String(current.station?.id)}
+		onchange={(event) => change(event.currentTarget.value)}
+	>
+		{#each session.teams.filter((team) => team.stations.length) as team (team.id)}
+			<optgroup label={team.name}>
+				{#each team.stations as { id, name } (id)}<option value={String(id)}>{name}</option>{/each}
+			</optgroup>
+		{/each}
+	</select>
+{/snippet}
 
 <div class="toasts" aria-live="polite">
 	{#each toasts as { id, text, bad } (id)}
@@ -142,21 +180,40 @@
 <style>
 	.app {
 		display: grid;
-		grid-template: 1fr auto / 13.5rem 1fr;
+		grid-template: 1fr auto / 14rem 1fr;
 		height: 100dvh;
 	}
-	nav {
+	.skip {
+		position: absolute;
+		z-index: 20;
+		top: 0.5rem;
+		left: 0.5rem;
+		padding: 0.5rem 0.9rem;
+		border-radius: 8px;
+		background: var(--ink);
+		color: var(--page);
+	}
+	.skip:not(:focus) {
+		clip-path: inset(50%);
+	}
+	/* Everything in the column starts at the same distance from the edge: logo, icons, names. */
+	.side {
 		display: flex;
 		flex-direction: column;
-		gap: 1.2rem;
-		padding: 1.1rem 0.7rem;
+		gap: 1.1rem;
+		padding: 1.1rem 0.75rem 0.75rem;
 		border-right: 1px solid var(--line);
+		overflow-y: auto;
+	}
+	.top,
+	.tabbar {
+		display: none;
 	}
 	.brand {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		padding-inline: 0.5rem;
+		padding-inline: 0.45rem;
 		font-size: 1.1rem;
 		font-weight: 650;
 		letter-spacing: -0.01em;
@@ -166,45 +223,52 @@
 		display: grid;
 		gap: 0.15rem;
 	}
-	li a {
+	li :is(a, button) {
 		display: flex;
 		align-items: center;
 		gap: 0.7rem;
-		padding: 0.5rem 0.6rem;
+		width: 100%;
+		min-height: var(--control);
+		padding: 0.3rem 0.65rem;
+		border: 0;
 		border-radius: 8px;
+		background: none;
 		color: var(--ink-2);
+		line-height: 1.3;
 		text-decoration: none;
+		cursor: pointer;
 	}
-	li a:hover {
+	li :is(a, button):hover {
 		background: var(--sunken);
+		color: var(--ink);
 	}
-	li a[aria-current] {
+	li a[aria-current],
+	li .on {
 		background: var(--accent-wash);
 		color: var(--ink);
 		font-weight: 600;
 	}
-	li svg {
-		flex: none;
-		width: 1.25rem;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-	li a[aria-current] svg {
-		stroke: var(--accent);
+	li :is(a[aria-current], .on) :global(.lucide) {
+		color: var(--accent);
 	}
 	.around {
 		margin-top: auto;
-		font-size: 0.92rem;
+	}
+	.more + .more {
+		margin-top: 0.6rem;
+		padding-top: 0.6rem;
+		border-top: 1px solid var(--line);
 	}
 	main {
 		overflow-y: auto;
 		padding: 1.5rem clamp(1rem, 3vw, 2.2rem) 2.5rem;
 	}
+	main:focus {
+		outline: none;
+	}
 	.bar {
 		grid-column: 1 / -1;
+		min-width: 0;
 	}
 	.stale {
 		margin-bottom: 1rem;
@@ -233,56 +297,50 @@
 	}
 	.toasts .bad {
 		background: var(--critical);
+		color: var(--critical-ink);
 	}
 	@media (max-width: 48rem) {
 		.app {
-			grid-template: auto auto 1fr auto auto / 1fr;
+			grid-template: auto 1fr auto auto / minmax(0, 1fr);
 		}
-		/* Its parts go above and below the page. */
-		nav {
-			display: contents;
-		}
-		.brand {
+		.side {
 			display: none;
 		}
-		.station {
-			grid-area: 1 / 1;
-			margin: 0.5rem 1rem 0;
-			width: auto;
-		}
-		.around {
-			grid-area: 2 / 1;
-			align-self: start;
-			justify-content: center;
-			padding: 0.3rem 0.5rem;
+		.top {
+			display: block;
+			grid-row: 1;
+			padding: 0.6rem 1rem;
+			border-bottom: 1px solid var(--line);
 		}
 		main {
-			grid-row: 3;
+			grid-row: 2;
+			padding: 1.1rem 1rem 1.6rem;
 		}
 		.bar {
+			grid-row: 3;
+		}
+		.tabbar {
+			display: block;
 			grid-row: 4;
-		}
-		ul:not(.around) {
-			grid-row: 5;
-			padding: 0.3rem;
+			padding: 0.3rem 0.4rem calc(0.3rem + env(safe-area-inset-bottom));
 			border-top: 1px solid var(--line);
+			background: var(--surface);
 		}
-		ul {
-			display: flex;
+		.tabbar ul {
+			grid-auto-columns: minmax(0, 1fr);
+			grid-auto-flow: column;
 		}
-		ul:not(.around) li {
-			flex: 1;
-			min-width: 0;
-		}
-		ul:not(.around) li a {
+		.tabbar li :is(a, button) {
 			flex-direction: column;
-			gap: 0.15rem;
-			padding: 0.35rem 0;
-			/* Seven names side by side. */
-			font-size: min(0.68rem, 2.7vw);
+			justify-content: center;
+			gap: 0.2rem;
+			min-height: 3rem;
+			padding: 0.3rem 0;
+			font-size: 0.72rem;
+			letter-spacing: -0.01em;
 		}
 		.toasts {
-			inset: auto 1rem 9rem 1rem;
+			inset: auto 1rem calc(9rem + env(safe-area-inset-bottom)) 1rem;
 		}
 	}
 </style>

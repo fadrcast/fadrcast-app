@@ -1,5 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Copy from '@lucide/svelte/icons/copy';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Trash from '@lucide/svelte/icons/trash-2';
 	import type { ClockDetails, Slot, StationDetails, Summary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import { colour, roundOf, slotTime, stepName } from '#lib/clocks.ts';
@@ -62,14 +65,17 @@
 				Une clock enchaîne des étapes, puis recommence, pendant tout son créneau du planning.
 			</p>
 		</div>
-		<button class="button button--primary" onclick={() => (edited = null)}>Nouvelle clock</button>
+		<button class="button button--primary" onclick={() => (edited = null)}>
+			<Plus aria-hidden="true" /> Nouvelle clock
+		</button>
 	</header>
 	{#if clocks?.length}
 		<ul class="list">
 			{#each clocks as clock (clock.id)}
 				{const used = $derived(slotsOf(clock.id))}
-				<li class="card" style:--colour={colour(clock.color)}>
+				<li class="card">
 					<div class="head">
+						<span class="dot" style:background={colour(clock.color)}></span>
 						<h2>{clock.name}</h2>
 						{#if clock.id === usual}<span class="tag">Hors planning</span>{/if}
 						{#if used.length}<span class="tag">Au planning</span>{/if}
@@ -85,10 +91,24 @@
 					<p class="muted">{roundOf(clock)}</p>
 					<div class="row">
 						<button class="button" onclick={() => (edited = clock)}>Modifier</button>
-						<button class="button button--quiet" onclick={() => duplicate(clock)}>Dupliquer</button>
-						<button class="button button--quiet button--danger" onclick={() => (removing = clock)}>
-							Supprimer
-						</button>
+						<span class="icons">
+							<button
+								class="button button--quiet button--icon"
+								onclick={() => duplicate(clock)}
+								aria-label="Dupliquer « {clock.name} »"
+								title="Dupliquer"
+							>
+								<Copy aria-hidden="true" />
+							</button>
+							<button
+								class="button button--quiet button--danger button--icon"
+								onclick={() => (removing = clock)}
+								aria-label="Supprimer « {clock.name} »"
+								title="Supprimer"
+							>
+								<Trash aria-hidden="true" />
+							</button>
+						</span>
 					</div>
 				</li>
 			{/each}
@@ -147,11 +167,15 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
-		border-left: 5px solid var(--colour, var(--line));
 	}
 	.none {
-		border-left-width: 1px;
 		text-align: center;
+	}
+	h2 {
+		margin: 0;
+	}
+	.icons {
+		margin-left: auto;
 	}
 	.head {
 		display: flex;

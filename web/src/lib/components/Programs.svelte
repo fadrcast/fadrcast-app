@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Download from '@lucide/svelte/icons/download';
 	import type { ProgramNumbers, Programming, Slot, TrackNumbers } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
 	import { colour, slotTime } from '#lib/clocks.ts';
@@ -21,7 +22,9 @@
 	/** How much more, or less, people leave than usual. */
 	const difference = ({ departures, expected }: TrackNumbers) => (expected ? departures / expected - 1 : 0);
 	const signed = (share: number) =>
-		share.toLocaleString('fr-FR', { style: 'percent', maximumFractionDigits: 0, signDisplay: 'always' });
+		share
+			.toLocaleString('fr-FR', { style: 'percent', maximumFractionDigits: 0, signDisplay: 'always' })
+			.replace('-', '−');
 
 	const notable = $derived(
 		programming.tracks
@@ -85,7 +88,7 @@
 						{#each rows as row (row.id)}
 							<tr>
 								<td>
-									{#if row.color}<span class="clock" style:background={colour(row.color)}></span>{/if}
+									{#if row.color}<span class="dot" style:background={colour(row.color)}></span>{/if}
 									{name(row)}
 								</td>
 								<td class="number">{length(row.seconds * 1000)}</td>
@@ -145,7 +148,7 @@
 					<option value="plays">Les plus diffusés</option>
 					<option value="difference">Ceux qui font le plus partir</option>
 				</select>
-				<button class="button" onclick={exportCsv}>Exporter en CSV</button>
+				<button class="button" onclick={exportCsv}><Download aria-hidden="true" /> Exporter en CSV</button>
 			</div>
 		</div>
 		{#if tracks.length}
@@ -189,12 +192,6 @@
 </div>
 
 <style>
-	.clock {
-		display: inline-block;
-		width: 0.7rem;
-		height: 0.7rem;
-		border-radius: 50%;
-	}
 	li {
 		display: grid;
 		padding: 0.55rem 0;
@@ -202,12 +199,13 @@
 	li + li {
 		border-top: 1px solid var(--line);
 	}
+	/* The figures scroll, the names stay readable. */
+	td:first-child {
+		min-width: 9rem;
+	}
 	.note {
 		margin-top: 0.7rem;
 		font-size: 0.87rem;
-	}
-	.page-head {
-		margin-bottom: 0.6rem;
 	}
 	.row .input {
 		width: auto;

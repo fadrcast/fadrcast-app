@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Download from '@lucide/svelte/icons/download';
 	import type { MissedInterruption, Play } from '#lib/api.ts';
 	import { get, type Page } from '#lib/client.ts';
 	import { download } from '#lib/csv.ts';
 	import { ALL_CATEGORIES, CATEGORIES, at, clock, count, kind, named } from '#lib/format.ts';
 	import { MISSED } from '#lib/interruptions.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import Pager from '#lib/components/Pager.svelte';
 	import { own } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 
@@ -70,9 +72,10 @@
 	<header class="page-head">
 		<div>
 			<h1>Historique</h1>
-			{#if plays}<p class="muted">{count(plays.total, 'passage')} à l’antenne</p>{/if}
+			<p class="muted">Tout ce qui est passé à l’antenne.</p>
 		</div>
 		<button class="button" disabled={exporting || !plays?.total} onclick={save}>
+			<Download aria-hidden="true" />
 			{exporting ? 'Un instant…' : 'Exporter en CSV'}
 		</button>
 	</header>
@@ -102,7 +105,11 @@
 				<table class="table">
 					<thead>
 						<tr>
-							<th>Heure</th><th>Titre</th><th>Type</th><th>Interruption</th><th class="number">Durée</th>
+							<th>Heure</th><th>Titre</th><th class="wide">Type</th><th class="wide">Interruption</th><th
+								class="number"
+							>
+								Durée
+							</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -111,23 +118,15 @@
 							<tr>
 								<td class="time">{day(play.started_at)}</td>
 								<td>{named(play)}</td>
-								<td>{kind(play.kind)}</td>
-								<td>{play.interruption ?? ''}</td>
+								<td class="wide">{kind(play.kind)}</td>
+								<td class="wide">{play.interruption ?? ''}</td>
 								<td class="number">{seconds === null ? 'en cours' : clock(seconds)}</td>
 							</tr>
 						{/each}
 					</tbody>
 				</table>
 			</div>
-			{#if plays.last_page > 1}
-				<div class="row pages">
-					<button class="button" disabled={number === 1} onclick={() => number--}>Précédent</button>
-					<span class="muted">Page {plays.current_page} sur {plays.last_page}</span>
-					<button class="button" disabled={number >= plays.last_page} onclick={() => number++}>
-						Suivant
-					</button>
-				</div>
-			{/if}
+			<Pager total={count(plays.total, 'passage')} last={plays.last_page} bind:number />
 		</section>
 	{:else if plays}
 		<p class="card empty">Rien n’est passé à l’antenne avec ces critères.</p>
@@ -152,13 +151,23 @@
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
-	.pages {
-		margin-top: 0.8rem;
-	}
-	h2 {
-		margin-bottom: 0.6rem;
-	}
 	li {
 		padding: 0.25rem 0;
+	}
+	@media (max-width: 40rem) {
+		.wide {
+			display: none;
+		}
+		td.time {
+			width: 6.5rem;
+			color: var(--ink-3);
+			white-space: normal;
+		}
+		.filters .field {
+			flex: 1 1 8rem;
+		}
+		.filters .field:first-child {
+			flex-basis: 100%;
+		}
 	}
 </style>

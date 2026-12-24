@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import SkipForward from '@lucide/svelte/icons/skip-forward';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import type { Play } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
 	import { colour } from '#lib/clocks.ts';
@@ -49,7 +51,7 @@
 		<header class="page-head">
 			<h1>{now.station.name}</h1>
 			<div class="row">
-				<span class={['state', { on: running, bad: now.engine.state === 'error' }]}>
+				<span class={['state', { on: running, bad: now.engine.state === 'error' }]} role="status">
 					{states[now.engine.state]}
 				</span>
 				{#if current.managed}
@@ -67,18 +69,25 @@
 		</header>
 
 		{#if now.engine.message}
-			<p class="problem" role="alert">
-				Le flux est coupé : {now.engine.message}. Fadrcast réessaie tout seul.
-			</p>
+			<div class="problem" role="alert">
+				<TriangleAlert aria-hidden="true" />
+				<div>
+					<p>Le flux est coupé. Fadrcast réessaie tout seul.</p>
+					<p class="detail">{now.engine.message}</p>
+				</div>
+			</div>
 		{:else if now.engine.silent}
-			<p class="problem" role="alert">
-				On n’entend plus rien sur le flux.
-				{#if onAir?.kind === 'live'}
-					Vérifie le micro ou le logiciel de la personne en direct.
-				{:else}
-					Fadrcast passe au morceau suivant.
-				{/if}
-			</p>
+			<div class="problem" role="alert">
+				<TriangleAlert aria-hidden="true" />
+				<p>
+					On n’entend plus rien sur le flux.
+					{#if onAir?.kind === 'live'}
+						Vérifie le micro ou le logiciel de la personne en direct.
+					{:else}
+						Fadrcast passe au morceau suivant.
+					{/if}
+				</p>
+			</div>
 		{/if}
 
 		<div class="grid">
@@ -101,13 +110,13 @@
 							<p class="muted">Depuis {clock(elapsed)}</p>
 						{/if}
 						<div class="foot">
-							{#if now.next}<p>
+							{#if now.next}<p class="next">
 									<span class="muted">Ensuite :</span>
 									{now.next.kind === 'music' ? '' : `${kind(now.next.kind)} : `}{named(now.next)}
 								</p>{/if}
 							{#if onAir.kind !== 'live'}
 								<button class="button" disabled={busy || !running} onclick={() => engine('skip')}>
-									Passer au suivant
+									<SkipForward aria-hidden="true" /> Passer au suivant
 								</button>
 							{/if}
 						</div>
@@ -120,30 +129,38 @@
 			</section>
 
 			<section class="card figure" aria-label="Auditeurs">
-				<p class="muted">En ce moment</p>
-				<strong>{now.listeners.toLocaleString('fr-FR')}</strong>
-				<p>{now.listeners < 2 ? 'auditeur connecté' : 'auditeurs connectés'}</p>
-				<p class="slot">
-					<span class="muted">Planning :</span>
-					{#if now.clock}
-						<span class="clock" style:background={colour(now.clock.color)}></span>
-						« {now.clock.name} »{now.clock.ends_at === null
-							? ', aucun créneau en cours.'
-							: ` jusqu’à ${hour(now.clock.ends_at % 1440)}`}
-					{:else}
-						aucun créneau en cours, toute la musique passe au hasard.
-					{/if}
+				<h2>En ce moment</h2>
+				<p class="count">
+					<strong>{now.listeners.toLocaleString('fr-FR')}</strong>
+					{now.listeners < 2 ? 'auditeur connecté' : 'auditeurs connectés'}
 				</p>
-				{#if now.interruption}
-					<p>
-						<span class="muted">Prochaine interruption :</span>
-						«&nbsp;{now.interruption.name}&nbsp;», {at(
-							now.interruption.at,
-							now.station.timezone,
-							now.interruption.at - live.time > 43_200 ? { weekday: 'long' } : {}
-						)}
-					</p>
-				{/if}
+				<dl>
+					<dt>Planning</dt>
+					<dd>
+						{#if now.clock}
+							<span class="dot" style:background={colour(now.clock.color)}></span>
+							{now.clock.name}
+							<span class="muted">
+								{now.clock.ends_at === null ? 'hors créneau' : `jusqu’à ${hour(now.clock.ends_at % 1440)}`}
+							</span>
+						{:else}
+							Aucun créneau en cours, toute la musique passe au hasard.
+						{/if}
+					</dd>
+					{#if now.interruption}
+						<dt>Prochaine interruption</dt>
+						<dd>
+							{now.interruption.name}
+							<span class="muted">
+								{at(
+									now.interruption.at,
+									now.station.timezone,
+									now.interruption.at - live.time > 43_200 ? { weekday: 'long' } : {}
+								)}
+							</span>
+						</dd>
+					{/if}
+				</dl>
 			</section>
 		</div>
 
@@ -157,7 +174,7 @@
 					{#each history as play (play.id)}
 						<li>
 							<time class="muted">{at(play.started_at, now.station.timezone)}</time>
-							<span>{named(play)}</span>
+							<span class="title">{named(play)}</span>
 							{#if play.kind !== 'music'}<span class="tag">{kind(play.kind)}</span>{/if}
 						</li>
 					{/each}
@@ -180,37 +197,62 @@
 		</p>
 		<div class="row end">
 			<button class="button" onclick={() => (confirming = false)}>Annuler</button>
-			<button class="button button--primary" onclick={() => engine('stop')}>Couper l’antenne</button>
+			<button class="button button--destroy" onclick={() => engine('stop')}>Couper l’antenne</button>
 		</div>
 	</Dialog>
 {/if}
 
 <style>
+	/* A state, not a button: a dot and a word. */
 	.state {
-		padding: 0.2rem 0.7rem;
-		border: 1px solid var(--line-strong);
-		border-radius: 99px;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-right: 0.4rem;
 		color: var(--ink-2);
 		font-weight: 550;
 	}
-	.state.on {
-		border-color: transparent;
-		background: var(--accent);
-		color: var(--accent-ink);
+	.state::before {
+		content: '';
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 50%;
+		background: var(--ink-3);
 	}
-	.state.bad,
+	.state.on {
+		color: var(--ink);
+	}
+	.state.on::before {
+		background: var(--accent);
+		box-shadow: 0 0 0 4px var(--accent-wash);
+	}
+	.state.bad {
+		color: var(--critical);
+	}
+	.state.bad::before {
+		background: var(--critical);
+	}
 	.problem {
-		border-color: transparent;
+		display: flex;
+		gap: 0.7rem;
+		padding: 0.8rem 1rem;
+		border-radius: var(--radius);
 		background: var(--critical-wash);
 		color: var(--critical);
 	}
-	.problem {
-		padding: 0.7rem 1rem;
-		border-radius: 8px;
+	.problem :global(.lucide) {
+		margin-top: calc((1lh - 1.15rem) / 2);
+	}
+	.problem div {
+		min-width: 0;
+	}
+	.detail {
+		overflow-wrap: anywhere;
+		font-size: 0.87rem;
 	}
 	.grid {
 		display: grid;
-		grid-template-columns: 2fr minmax(15rem, 1fr);
+		grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
 		gap: 1.1rem;
 	}
 	.on-air {
@@ -265,35 +307,54 @@
 		gap: 0.7rem;
 		margin-top: 0.8rem;
 	}
-	.figure strong {
+	.next {
+		flex: 1 1 12rem;
+		min-width: 0;
+	}
+	.count {
+		margin-top: 0.3rem;
+	}
+	.count strong {
 		display: block;
-		font-size: 3.4rem;
+		font-size: 3.2rem;
 		font-weight: 600;
 		line-height: 1.1;
 		letter-spacing: -0.03em;
+		font-variant-numeric: tabular-nums;
 	}
-	.slot {
-		margin-top: 1.1rem;
-		padding-top: 0.8rem;
+	dl {
+		margin: 1rem 0 0;
+	}
+	dt {
+		padding-top: 0.6rem;
 		border-top: 1px solid var(--line);
+		color: var(--ink-3);
+		font-size: 0.87rem;
 	}
-	.clock {
-		display: inline-block;
-		width: 0.7rem;
-		height: 0.7rem;
-		border-radius: 50%;
+	dd {
+		margin: 0;
 	}
-	.history {
-		margin-top: 0.5rem;
+	dd + dt {
+		margin-top: 0.6rem;
+	}
+	.empty {
+		padding: 1rem 0;
+		text-align: left;
 	}
 	.history li {
 		display: flex;
 		align-items: baseline;
 		gap: 0.9rem;
-		padding: 0.4rem 0;
-	}
-	.history li + li {
+		padding: 0.45rem 0;
 		border-top: 1px solid var(--line);
+	}
+	.history li:last-child {
+		padding-bottom: 0;
+	}
+	.history .title {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.history time {
 		font-variant-numeric: tabular-nums;
