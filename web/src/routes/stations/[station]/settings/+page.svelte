@@ -4,6 +4,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { ClockDetails, Dj, StationDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import Confirm from '#lib/components/Confirm.svelte';
@@ -19,6 +20,12 @@
 	import { attempt, toast } from '#lib/toast.svelte.ts';
 
 	const timezones = Intl.supportedValuesOf('timeZone');
+
+	const views = { station: 'Station', broadcast: 'Diffusion', countries: 'Pays', djs: 'DJ' };
+	const view = $derived.by<keyof typeof views>(() => {
+		const asked = page.url.searchParams.get('view') as keyof typeof views;
+		return asked in views ? asked : 'station';
+	});
 
 	let station = $state<StationDetails>();
 	let clocks = $state<ClockDetails[]>([]);
@@ -38,16 +45,19 @@
 		]);
 	});
 
+	/** Each tab sends its own fields: what is being edited in the other one stays. */
 	async function saveStation() {
-		const { name, mount, timezone, clock_id, crossfade, normalize } = station!;
-		station = await call<StationDetails>('PATCH', own(''), {
-			name,
-			mount,
-			timezone,
-			clock_id,
-			crossfade,
-			normalize
-		});
+		const { name, timezone } = station!;
+		const saved = await call<StationDetails>('PATCH', own(''), { name, timezone });
+		Object.assign(station!, { name: saved.name, timezone: saved.timezone });
+		await reload();
+		toast('Réglages enregistrés.');
+	}
+
+	async function saveBroadcast() {
+		const { mount, clock_id, crossfade, normalize } = station!;
+		const saved = await call<StationDetails>('PATCH', own(''), { mount, clock_id, crossfade, normalize });
+		station = { ...saved, name: station!.name, timezone: station!.timezone };
 		await reload();
 		toast('Réglages enregistrés. Ils s’appliquent au prochain morceau.');
 	}
@@ -84,143 +94,165 @@
 	{#if !current.managed}
 		<p class="muted">Ces réglages sont réservés aux administrateurs de l’équipe.</p>
 	{:else if station}
-		<section class="card">
-			<Form submit={saveStation} label="Enregistrer">
-				{#snippet children({ errors })}
-					{#if station}
-						<h2>Station</h2>
-						<div class="two">
-							<Field label="Nom" bind:value={station.name} error={errors.name} />
-							<Field
-								label="Fuseau horaire"
-								list="timezones"
-								bind:value={station.timezone}
-								error={errors.timezone}
-								hint="Le planning suit cette heure."
-							/>
-							<Field
-								label="Adresse du flux"
-								bind:value={station.mount}
-								error={errors.mount}
-								hint="Elle ne se change que hors antenne : les auditeurs devront prendre la nouvelle."
-							/>
-							<datalist id="timezones">
-								{#each timezones as zone (zone)}<option value={zone}></option>{/each}
-							</datalist>
-							<label class="field">
-								<span>En dehors du planning</span>
-								<select class="input" bind:value={station.clock_id}>
-									<option value={null}>Toute la musique, au hasard</option>
-									{#each clocks as { id, name } (id)}<option value={id}>{name}</option>{/each}
-								</select>
-							</label>
-						</div>
-						<h2>Son</h2>
-						<label class="field narrow">
-							<span>
-								Fondu entre les morceaux : {station.crossfade
-									? `${station.crossfade.toLocaleString('fr-FR')} s`
-									: 'aucun'}
-							</span>
-							<input type="range" min="0" max="15" step="0.5" bind:value={station.crossfade} />
-						</label>
-						<label class="check narrow">
-							<input type="checkbox" bind:checked={station.normalize} />
-							<span>Même volume pour tous les morceaux</span>
-						</label>
-					{/if}
-				{/snippet}
-			</Form>
-		</section>
+		<nav class="tabs" aria-label="Réglages">
+			{#each Object.entries(views) as [key, name] (key)}
+				<a href="?view={key}" aria-current={key === view ? 'page' : undefined} data-sveltekit-reset="false">
+					{name}
+				</a>
+			{/each}
+		</nav>
 
-		<section class="card addresses">
-			<h2>Image</h2>
-			<CoverEditor
-				bind:cover={station.cover}
-				url={own('/cover')}
-				hint="Elle s’affiche pour les fichiers sans pochette, et pendant les directs."
-			/>
-		</section>
-
-		<section class="card addresses">
-			<h2>Adresses</h2>
-			<Copy label="Flux à donner aux auditeurs" value={station.stream_url} />
-			<Copy
-				label="Pochette du titre en cours, pour un site ou une application"
-				value="{location.origin}/stations/{station.id}/cover"
-			/>
-			<Copy label="Dossier de musique sur le serveur" value={station.media} />
-		</section>
-
-		<GeoBlocking />
-
-		<section class="card">
-			<div class="page-head">
-				<div>
-					<h2>DJ</h2>
-					<p class="muted">
-						Ils prennent l’antenne en direct avec un logiciel de diffusion, comme BUTT ou Mixxx.
-						{#if station.live}
-							Réglages Icecast : port <strong>{station.live.port}</strong>, point de montage
-							<strong>{station.live.mount}</strong>, avec leur identifiant et leur mot de passe.
-						{:else}
-							Le direct n’est pas activé sur ce serveur.
+		{#if view === 'station'}
+			<section class="card">
+				<Form submit={saveStation} label="Enregistrer">
+					{#snippet children({ errors })}
+						{#if station}
+							<h2>Station</h2>
+							<div class="two">
+								<Field label="Nom" bind:value={station.name} error={errors.name} />
+								<Field
+									label="Fuseau horaire"
+									list="timezones"
+									bind:value={station.timezone}
+									error={errors.timezone}
+									hint="Le planning suit cette heure."
+								/>
+								<datalist id="timezones">
+									{#each timezones as zone (zone)}<option value={zone}></option>{/each}
+								</datalist>
+							</div>
 						{/if}
-					</p>
-				</div>
-				<button
-					class="button"
-					onclick={() => (dj = { id: null, name: '', username: '', password: '', enabled: true })}
-				>
-					<Plus aria-hidden="true" /> Ajouter un DJ
-				</button>
-			</div>
-			<div class="lines">
-				{#each djs as person (person.id)}
-					<div>
-						<span class="grow">
-							{person.name} <span class="muted">{person.username}</span>
-							{#if !person.enabled}<span class="tag">Désactivé</span>{/if}
-						</span>
-						<span class="muted when">
-							{person.last_live_at
-								? `Dernier direct : ${at(person.last_live_at, live.now?.station.timezone ?? 'UTC', { day: 'numeric', month: 'short' })}`
-								: 'Jamais en direct'}
-						</span>
-						<span class="icons">
-							<button
-								class="button button--quiet button--danger button--icon"
-								onclick={() => (removing = person)}
-								aria-label="Supprimer {person.name}"
-								title="Supprimer"
-							>
-								<Trash aria-hidden="true" />
-							</button>
-							<button
-								class="button button--quiet button--icon"
-								onclick={() => (dj = { ...person, password: '' })}
-								aria-label="Modifier {person.name}"
-								title="Modifier"
-							>
-								<Pencil aria-hidden="true" />
-							</button>
-						</span>
-					</div>
-				{/each}
-			</div>
-		</section>
+					{/snippet}
+				</Form>
+			</section>
 
-		<section class="card">
-			<h2>Supprimer la station</h2>
-			<p class="muted">
-				Son planning, ses clocks, ses playlists, son historique et ses statistiques disparaissent avec elle.
-			</p>
-			<div class="row">
-				<button class="button button--danger" onclick={() => (deleting = true)}>
-					Supprimer la station
-				</button>
-			</div>
-		</section>
+			<section class="card addresses">
+				<h2>Image</h2>
+				<CoverEditor
+					bind:cover={station.cover}
+					url={own('/cover')}
+					hint="Elle s’affiche pour les fichiers sans pochette, et pendant les directs."
+				/>
+			</section>
+
+			<section class="card">
+				<h2>Supprimer la station</h2>
+				<p class="muted">
+					Son planning, ses clocks, ses playlists, son historique et ses statistiques disparaissent avec elle.
+				</p>
+				<div class="row">
+					<button class="button button--danger" onclick={() => (deleting = true)}>
+						Supprimer la station
+					</button>
+				</div>
+			</section>
+		{:else if view === 'broadcast'}
+			<section class="card">
+				<Form submit={saveBroadcast} label="Enregistrer">
+					{#snippet children({ errors })}
+						{#if station}
+							<h2>Antenne</h2>
+							<div class="two">
+								<Field
+									label="Adresse du flux"
+									bind:value={station.mount}
+									error={errors.mount}
+									hint="Elle ne se change que hors antenne : les auditeurs devront prendre la nouvelle."
+								/>
+								<label class="field">
+									<span>En dehors du planning</span>
+									<select class="input" bind:value={station.clock_id}>
+										<option value={null}>Toute la musique, au hasard</option>
+										{#each clocks as { id, name } (id)}<option value={id}>{name}</option>{/each}
+									</select>
+								</label>
+							</div>
+							<h2>Son</h2>
+							<label class="field narrow">
+								<span>
+									Fondu entre les morceaux : {station.crossfade
+										? `${station.crossfade.toLocaleString('fr-FR')} s`
+										: 'aucun'}
+								</span>
+								<input type="range" min="0" max="15" step="0.5" bind:value={station.crossfade} />
+							</label>
+							<label class="check narrow">
+								<input type="checkbox" bind:checked={station.normalize} />
+								<span>Même volume pour tous les morceaux</span>
+							</label>
+						{/if}
+					{/snippet}
+				</Form>
+			</section>
+
+			<section class="card addresses">
+				<h2>Adresses</h2>
+				<Copy label="Flux à donner aux auditeurs" value={station.stream_url} />
+				<Copy
+					label="Pochette du titre en cours, pour un site ou une application"
+					value="{location.origin}/stations/{station.id}/cover"
+				/>
+				<Copy label="Dossier de musique sur le serveur" value={station.media} />
+			</section>
+		{:else if view === 'djs'}
+			<section class="card">
+				<div class="page-head">
+					<div>
+						<h2>DJ</h2>
+						<p class="muted">
+							Ils prennent l’antenne en direct avec un logiciel de diffusion, comme BUTT ou Mixxx.
+							{#if station.live}
+								Réglages Icecast : port <strong>{station.live.port}</strong>, point de montage
+								<strong>{station.live.mount}</strong>, avec leur identifiant et leur mot de passe.
+							{:else}
+								Le direct n’est pas activé sur ce serveur.
+							{/if}
+						</p>
+					</div>
+					<button
+						class="button"
+						onclick={() => (dj = { id: null, name: '', username: '', password: '', enabled: true })}
+					>
+						<Plus aria-hidden="true" /> Ajouter un DJ
+					</button>
+				</div>
+				<div class="lines">
+					{#each djs as person (person.id)}
+						<div>
+							<span class="grow">
+								{person.name} <span class="muted">{person.username}</span>
+								{#if !person.enabled}<span class="tag">Désactivé</span>{/if}
+							</span>
+							<span class="muted when">
+								{person.last_live_at
+									? `Dernier direct : ${at(person.last_live_at, live.now?.station.timezone ?? 'UTC', { day: 'numeric', month: 'short' })}`
+									: 'Jamais en direct'}
+							</span>
+							<span class="icons">
+								<button
+									class="button button--quiet button--danger button--icon"
+									onclick={() => (removing = person)}
+									aria-label="Supprimer {person.name}"
+									title="Supprimer"
+								>
+									<Trash aria-hidden="true" />
+								</button>
+								<button
+									class="button button--quiet button--icon"
+									onclick={() => (dj = { ...person, password: '' })}
+									aria-label="Modifier {person.name}"
+									title="Modifier"
+								>
+									<Pencil aria-hidden="true" />
+								</button>
+							</span>
+						</div>
+					{/each}
+				</div>
+			</section>
+		{/if}
+		<!-- Always there: the countries being chosen stay when the tab changes. -->
+		<div hidden={view !== 'countries'}><GeoBlocking /></div>
 	{/if}
 </div>
 
