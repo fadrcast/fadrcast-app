@@ -19,6 +19,10 @@ fn one() -> i64 {
     1
 }
 
+fn eighteen() -> i64 {
+    18
+}
+
 #[laravel::input(fills = Interruption)]
 #[validate(authenticated)]
 pub struct NewInterruption {
@@ -59,6 +63,16 @@ pub struct NewInterruption {
     intro_id: Option<i64>,
     #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
     outro_id: Option<i64>,
+    /// Music under the voices.
+    #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
+    bed_id: Option<i64>,
+    /// How far under them, in decibels.
+    #[serde(default = "eighteen")]
+    #[validate(between(6, 40))]
+    bed_below: i64,
+    /// Whether it also plays under the intro and the outro.
+    #[serde(default)]
+    bed_around: bool,
 }
 
 #[laravel::input(fills = Interruption)]
@@ -99,6 +113,16 @@ pub struct EditInterruption {
     intro_id: Option<i64>,
     #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
     outro_id: Option<i64>,
+    /// Music under the voices.
+    #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
+    bed_id: Option<i64>,
+    /// How far under them, in decibels.
+    #[serde(default = "eighteen")]
+    #[validate(between(6, 40))]
+    bed_below: i64,
+    /// Whether it also plays under the intro and the outro.
+    #[serde(default)]
+    bed_around: bool,
 }
 
 /// What decides when it finds something to play.
@@ -140,13 +164,18 @@ pub struct InterruptionDetails {
     source: Option<String>,
     intro: Option<String>,
     outro: Option<String>,
+    bed: Option<String>,
     /// Unix time, unless it is paused.
     next_at: Option<i64>,
     outlook: Outlook,
 }
 
 async fn details(station: &Station, all: Vec<Interruption>) -> laravel::Result<Vec<InterruptionDetails>> {
-    let ids = all.iter().flat_map(|each| [each.track_id, each.intro_id, each.outro_id]).flatten().collect::<Vec<_>>();
+    let ids = all
+        .iter()
+        .flat_map(|each| [each.track_id, each.intro_id, each.outro_id, each.bed_id])
+        .flatten()
+        .collect::<Vec<_>>();
     let tracks = Track::query().filter(Track::id.is_in(ids)).get().await?;
     let titles: HashMap<_, _> = tracks.into_iter().map(|track| (track.id, track.title)).collect();
     let ids = all.iter().filter_map(|each| each.playlist_id).collect::<Vec<_>>();
@@ -160,6 +189,7 @@ async fn details(station: &Station, all: Vec<Interruption>) -> laravel::Result<V
             source: title(track_id).or_else(|| playlist_id.and_then(|id| playlists.get(&id).cloned())),
             intro: title(interruption.intro_id),
             outro: title(interruption.outro_id),
+            bed: title(interruption.bed_id),
             next_at: next_at(&interruption, station, now()),
             outlook: outlook(station, &interruption.times(), &Source::of(&interruption)).await?,
             interruption,

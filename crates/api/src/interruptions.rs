@@ -539,4 +539,52 @@ mod tests {
         assert_eq!(ads, ["ad 1", "ad 2", "ad 3", "ad 4"], "{titles:?}");
         Ok(())
     }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn a_bed_goes_on_under_the_voices(_app: Application) -> laravel::Result<()> {
+        let mut lab = Lab::new("bed").await?;
+        lab.track("song", Category::Music).await?;
+        let (intro, bed) = (lab.track("intro", Category::Jingle).await?, lab.track("bed", Category::Jingle).await?);
+        let voices = [lab.track("voice 1", Category::Podcast).await?, lab.track("voice 2", Category::Podcast).await?];
+        create!(Interruption {
+            station_id: 1,
+            name: "News",
+            days: vec![0],
+            starts_at: 600,
+            every: Some(1),
+            until: Some(602),
+            on_time: false,
+            playlist_id: Some(lab.playlist(&voices).await?),
+            count: 2,
+            mode: StepMode::Sequential,
+            intro_id: Some(intro),
+            bed_id: Some(bed),
+            bed_below: 20,
+        })
+        .await?;
+        lab.titles(1).await?;
+        let beds = async |lab: &mut Lab, at: i64| -> laravel::Result<Vec<Option<(u64, f64)>>> {
+            lab.tick(at, false).await?;
+            let mut beds = Vec::new();
+            for title in ["intro", "voice 1", "voice 2", "song"] {
+                let item = lab.planner.next(lab.last, false).await?.expect("something to play");
+                assert_eq!(item.title, title);
+                lab.last = Some(item.number);
+                beds.push(item.bed.map(|bed| (bed.number, bed.gain)));
+            }
+            Ok(beds)
+        };
+        let first = beds(&mut lab, 0).await?;
+        let (number, gain) = first[1].expect("a bed");
+        assert_eq!(first, [None, Some((number, -20.)), Some((number, -20.)), None], "one bed for all the voices");
+        assert_eq!(gain, -20.);
+        db::query!("UPDATE interruptions SET bed_around = 1").update().await?;
+        let second = beds(&mut lab, 60).await?;
+        assert!(second[0].is_some_and(|(again, _)| again != number), "it starts again each time");
+        assert_eq!((second[0], second[3]), (second[2], None), "under the intro too");
+        // The voices do without it.
+        std::fs::remove_file(lab.folder.join("bed"))?;
+        assert_eq!(beds(&mut lab, 120).await?, [None; 4]);
+        Ok(())
+    }
 }

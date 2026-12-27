@@ -143,6 +143,18 @@ track_id: number | null, playlist_id: number | null, ads: boolean,
  */
 max_seconds: number | null, count: number, mode: StepMode, intro_id: number | null, outro_id: number | null, 
 /**
+ * Music under the voices, over and over until the last one ends.
+ */
+bed_id: number | null, 
+/**
+ * How far under them, in decibels.
+ */
+bed_below: number, 
+/**
+ * Whether it also plays under the intro and the outro.
+ */
+bed_around: boolean, 
+/**
  * Which one goes first at the same time.
  */
 position: number, created_at: string | null, updated_at: string | null, };
@@ -151,7 +163,7 @@ export type InterruptionDetails = {
 /**
  * Name of its file or of its playlist. Nothing: it was deleted, or it plays the ads of the moment.
  */
-source: string | null, intro: string | null, outro: string | null, 
+source: string | null, intro: string | null, outro: string | null, bed: string | null, 
 /**
  * Unix time, unless it is paused.
  */
@@ -184,6 +196,18 @@ track_id: number | null, playlist_id: number | null, ads: boolean,
  * The longest its ads may last, without the intro and the outro.
  */
 max_seconds: number | null, count: number, mode: StepMode, intro_id: number | null, outro_id: number | null, 
+/**
+ * Music under the voices, over and over until the last one ends.
+ */
+bed_id: number | null, 
+/**
+ * How far under them, in decibels.
+ */
+bed_below: number, 
+/**
+ * Whether it also plays under the intro and the outro.
+ */
+bed_around: boolean, 
 /**
  * Which one goes first at the same time.
  */

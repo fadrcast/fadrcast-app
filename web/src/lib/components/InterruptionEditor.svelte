@@ -45,7 +45,10 @@
 		count: old?.count ?? 1,
 		mode: (old?.mode ?? 'shuffle') as StepMode,
 		intro_id: old?.intro_id ?? null,
-		outro_id: old?.outro_id ?? null
+		outro_id: old?.outro_id ?? null,
+		bed_id: old?.bed_id ?? null,
+		bed_below: old?.bed_below ?? 18,
+		bed_around: old?.bed_around ?? false
 	});
 	let outlook = $state<Outlook>();
 
@@ -85,8 +88,12 @@
 	const alarm = $derived(outlook && warning(outlook, draft.ads));
 
 	async function save() {
-		const { name, active, on_time, count, mode, intro_id, outro_id } = form;
-		const body = { ...draft, name, active, public: form.public, on_time, count, mode, intro_id, outro_id };
+		const { name, active, on_time, count, mode, intro_id, outro_id, bed_id, bed_below, bed_around } = form;
+		const body = {
+			...draft,
+			...{ name, active, public: form.public, on_time, count, mode },
+			...{ intro_id, outro_id, bed_id, bed_below, bed_around }
+		};
 		await (old
 			? call('PUT', own(`/interruptions/${old.id}`), body)
 			: call('POST', own('/interruptions'), body));
@@ -221,6 +228,30 @@
 						bind:value={form.outro_id}
 						title={old?.outro ?? null}
 					/>
+					<TrackPicker
+						label="Fond sonore (facultatif)"
+						optional
+						bind:value={form.bed_id}
+						title={old?.bed ?? null}
+						error={errors.bed_id}
+					/>
+					{#if form.bed_id !== null}
+						<Field
+							label="Volume du fond (dB sous les voix)"
+							type="number"
+							min="6"
+							max="40"
+							bind:value={form.bed_below}
+							error={errors.bed_below}
+							hint="Plus le nombre est grand, plus le fond est discret. Il tourne en boucle jusqu’à la fin."
+						/>
+						{#if form.intro_id !== null || form.outro_id !== null}
+							<label class="check">
+								<input type="checkbox" bind:checked={form.bed_around} />
+								<span>Aussi sous l’intro et l’extro</span>
+							</label>
+						{/if}
+					{/if}
 				</div>
 				<label class="check">
 					<input type="checkbox" bind:checked={form.active} />

@@ -46,6 +46,14 @@ pub struct Interruption {
     pub cursor: Option<i64>,
     pub intro_id: Option<i64>,
     pub outro_id: Option<i64>,
+    /// Music under the voices, over and over until the last one ends.
+    pub bed_id: Option<i64>,
+    /// How far under them, in decibels.
+    #[default]
+    pub bed_below: i64,
+    /// Whether it also plays under the intro and the outro.
+    #[default]
+    pub bed_around: bool,
     /// Which one goes first at the same time.
     #[default]
     pub position: i64,

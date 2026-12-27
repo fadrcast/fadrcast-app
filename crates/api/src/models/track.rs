@@ -103,6 +103,12 @@ impl Track {
         }
     }
 
+    /// The part of the file that goes on air, in seconds. Without an end, it is the end of the file.
+    pub fn played(&self) -> (f64, Option<f64>) {
+        let points = self.points.within(self.duration_ms);
+        (points.start.unwrap_or(0) as f64 / 1000., points.end.map(|end| end as f64 / 1000.))
+    }
+
     /// Duration of what goes on air, between its start and its end.
     pub fn played_ms(&self) -> i64 {
         let points = self.points.within(self.duration_ms);

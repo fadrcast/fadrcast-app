@@ -47,9 +47,9 @@ export function next(unix: number, now: number, timezone: string): string {
 	return near ? `${near} ${at(unix, timezone)}` : at(unix, timezone, { weekday: 'long' });
 }
 
-/** intro → 3 × Publicités (dans l’ordre) → extro */
+/** intro → 3 × Publicités (dans l’ordre) → extro, sur fond de « Tapis » */
 export function what(interruption: InterruptionDetails): string {
-	const { intro, outro, source, playlist_id, count, mode, ads, max_seconds } = interruption;
+	const { intro, outro, bed, source, playlist_id, count, mode, ads, max_seconds } = interruption;
 	const order = mode === 'sequential' ? ', dans l’ordre' : '';
 	const main = ads
 		? `Publicités du moment (${clock(max_seconds ?? 0)} au plus)`
@@ -58,7 +58,7 @@ export function what(interruption: InterruptionDetails): string {
 			: playlist_id
 				? `${count} × ${source}${order}`
 				: source;
-	return [intro, main, outro].filter(Boolean).join(' → ');
+	return [intro, main, outro].filter(Boolean).join(' → ') + (bed ? `, sur fond de « ${bed} »` : '');
 }
 
 /** Pub A, Pub B (1:05) */

@@ -5,7 +5,7 @@ use crate::audience::now;
 use crate::http::now::Next;
 use crate::interruptions;
 use crate::models::{Category, ClockStep, Dj, Interruption, Point, Programme, Round, Station, StepMode, Track};
-use fadrcast_engine::{Item, Mix, Program};
+use fadrcast_engine::{Bed, Item, Mix, Program};
 use fadrcast_schedule::{Candidate, Period, fill, is_open, shuffle};
 use laravel::db;
 use laravel::model::update;
@@ -192,6 +192,8 @@ struct Guest {
     position: Option<i64>,
     /// Whether the interruption starts with it.
     opens: bool,
+    /// What plays under it.
+    bed: Option<Bed>,
 }
 
 /// An item given to the engine. Nothing is recorded before it goes on air: we may change our mind.
@@ -354,16 +356,37 @@ impl Planner {
         if files.is_empty() {
             return Ok(false);
         }
+        let bed = self.bed(interruption, &station).await?;
+        let voices = interruption.intro_id.iter().len()..interruption.intro_id.iter().len() + files.len();
         files.splice(0..0, interruption.intro_id.map(|id| (id, None)));
         files.extend(interruption.outro_id.map(|id| (id, None)));
         let place = if first { 0 } else { self.guests.len() };
         for (index, (track_id, position)) in files.into_iter().enumerate() {
             self.count += 1;
             let (id, interruption_id, name) = (self.count, interruption.id, interruption.name.clone());
-            self.guests
-                .insert(place + index, Guest { id, track_id, interruption_id, name, position, opens: index == 0 });
+            let bed = bed.clone().filter(|_| interruption.bed_around || voices.contains(&index));
+            let opens = index == 0;
+            self.guests.insert(place + index, Guest { id, track_id, interruption_id, name, position, opens, bed });
         }
         Ok(true)
+    }
+
+    /// What plays under the voices of an interruption. They do without when its file cannot play.
+    async fn bed(&mut self, interruption: &Interruption, station: &Station) -> laravel::Result<Option<Bed>> {
+        let Some(id) = interruption.bed_id else { return Ok(None) };
+        let Some(track) = Track::find(id).await?.filter(|track| self.is_playable(track)) else {
+            tracing::warn!(name = interruption.name, "the bed of an interruption cannot play");
+            return Ok(None);
+        };
+        self.count += 1;
+        let (starts_at, ends_at) = track.played();
+        Ok(Some(Bed {
+            number: self.count,
+            path: self.media.join(&track.path),
+            gain: track.gain(station) - interruption.bed_below as f64,
+            starts_at,
+            ends_at,
+        }))
     }
 
     pub fn has_guests(&self) -> bool {
@@ -484,7 +507,8 @@ impl Planner {
         if track.category == Category::Music {
             then.last_artist = track.artist.clone();
         }
-        let points = track.points.within(track.duration_ms);
+        let bed = guest.as_ref().and_then(|guest| guest.bed.clone());
+        let (starts_at, ends_at) = track.played();
         let seconds = track.played_ms() as f64 / 1000.;
         let ending = Ending::of(&track, station);
         let mix = match &self.progress.ending {
@@ -521,10 +545,11 @@ impl Planner {
             title: track.title.clone(),
             artist: track.artist.clone(),
             gain: track.gain(station),
-            starts_at: points.start.unwrap_or(0) as f64 / 1000.,
-            ends_at: points.end.map(|end| end as f64 / 1000.),
+            starts_at,
+            ends_at,
             tail,
             mix,
+            bed,
         }
     }
 }
