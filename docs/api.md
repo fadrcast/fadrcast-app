@@ -1,6 +1,8 @@
 # API
 
-C'est l'API de l'interface web. Elle répond en JSON, sous `/api`. Avant la version 1.0, elle peut changer d'une version à l'autre. Les types exacts sont dans [`web/src/lib/api.ts`](../web/src/lib/api.ts), créés à partir du code du serveur.
+Pour un site ou une application qui affiche les titres et le planning, voir l'[API publique](api-publique.md).
+
+Celle-ci est l'API de l'interface web. Elle répond en JSON, sous `/api`. Avant la version 1.0, elle peut changer d'une version à l'autre. Les types exacts sont dans [`web/src/lib/api.ts`](../web/src/lib/api.ts), créés à partir du code du serveur.
 
 ## Se connecter
 

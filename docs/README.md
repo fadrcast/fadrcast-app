@@ -17,5 +17,6 @@ S'en servir :
 Références :
 
 - [Configuration](configuration.md)
-- [API](api.md)
+- [API publique](api-publique.md) : titre en cours, derniers titres et planning, pour votre site.
+- [API de l'interface](api.md)
 - [Données personnelles des auditeurs (RGPD)](rgpd.md)
