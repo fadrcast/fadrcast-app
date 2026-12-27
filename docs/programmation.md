@@ -23,9 +23,9 @@ Le bouton de lecture, devant chaque titre, joue le fichier dans la barre du bas,
 
 La pochette contenue dans un fichier est reprise à l'analyse. Pour la changer ou la retirer, cliquez sur **Modifier** dans la bibliothèque : votre choix reste, même si le fichier change. Le fichier audio n'est jamais modifié.
 
-Dans **Réglages**, l'image de la station s'affiche pour les fichiers sans pochette et pendant les directs. Images acceptées : JPEG, PNG, WebP, GIF et BMP, 10 Mo au plus.
+Dans **Réglages**, onglet **Station**, l'image de la station s'affiche pour les fichiers sans pochette et pendant les directs. Images acceptées : JPEG, PNG, WebP, GIF et BMP, 10 Mo au plus.
 
-La pochette du titre en cours a une adresse publique, donnée dans **Réglages** : `https://radio.example.com/stations/1/cover`. Elle renvoie vers une image dont l'adresse change avec le titre. Demandez-la à chaque nouveau titre.
+La pochette du titre en cours a une adresse publique, donnée dans **Réglages**, onglet **Diffusion** : `https://radio.example.com/stations/1/cover`. Elle renvoie vers une image dont l'adresse change avec le titre. Demandez-la à chaque nouveau titre.
 
 ## Points de mixage
 
@@ -79,7 +79,7 @@ Exemple : 1 jingle, 2 titres récents, 1 classique, 1 jingle, 2 titres calmes.
 
 Un créneau diffuse une clock, certains jours, entre deux heures. **Commencer à l'heure pile** coupe le titre en cours ; sinon, le créneau attend sa fin.
 
-En dehors des créneaux passe la clock choisie dans **Réglages**, ou toute la musique au hasard.
+En dehors des créneaux passe la clock choisie dans **Réglages**, onglet **Diffusion**, ou toute la musique au hasard.
 
 Supprimer une clock supprime ses créneaux : ils sont listés avant de confirmer.
 

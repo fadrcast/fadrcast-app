@@ -1,6 +1,6 @@
 # Bloquer des pays
 
-Une station peut choisir qui l'écoute selon le pays. Dans **Réglages**, carte **Pays** :
+Une station peut choisir qui l'écoute selon le pays. Dans **Réglages**, onglet **Pays** :
 
 - **Tous les pays** (par défaut) ;
 - **Tous les pays, sauf ceux de la liste** ;

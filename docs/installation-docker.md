@@ -35,9 +35,9 @@ ssh -L 8080:127.0.0.1:8080 -L 8000:127.0.0.1:8000 vous@votre-serveur
 
 ## 3. Passer à l'antenne
 
-1. Dans **Bibliothèque**, cliquez sur **Ajouter des fichiers**. Vous pouvez aussi copier vos morceaux dans le dossier de la station, créé dans `media` et indiqué dans **Réglages**, puis cliquer sur **Analyser le dossier**.
+1. Dans **Bibliothèque**, cliquez sur **Ajouter des fichiers**. Vous pouvez aussi copier vos morceaux dans le dossier de la station, créé dans `media` et indiqué dans **Réglages**, onglet **Diffusion**, puis cliquer sur **Analyser le dossier**.
 2. Dans **Antenne**, cliquez sur **Mettre à l'antenne**.
-3. Cliquez sur **Écouter**, en bas de l'écran. Pour un autre lecteur, l'adresse du flux est dans **Réglages**.
+3. Cliquez sur **Écouter**, en bas de l'écran. Pour un autre lecteur, l'adresse du flux est dans **Réglages**, onglet **Diffusion**.
 
 Sans clock ni planning, Fadrcast joue toute la musique au hasard. La suite est dans [Programmer l'antenne](programmation.md).
 
@@ -61,7 +61,7 @@ docker compose restart icecast
 
 `APP_URL` doit être l'adresse exacte tapée dans le navigateur. Avec une autre, le serveur répond `400 Bad Request`.
 
-Le nom et le fuseau horaire ne servent qu'à la création de la station. Ils se changent ensuite dans **Réglages**.
+Le nom et le fuseau horaire ne servent qu'à la création de la station. Ils se changent ensuite dans **Réglages**, onglet **Station**.
 
 Tous les réglages sont dans la [référence](configuration.md). Ces variables sont propres à Docker :
 

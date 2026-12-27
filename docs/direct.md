@@ -4,7 +4,7 @@ Une personne autorisée peut interrompre le programme avec un logiciel de diffus
 
 ## Autoriser quelqu'un
 
-Dans **Réglages**, un administrateur de l'équipe ajoute un DJ : un nom, un identifiant et un mot de passe. Ce compte ne vaut que pour cette station et ne donne pas accès à l'interface.
+Dans **Réglages**, onglet **DJ**, un administrateur de l'équipe ajoute un DJ : un nom, un identifiant et un mot de passe. Ce compte ne vaut que pour cette station et ne donne pas accès à l'interface.
 
 Il faut aussi que le port des directs soit ouvert à cette personne :
 
