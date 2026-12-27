@@ -74,7 +74,23 @@
 	}
 	/* First for the keyboard, last for the eye. */
 	.foot.dialog {
+		position: sticky;
+		bottom: 0;
+		z-index: 1;
 		flex-direction: row-reverse;
+		/* Over the space under the form: always at hand, however long it is. */
+		margin-bottom: -1.2rem;
+		padding-block: 0.6rem 1.2rem;
+		background: var(--surface);
+	}
+	/* Three buttons on one line of a phone. */
+	@media (max-width: 26rem) {
+		.foot.dialog {
+			gap: 0.4rem;
+		}
+		.foot.dialog :global(.button) {
+			padding-inline: 0.5rem;
+		}
 	}
 	.extra {
 		display: flex;

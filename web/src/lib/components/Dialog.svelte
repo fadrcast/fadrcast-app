@@ -2,7 +2,18 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
 	import { setContext, type Snippet } from 'svelte';
-	let { title, onclose, children }: { title: string; onclose: () => void; children: Snippet } = $props();
+	let {
+		title,
+		wide = false,
+		onclose,
+		children
+	}: {
+		title: string;
+		/** Room for two columns, see `.columns`. */
+		wide?: boolean;
+		onclose: () => void;
+		children: Snippet;
+	} = $props();
 
 	/** A form in a dialog adds a way out next to its button. */
 	setContext('dialog', { close: () => onclose() });
@@ -12,7 +23,7 @@
 	}
 </script>
 
-<dialog {@attach open} {onclose} aria-label={title}>
+<dialog class={{ wide }} {@attach open} {onclose} aria-label={title}>
 	<div class="head">
 		<h2>{title}</h2>
 		<button
@@ -39,6 +50,14 @@
 		color: var(--ink);
 		box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
 		overscroll-behavior: contain;
+		/* A field that takes the focus is not under the title, nor under the buttons. */
+		scroll-padding-block: 4rem 5rem;
+	}
+	/* Two columns of 24rem. Under 48rem of screen they are one, and so is this. */
+	@media (min-width: 48rem) {
+		.wide {
+			width: min(calc(52.4rem + 2px), calc(100vw - 2rem));
+		}
 	}
 	dialog::backdrop {
 		background: rgb(0 0 0 / 0.45);
