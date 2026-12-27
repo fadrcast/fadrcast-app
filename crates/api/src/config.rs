@@ -2,7 +2,7 @@
 //! Settings of the radio, read from the environment.
 
 use fadrcast_core::Error;
-use fadrcast_engine::{IcecastConfig, LiquidsoapConfig, LiveDoor};
+use fadrcast_engine::{IcecastConfig, LiquidsoapConfig, ListenerCheck, LiveDoor};
 use laravel::config::Section;
 use laravel::config::app::App;
 use laravel::time::ExactDuration;
@@ -71,6 +71,17 @@ pub struct Radio {
     /// Country database in the MMDB format.
     #[env("GEOIP_DATABASE")]
     pub geoip_database: Option<PathBuf>,
+    /// Where Fadrcast answers Icecast about each listener, when there is a country database.
+    #[env("LISTENER_CHECK_PORT", default = 8001)]
+    pub listener_check_port: u16,
+    #[env("LISTENER_CHECK_BIND", default = "127.0.0.1")]
+    pub listener_check_bind: String,
+    /// Address Icecast reaches it at.
+    #[env("LISTENER_CHECK_HOST", default = "127.0.0.1")]
+    pub listener_check_host: String,
+    /// Folder of the files Icecast serves itself, as Icecast sees it, when it is not the one Fadrcast writes.
+    #[env("ICECAST_WEBROOT")]
+    pub icecast_webroot: Option<PathBuf>,
     /// Days listenings are kept, each with the hash of an address. Figures about nobody in particular outlive them.
     #[env("AUDIENCE_RETENTION_DAYS", default = 90)]
     pub audience_retention_days: i64,
@@ -109,7 +120,26 @@ impl Radio {
             max_listeners: self.icecast_max_listeners,
             // Room for a station that comes back before Icecast noticed that it left.
             max_sources: u32::try_from(self.stations_on_air).unwrap_or(u32::MAX).saturating_add(5),
+            listener_check: None,
         })
+    }
+
+    /// What Icecast is configured with: with a country database, it asks about each listener.
+    pub fn icecast_server(&self, app: &App) -> fadrcast_core::Result<IcecastConfig> {
+        let mut icecast = self.icecast()?;
+        if self.geoip_database.is_some() {
+            icecast.listener_check = Some(ListenerCheck {
+                host: self.listener_check_host.clone(),
+                port: self.listener_check_port,
+                files: self.icecast_webroot.clone().unwrap_or_else(|| self.icecast_files(app)),
+            });
+        }
+        Ok(icecast)
+    }
+
+    /// Folder of the files Icecast serves itself.
+    pub fn icecast_files(&self, app: &App) -> PathBuf {
+        absolute(app, &self.data).join("icecast/web")
     }
 
     pub fn audience_retention(&self) -> fadrcast_core::Result<i64> {

@@ -11,7 +11,9 @@ use laravel::model::update;
 #[command("icecast:config")]
 pub async fn icecast_config(radio: Section<Radio>, app: Section<App>, console: &mut Console) -> laravel::Result<()> {
     let file = radio.icecast_file(&app);
-    radio.icecast()?.write_xml(&file)?;
+    radio.icecast_server(&app)?.write_xml(&file)?;
+    // Icecast refuses to start without the folder of its files.
+    std::fs::create_dir_all(radio.icecast_files(&app))?;
     console.success(format!("{} written. Restart Icecast to apply it.", file.display()));
     Ok(())
 }

@@ -173,6 +173,7 @@ impl Lab {
                 trusted_proxies: vec!["127.0.0.1".parse().unwrap()],
                 max_listeners: 10,
                 max_sources: 10,
+                listener_check: None,
             },
             live: None,
             max_silence: None,

@@ -5,6 +5,7 @@ pub mod covers;
 pub mod djs;
 pub mod engine;
 pub mod events;
+pub mod geo;
 pub mod history;
 pub mod interface;
 pub mod interruptions;

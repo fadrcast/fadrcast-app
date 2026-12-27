@@ -2,6 +2,7 @@
 //! Private HTTP server that the Liquidsoap script calls: only on the loopback interface, and only
 //! for who knows the token drawn at each start.
 
+use crate::http::{read_request, write_answer};
 use crate::program::Program;
 use fadrcast_core::{Error, Result};
 use serde::Deserialize;
@@ -9,14 +10,12 @@ use std::io::Read;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;
 
 /// The script waits a little longer than this for a command.
 const COMMAND_WAIT: Duration = Duration::from_secs(25);
-const MAX_REQUEST: usize = 16 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -84,13 +83,7 @@ impl Handler {
             Some((path, body)) => self.route(&path, &body).await,
             None => (400, String::new()),
         };
-        let head = format!(
-            "HTTP/1.1 {status} -\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            body.len()
-        );
-        stream.write_all(head.as_bytes()).await?;
-        stream.write_all(body.as_bytes()).await?;
-        stream.shutdown().await
+        write_answer(&mut stream, status, "", &body).await
     }
 
     async fn route(&self, path: &str, body: &[u8]) -> (u16, String) {
@@ -136,32 +129,6 @@ impl Handler {
                 }
             }
             _ => (404, String::new()),
-        }
-    }
-}
-
-/// Path and body of a request, or `None` when it makes no sense.
-async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<(String, Vec<u8>)>> {
-    let mut data = Vec::new();
-    let mut chunk = [0; 2048];
-    loop {
-        let read = stream.read(&mut chunk).await?;
-        data.extend_from_slice(&chunk[..read]);
-        if let Some(end) = data.windows(4).position(|window| window == b"\r\n\r\n") {
-            let head = String::from_utf8_lossy(&data[..end]).into_owned();
-            let length = head
-                .lines()
-                .filter_map(|line| line.split_once(':'))
-                .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-                .and_then(|(_, value)| value.trim().parse::<usize>().ok())
-                .unwrap_or(0);
-            if data.len() >= end + 4 + length {
-                let path = head.split_whitespace().nth(1).unwrap_or_default().to_owned();
-                return Ok(Some((path, data[end + 4..end + 4 + length].to_vec())));
-            }
-        }
-        if read == 0 || data.len() > MAX_REQUEST {
-            return Ok(None);
         }
     }
 }

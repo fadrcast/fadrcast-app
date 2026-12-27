@@ -10,6 +10,8 @@ export LOG_CHANNEL=stderr LOG_LEVEL="${LOG_LEVEL:-info,symphonia_core=error}"
 export DB_CONNECTION=sqlite CACHE_STORE=memory SESSION_DRIVER=database QUEUE_CONNECTION=sync
 export DATABASE_URL="sqlite://$APP_BASE_PATH/storage/app/fadrcast.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000"
 export ICECAST_HOST="${ICECAST_HOST:-icecast}" ICECAST_BIND="${ICECAST_BIND:-0.0.0.0}" LIVE_BIND=0.0.0.0
+# Icecast is in another container: it asks about listeners over the network, and reads the same volume elsewhere.
+export LISTENER_CHECK_BIND=0.0.0.0 LISTENER_CHECK_HOST="${LISTENER_CHECK_HOST:-fadrcast}" ICECAST_WEBROOT="${ICECAST_WEBROOT:-/config/web}"
 
 if [ "${1:-serve}" = healthcheck ]; then
   # In production, the server answers only to its own name.

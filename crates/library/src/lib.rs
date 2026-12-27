@@ -7,7 +7,7 @@ mod tags;
 
 pub use analysis::{Analysis, BLOCKS, LONGEST_MIX_MS, Loudness, Points, analyse, excerpt};
 pub use cover::{Cover, read_cover, render_cover};
-pub use tags::{Tags, read_tags, title_from_path};
+pub use tags::{Tags, is_mp3, read_tags, title_from_path};
 
 use fadrcast_core::{Error, Result};
 use sha2::{Digest, Sha256};

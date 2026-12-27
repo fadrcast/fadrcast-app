@@ -3,6 +3,8 @@
 
 mod control;
 pub mod files;
+pub mod gate;
+mod http;
 pub mod icecast;
 mod liquidsoap;
 pub mod live;
@@ -15,7 +17,8 @@ use serde::Serialize;
 use std::path::PathBuf;
 use tokio::sync::{broadcast, watch};
 
-pub use icecast::{IcecastClient, IcecastConfig};
+pub use gate::{Doorman, Gate};
+pub use icecast::{IcecastClient, IcecastConfig, ListenerCheck};
 pub use liquidsoap::{LiquidsoapConfig, LiquidsoapEngine};
 pub use live::LiveDoor;
 pub use program::{Item, Kind, Mix, Program};

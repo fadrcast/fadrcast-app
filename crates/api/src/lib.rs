@@ -11,6 +11,7 @@ pub mod channels;
 mod config;
 mod console;
 mod covers;
+mod geo;
 mod guard;
 mod http;
 mod interruptions;
@@ -66,9 +67,14 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<laravel::model::Users<models::User>>();
         })
         .with_ticks(|ticks, _| {
-            // The first three run for as long as the server does; the interval is the pause after a failure.
+            // The first four run for as long as the server does; the interval is the pause after a failure.
             ticks.every(3.seconds(), radio::run_stations).name("stations").immediately().when(|host| host.is_server());
             ticks.every(10.seconds(), radio::open_live_door).name("live").immediately().when(|host| host.is_server());
+            ticks
+                .every(10.seconds(), geo::check_listeners)
+                .name("listeners")
+                .immediately()
+                .when(|host| host.is_server());
             ticks
                 .every(3.seconds(), radio::follow_audience)
                 .name("audience")

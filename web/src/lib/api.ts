@@ -78,6 +78,25 @@ silent: boolean,
  */
 restarts: number, };
 
+export type Geo = { 
+/**
+ * The server has a country database: without one, everyone may listen.
+ */
+available: boolean, 
+/**
+ * Its name.
+ */
+source: string | null, mode: GeoMode, countries: Array<string>, 
+/**
+ * Someone recorded what a refused listener hears.
+ */
+message: boolean, };
+
+/**
+ * One list of countries, read one way or the other: never both.
+ */
+export type GeoMode = "off" | "block" | "allow";
+
 /**
  * Hours of a day. They may go past midnight: they still belong to the day they start on.
  */

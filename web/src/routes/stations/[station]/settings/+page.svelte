@@ -12,6 +12,7 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import GeoBlocking from '#lib/components/GeoBlocking.svelte';
 	import { at } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { current, own, reload } from '#lib/station.svelte.ts';
@@ -150,6 +151,8 @@
 			/>
 			<Copy label="Dossier de musique sur le serveur" value={station.media} />
 		</section>
+
+		<GeoBlocking />
 
 		<section class="card">
 			<div class="page-head">

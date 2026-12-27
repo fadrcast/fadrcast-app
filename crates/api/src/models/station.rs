@@ -2,6 +2,7 @@
 use crate::models::{Clock, Dj, Interruption, Playlist, Slot, Track};
 use laravel::db;
 use laravel::model::{HasMany, model};
+use laravel::prelude::*;
 use laravel::time::civil::{Date, DateTime};
 use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,13 @@ pub struct Station {
     pub normalize: bool,
     /// Name of the image shown for tracks without one.
     pub cover: Option<String>,
+    /// Which countries may listen.
+    #[default]
+    #[serde(skip)]
+    pub geo_mode: GeoMode,
+    /// ISO 3166-1 codes that `geo_mode` is about.
+    #[serde(skip)]
+    pub geo_countries: Option<db::Json<Vec<String>>>,
     /// Its music, relative to the music folder of the server. Empty for an older station whose files could not be
     /// moved: that folder itself.
     #[default]
@@ -69,6 +77,19 @@ pub struct Station {
     pub djs: HasMany<Dj>,
 }
 
+/// One list of countries, read one way or the other: never both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
+pub enum GeoMode {
+    #[default]
+    Off,
+    /// Everyone but these countries.
+    Block,
+    /// These countries only.
+    Allow,
+}
+
 /// The clock on air, and the slot that plays it with the time it started, unless it is the usual one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Programme {
@@ -86,6 +107,18 @@ pub struct Round {
 }
 
 impl Station {
+    /// Whether someone in this country may listen. An unknown country is let in: a local network, or an address the
+    /// database does not know.
+    pub fn lets_in(&self, country: Option<&str>) -> bool {
+        let Some(country) = country else { return true };
+        let listed = self.geo_countries.as_ref().is_some_and(|countries| countries.0.iter().any(|c| c == country));
+        match self.geo_mode {
+            GeoMode::Off => true,
+            GeoMode::Block => !listed,
+            GeoMode::Allow => listed,
+        }
+    }
+
     /// What the schedule plays at this time. Nothing: any music of the library.
     pub async fn programme(&self, at: i64) -> laravel::Result<Option<Programme>> {
         let minute = self.local_minute(at);

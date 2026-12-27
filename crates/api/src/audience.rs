@@ -64,6 +64,21 @@ impl Audience {
         self.countries.as_ref().map(|countries| countries.source().to_owned())
     }
 
+    pub fn country(&self, ip: IpAddr) -> Option<String> {
+        self.countries.as_ref()?.code(ip)
+    }
+
+    /// Cut off those who may no longer listen. When they come back, they are told why.
+    pub async fn turn_away(&self, station: &Station) -> fadrcast_core::Result<()> {
+        for listener in self.icecast.listeners(&station.mount).await? {
+            let country = listener.ip.and_then(|ip| self.country(ip));
+            if !station.lets_in(country.as_deref()) {
+                self.icecast.disconnect(&station.mount, listener.id).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Follow the listeners until Icecast goes away.
     pub async fn follow(&self) -> laravel::Result<()> {
         let mut feed = match self.icecast.feed().await {
@@ -115,7 +130,7 @@ impl Audience {
             client,
             connected_at,
             ip_hash: ip.map(|ip| self.hasher.hash(ip)),
-            country: ip.and_then(|ip| self.countries.as_ref()?.code(ip)),
+            country: ip.and_then(|ip| self.country(ip)),
             user_agent: user_agent.map(|agent| agent.chars().take(255).collect()),
         }
     }

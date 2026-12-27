@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::net::IpAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Icecast server, shared by every station.
@@ -24,6 +24,18 @@ pub struct IcecastConfig {
     pub max_listeners: u32,
     /// Stations and people on air at the same time.
     pub max_sources: u32,
+    /// Without it, everyone may listen.
+    pub listener_check: Option<ListenerCheck>,
+}
+
+/// Icecast asks Fadrcast about each listener: see [`crate::gate`].
+#[derive(Debug, Clone)]
+pub struct ListenerCheck {
+    /// Where Icecast reaches the gate.
+    pub host: String,
+    pub port: u16,
+    /// Folder of the files Icecast may serve instead of a stream, as Icecast sees it.
+    pub files: PathBuf,
 }
 
 impl IcecastConfig {
@@ -38,6 +50,7 @@ impl IcecastConfig {
             trusted_proxies: vec!["127.0.0.1".parse().unwrap()],
             max_listeners: 100,
             max_sources: 10,
+            listener_check: None,
         }
     }
 
@@ -50,6 +63,26 @@ impl IcecastConfig {
             proxies.push_str(&format!(
                 "\n  <listen-socket id=\"proxy{index}\" type=\"virtual\"><client-address>{proxy}</client-address></listen-socket>"
             ));
+        }
+        let (mut webroot, mut mount) = (String::from("/usr/share/icecast/web"), String::new());
+        if let Some(check) = &self.listener_check {
+            webroot = xml_text(&check.files.to_string_lossy());
+            let url = format!("http://{}:{}/{}", check.host, check.port, crate::gate::token(&self.admin_password));
+            // Not for the administration. A mount of its own has to say the source password again, or sources are
+            // taken for listeners.
+            mount = format!(
+                r#"
+  <mount type="default">
+    <password>{source}</password>
+    <authentication>
+      <role type="url" match-method="get,head" match-web="*" nomatch-admin="*" may-alter="rewrite" allow-method="get,head,options">
+        <option name="client_add" value="{url}"/>
+      </role>
+    </authentication>
+  </mount>"#,
+                source = xml_text(&self.source_password),
+                url = xml_text(&url),
+            );
         }
         format!(
             r#"<?xml version="1.0"?>
@@ -82,7 +115,7 @@ impl IcecastConfig {
   </http-headers>
   <paths>
     <basedir>/usr/share/icecast</basedir>
-    <webroot>/usr/share/icecast/web</webroot>
+    <webroot>{webroot}</webroot>
     <adminroot>/usr/share/icecast/admin</adminroot>
     <!-- Log names are relative to this folder: "null" is /dev/null. -->
     <logdir>/dev</logdir>
@@ -91,7 +124,7 @@ impl IcecastConfig {
     <accesslog>null</accesslog>
     <errorlog>-</errorlog>
     <loglevel>warning</loglevel>
-  </logging>
+  </logging>{mount}
 </icecast>
 "#,
             // Fadrcast itself and the sources count as clients.
@@ -251,6 +284,16 @@ impl IcecastClient {
             .collect()
     }
 
+    /// Cut off a listener. Their player may connect again.
+    pub async fn disconnect(&self, mount: &str, listener: u64) -> Result<()> {
+        let path = format!("/admin/killclient?id={listener}");
+        let response = self.get(&path, Some(mount), Some(REQUEST_TIMEOUT)).await?;
+        match response.status() {
+            status if status.is_success() => Ok(()),
+            status => Err(Error::Engine(format!("Icecast answered {status} to {path}"))),
+        }
+    }
+
     /// Open the live event feed. Reading it never delays nor refuses a listener.
     pub async fn feed(&self) -> Result<Feed> {
         let response = self.get("/admin/eventfeed", None, None).await?;
@@ -328,6 +371,17 @@ mod tests {
         assert!(xml.contains("<source-password>a&lt;b&amp;c</source-password>"));
         assert!(xml.contains("<trusted-proxy>#proxy0</trusted-proxy>"));
         assert!(xml.contains("<accesslog>null</accesslog>"));
+        assert!(!xml.contains("<mount"));
+    }
+
+    #[test]
+    fn asks_about_each_listener_when_told_to() {
+        let check = ListenerCheck { host: "fadrcast".into(), port: 8001, files: "/config/web".into() };
+        let xml = IcecastConfig { listener_check: Some(check), ..IcecastConfig::for_tests() }.to_xml();
+        assert!(xml.contains("<webroot>/config/web</webroot>"));
+        assert!(xml.contains("<password>source-secret</password>"));
+        let token = crate::gate::token("admin-secret");
+        assert!(xml.contains(&format!("value=\"http://fadrcast:8001/{token}\"")), "{xml}");
     }
 
     #[test]

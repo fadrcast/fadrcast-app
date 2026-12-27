@@ -3,7 +3,7 @@ use crate::guard;
 use crate::http::auth::{self, admins_only};
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
-    clocks, covers, djs, engine, events, history, interface, interruptions, invitations, library, now, playlists,
+    clocks, covers, djs, engine, events, geo, history, interface, interruptions, invitations, library, now, playlists,
     points, registration, server, slots, stations, statistics, teams, tracks, users,
 };
 use crate::models::Role;
@@ -146,6 +146,11 @@ fn admins(route: &mut Router) {
     route.delete("/stations/{station}/cover", covers::clear_station);
     route.post("/stations/{station}/engine/start", engine::start);
     route.post("/stations/{station}/engine/stop", engine::stop);
+
+    route.get("/stations/{station}/geo", geo::show);
+    route.put("/stations/{station}/geo", geo::update);
+    route.post("/stations/{station}/geo/message", geo::set_message).middleware(LimitUploads::megabytes(11));
+    route.delete("/stations/{station}/geo/message", geo::clear_message);
 
     route.get("/stations/{station}/djs", djs::index);
     route.post("/stations/{station}/djs", djs::store);

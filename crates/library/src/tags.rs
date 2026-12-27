@@ -35,6 +35,14 @@ pub fn read_tags(file: &Path) -> Result<Tags> {
     Ok(tags)
 }
 
+/// Whether this is MP3 audio, whatever the file is called.
+pub fn is_mp3(file: &Path) -> bool {
+    lofty::probe::Probe::open(file).and_then(|probe| Ok(probe.guess_file_type()?)).is_ok_and(|probe| {
+        probe.file_type() == Some(lofty::file::FileType::Mpeg)
+            && probe.read().is_ok_and(|tagged| !tagged.properties().duration().is_zero())
+    })
+}
+
 /// A presentable title for a file without tags: `sunset_off-beat.mp3` gives `Sunset off beat`.
 pub fn title_from_path(path: &Path) -> String {
     let name = path.file_stem().unwrap_or_default().to_string_lossy();

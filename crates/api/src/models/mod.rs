@@ -20,7 +20,7 @@ pub use listener_session::ListenerSession;
 pub use play::Play;
 pub use playlist::{Playlist, PlaylistTrack};
 pub use slot::Slot;
-pub use station::{Programme, Round, Station};
+pub use station::{GeoMode, Programme, Round, Station};
 pub use team::{Invitation, Member, Role, Team};
 pub use track::{Category, Point, Track, merge};
 pub use user::User;

@@ -41,6 +41,14 @@ const exact: Record<string, string> = {
 	'Choose a file, a playlist or the ads of the moment.': 'Choisis un fichier.',
 	'Say how long the ads may last.': 'Indique une durée maximale.',
 	'A repetition needs both an interval and a last time.': 'Indique l’intervalle et la dernière heure.',
+	'Expected codes of two capital letters, such as FR.': 'Code de pays inconnu.',
+	'This server has no country database: set GEOIP_DATABASE first.': 'Ce serveur n’a pas de base de pays.',
+	'Choose at least one country.': 'Choisis au moins un pays.',
+	'Add the message that refused listeners will hear first.':
+		'Ajoute d’abord le message que les auditeurs bloqués entendront.',
+	'Expected an MP3 file.': 'Il faut un fichier MP3.',
+	'Let every country in before removing the message.':
+		'Ouvre la radio à tous les pays avant de retirer le message.',
 	'This file cannot be played.': 'Ce fichier est absent ou illisible.',
 	'The same track is there twice.': 'Le même fichier est présent deux fois.',
 	'One of the tracks does not exist or is of another category.':
