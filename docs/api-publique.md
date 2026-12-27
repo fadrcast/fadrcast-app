@@ -4,6 +4,8 @@ Pour afficher le titre en cours, les derniers titres et le planning sur un site 
 
 Toutes les adresses commencent par `/api/v1/stations/{station}`, où `{station}` est le numéro de la station : celui que montre l'adresse de ses pages dans l'interface, comme `/stations/1`.
 
+Les adresses complètes de votre station, prêtes à copier, sont dans **Réglages**, onglet **API**.
+
 | Requête | Donne |
 |---|---|
 | `GET /now` | [le titre en cours](#titre-en-cours), et l'heure du suivant |
