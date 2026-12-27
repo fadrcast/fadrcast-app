@@ -67,11 +67,15 @@ Sans `SMTP_HOST`, Fadrcast n'envoie rien : le mot de passe oublié, l'envoi des 
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `AUDIENCE_RETENTION_DAYS` | `90` | jours de conservation du détail des écoutes, 35 au moins |
-| `GEOIP_DATABASE` | aucune | base de pays au format MMDB (DB-IP Lite, GeoLite2) |
+| `GEOIP_DATABASE` | aucune | base de pays au format MMDB (DB-IP Lite, GeoLite2) ; nécessaire pour [bloquer des pays](pays.md) |
+| `LISTENER_CHECK_PORT` | `8001` | port où Icecast demande si un auditeur peut écouter, avec une base de pays |
+| `LISTENER_CHECK_BIND` | `127.0.0.1` | adresse d'écoute de ce port ; réglée par l'image Docker |
+| `LISTENER_CHECK_HOST` | `127.0.0.1` | adresse à laquelle Icecast le joint ; `fadrcast` avec Docker |
+| `ICECAST_WEBROOT` | `data/icecast/web` | dossier des messages vu par Icecast ; `/config/web` avec Docker |
 
 ## Appliquer un changement
 
-Redémarrez Fadrcast. Pour une variable `ICECAST_*` ou `TRUSTED_PROXIES`, il faut aussi récrire la configuration d'Icecast et le redémarrer :
+Redémarrez Fadrcast. Pour une variable `ICECAST_*`, `LISTENER_CHECK_*`, `GEOIP_DATABASE` ou `TRUSTED_PROXIES`, il faut aussi récrire la configuration d'Icecast et le redémarrer :
 
 - avec Docker : `docker compose up -d && docker compose restart icecast` ;
 - avec systemd : `fadrcast icecast:config`, puis `sudo systemctl restart fadrcast fadrcast-icecast`.
