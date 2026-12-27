@@ -116,7 +116,7 @@ Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les p
 
 Une étape de clock contient `playlist_id`, `count` et `mode` (`shuffle` ou `sequential`).
 
-Une interruption contient `name`, `active`, `days`, `starts_at`, `on_time` (`true` : coupe le titre en cours), soit `track_id`, soit `playlist_id` avec `count` et `mode`, soit `ads` (`true`) avec `max_seconds` (10 à 3600, sans compter l'intro ni l'extro), et au besoin `every` avec `until`, `intro_id`, `outro_id`. `public` vaut `true` par défaut ; `false` la retire du planning de l'[API publique](api-publique.md#planning).
+Une interruption contient `name`, `active`, `days`, `starts_at`, `on_time` (`true` : coupe le titre en cours), soit `track_id`, soit `playlist_id` avec `count` et `mode`, soit `ads` (`true`) avec `max_seconds` (10 à 3600, sans compter l'intro ni l'extro), et au besoin `every` avec `until`, `intro_id`, `outro_id`, `bed_id` (fond sonore) avec `bed_below` (6 à 40 dB sous les voix, 18 par défaut) et `bed_around` (`true` : aussi sous l'intro et l'extro). `public` vaut `true` par défaut ; `false` la retire du planning de l'[API publique](api-publique.md#planning).
 
 Dans un créneau ou une période, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
 

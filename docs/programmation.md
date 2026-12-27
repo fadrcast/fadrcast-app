@@ -99,12 +99,17 @@ Chaque interruption a sa ligne : ce qu'elle diffuse, ses jours, et sa journée d
 | Les publicités du moment | celles qui sont dans leur période, jusqu'à la durée maximale |
 | Durée maximale des publicités | celle des publicités seules : l'intro et l'extro s'y ajoutent |
 | Intro, extro | un fichier avant, un fichier après |
+| Fond sonore | un fichier joué en boucle sous les voix, d'un fichier de l'interruption au suivant sans s'arrêter |
+| Volume du fond | de 6 à 40 décibels sous les voix, 18 au départ ; plus le nombre est grand, plus le fond est discret |
+| Aussi sous l'intro et l'extro | décoché, le fond commence après l'intro et s'arrête avant l'extro |
 | Visible dans l'API publique | décoché, l'interruption passe toujours, mais n'est plus dans le [planning donné aux sites](api-publique.md#planning) |
 
 Exemple : chaque jour à 9 h, à la fin du titre en cours, un jingle d'intro, trois publicités, un jingle d'extro.
 
 - Les publicités du moment passent de la moins récemment diffusée à la plus récente, chacune une fois au plus. Celle qui dépasserait la durée maximale laisse sa place à une plus courte. Pour ajouter une publicité à toutes ces pages, il suffit de l'envoyer dans l'onglet **Publicités**.
 - Une publicité hors de sa période ne passe pas. S'il ne reste rien à diffuser, l'intro et l'extro ne passent pas non plus. L'écran prévient quand cela arrivera dans les 7 prochains jours.
+- Le fond sonore convient aux voix seules : flash, météo, chronique. Sous un fichier qui a déjà sa musique, les deux se mélangent. Il repart du début à chaque passage, entre et sort en une demi-seconde, et n'apparaît ni à l'antenne ni dans l'historique. Si son fichier est illisible, les voix passent seules.
+- Le volume du fond est juste quand **Même volume pour tous les morceaux** est coché dans les réglages. Sinon, il part du volume d'origine de chaque fichier.
 - À la même heure, les interruptions se suivent dans l'ordre de la liste, celles à l'heure pile d'abord. Le programme n'est coupé qu'une fois.
 - Pendant un direct, aucune interruption ne passe.
 - Après une panne, une interruption en retard de plus de 3 minutes n'est pas rattrapée.
