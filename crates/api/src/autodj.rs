@@ -70,8 +70,12 @@ impl AutoDj {
     }
 
     pub fn set_planned(&self, item: Option<&Item>) {
-        let next =
-            item.map(|item| Next { title: item.title.clone(), artist: item.artist.clone(), kind: item.kind.as_str() });
+        let next = item.map(|item| Next {
+            title: item.title.clone(),
+            artist: item.artist.clone(),
+            kind: item.kind.as_str(),
+            overlap: item.mix.seconds,
+        });
         *self.planned.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = next;
     }
 }

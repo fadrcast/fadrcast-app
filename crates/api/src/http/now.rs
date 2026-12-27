@@ -47,6 +47,10 @@ pub struct Next {
     pub artist: Option<String>,
     #[cfg_attr(test, ts(type = "Category"))]
     pub kind: &'static str,
+    /// Seconds of the item on air it plays over.
+    #[serde(skip)]
+    #[cfg_attr(test, ts(skip))]
+    pub overlap: f64,
 }
 
 #[derive(Serialize)]

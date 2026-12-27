@@ -28,14 +28,16 @@ mod tokens;
 mod waveforms;
 
 use laravel::Application;
+use laravel::config::cors::{Allowed, Cors};
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::Method;
 use laravel::time::ToSpan;
 
-/// Only the interface, on the same address, calls the API.
+/// Any site may call the public API. Only the interface, on the same address, calls the rest.
 #[laravel::config::section]
-fn cors() -> laravel::config::cors::Cors {
-    laravel::config::cors::Cors { paths: Vec::new(), ..Default::default() }
+fn cors() -> Cors {
+    Cors { paths: vec!["api/v1/*".into()], methods: Allowed::Only(vec![Method::GET]), ..Default::default() }
 }
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -57,7 +59,7 @@ pub fn configure() -> ApplicationBuilder {
             app.mail().extend("smtp", async |app, _| mail::SmtpTransport::new(app.config().section::<mail::Smtp>()));
         })
         .with_routing(|routing, _| {
-            routing.routes(routes::public).web(routes::api);
+            routing.routes(routes::public).api(routes::v1).web(routes::api);
         })
         .with_middleware(|middleware, config| {
             // Read the client IP and scheme from them.

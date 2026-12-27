@@ -33,7 +33,7 @@ impl Recurrence {
     }
 
     /// Every time of a week, as minutes since Monday midnight, in no order.
-    fn times(&self) -> impl Iterator<Item = u32> {
+    pub fn times(&self) -> impl Iterator<Item = u32> {
         let offsets = self.offsets();
         self.days.iter().flat_map(move |day| {
             let first = u32::from(*day) * DAY + self.starts_at;

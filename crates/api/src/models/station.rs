@@ -4,7 +4,7 @@ use laravel::db;
 use laravel::model::{HasMany, model};
 use laravel::prelude::*;
 use laravel::time::civil::{Date, DateTime};
-use laravel::time::{Timestamp, ToSpan};
+use laravel::time::{Timestamp, ToSpan, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 /// A radio station: one stream.
@@ -121,9 +121,14 @@ impl Station {
 
     /// What the schedule plays at this time. Nothing: any music of the library.
     pub async fn programme(&self, at: i64) -> laravel::Result<Option<Programme>> {
-        let minute = self.local_minute(at);
-        if let Some(slot) = Slot::at(self.id, minute).await? {
-            let since = slot.hours().since(minute).unwrap_or(0);
+        let slot = Slot::at(self.id, self.local_minute(at)).await?;
+        self.programme_of(slot.as_ref(), at)
+    }
+
+    /// The same, when this slot is the one on air at this time.
+    pub fn programme_of(&self, slot: Option<&Slot>, at: i64) -> laravel::Result<Option<Programme>> {
+        if let Some(slot) = slot {
+            let since = slot.hours().since(self.local_minute(at)).unwrap_or(0);
             let now = self.local(at).with().second(0).build()?;
             let started = now.checked_sub(i64::from(since).minutes())?;
             return Ok(Some(Programme { clock_id: slot.clock_id, slot: Some((slot.id, started)) }));
@@ -137,9 +142,18 @@ impl Station {
 
     /// This Unix time, for whoever lives in the time zone of the station.
     pub fn local(&self, at: i64) -> DateTime {
+        self.zoned(at).datetime()
+    }
+
+    /// This Unix time in ISO 8601, with the offset of the station: `2026-01-05T10:00:00+01:00`.
+    pub fn iso(&self, at: i64) -> String {
+        self.zoned(at).strftime("%Y-%m-%dT%H:%M:%S%:z").to_string()
+    }
+
+    fn zoned(&self, at: i64) -> ZonedDateTime {
         let at = Timestamp::from_second(at).unwrap_or_default();
         // The name was checked when it was saved, unless it comes from the environment.
-        at.in_tz(&self.timezone).or_else(|_| at.in_tz("UTC")).expect("UTC always exists").datetime()
+        at.in_tz(&self.timezone).or_else(|_| at.in_tz("UTC")).expect("UTC always exists")
     }
 
     /// The Unix time at this distance, in minutes, on the clock of the station: days do not all last 24 hours.

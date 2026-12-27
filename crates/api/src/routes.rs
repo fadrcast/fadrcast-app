@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::guard;
 use crate::http::auth::{self, admins_only};
+use crate::http::public as public_api;
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
     clocks, covers, djs, engine, events, geo, history, interface, interruptions, invitations, library, now, playlists,
@@ -21,6 +22,17 @@ pub fn public(route: &mut Router) {
     route.get("/stations/{station}/cover", covers::on_air);
     // Everything else is a file or a page of the interface.
     route.fallback(interface::show);
+}
+
+/// Read-only, for the sites and applications of anyone: no session, any origin. Others rely on these answers: a change
+/// that breaks them needs a `/v2`.
+pub fn v1(route: &mut Router) {
+    let limit = Throttle::per_minute(120).bucket("v1");
+    route.prefix("/v1/stations/{station}").middleware(limit).group(|route| {
+        route.get("/now", public_api::now);
+        route.get("/history", public_api::history);
+        route.get("/schedule", public_api::schedule);
+    });
 }
 
 /// With session and protection against forged requests. Tests read the groups below in this file: each route is
