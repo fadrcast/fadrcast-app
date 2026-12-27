@@ -115,6 +115,10 @@ ends_at: number, };
  */
 export type Interruption = { id: number, station_id: number, name: string, active: boolean, 
 /**
+ * Whether the schedule of the public API shows it.
+ */
+public: boolean, 
+/**
  * From 0 (Monday) to 6 (Sunday).
  */
 days: number[], 
@@ -152,6 +156,10 @@ source: string | null, intro: string | null, outro: string | null,
  * Unix time, unless it is paused.
  */
 next_at: number | null, outlook: Outlook, id: number, station_id: number, name: string, active: boolean, 
+/**
+ * Whether the schedule of the public API shows it.
+ */
+public: boolean, 
 /**
  * From 0 (Monday) to 6 (Sunday).
  */

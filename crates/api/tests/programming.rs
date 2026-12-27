@@ -331,7 +331,7 @@ async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel
     };
     let news = json!({ "name": "News", "days": [0, 2], "starts_at": 480, "track_id": 1, "intro_id": 2 });
     post("", news.clone()).await.assert_status(201).assert_json(json!({
-        "name": "News", "active": true, "on_time": true, "count": 1, "mode": "shuffle", "position": 0,
+        "name": "News", "active": true, "public": true, "on_time": true, "count": 1, "mode": "shuffle", "position": 0,
         "source": "ad", "intro": "intro", "outro": null, "outlook": { "times": 2, "empty": 0 }
     }));
     post("", news).await.assert_invalid(&["name"]);
@@ -344,11 +344,11 @@ async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel
     created.assert_status(201).assert_json(json!({ "position": 1, "source": "Ads" }));
 
     db::query!("UPDATE tracks SET category = 'ad' WHERE id = 1").update().await?;
-    let ads = json!({ "name": "Ads", "days": [0], "starts_at": 480, "ads": true, "max_seconds": 120, "intro_id": 2 });
+    let ads = json!({ "name": "Ads", "days": [0], "starts_at": 480, "ads": true, "max_seconds": 120, "intro_id": 2, "public": false });
     let break_of = json!({ "ads": ["ad"], "duration_ms": 60_000 });
     post("/preview", ads.clone()).await.assert_ok().assert_json(json!({ "times": 1, "empty": 0, "page": break_of }));
     let created = post("", ads).await;
-    created.assert_status(201).assert_json(json!({ "ads": true, "max_seconds": 120, "source": null }));
+    created.assert_status(201).assert_json(json!({ "ads": true, "max_seconds": 120, "source": null, "public": false }));
     app.delete("/api/stations/1/interruptions/3").acting_as(&admin).await.assert_status(204);
 
     let draft = |extra: serde_json::Value| {

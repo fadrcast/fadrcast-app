@@ -198,7 +198,8 @@ pub struct Break {
     on_time: bool,
 }
 
-/// The programmes of these days, one after the other, with what interrupts them.
+/// The programmes of these days, one after the other, with what interrupts them, except what the station
+/// keeps to itself.
 pub async fn schedule(station: Station, Query(days): Query<Days>) -> laravel::Result<Json<Schedule>> {
     let Some(count) = number(days.days, 7, 7) else {
         invalid!(days => "Expected a number from 1 to 7.");
@@ -271,6 +272,7 @@ type Breaks = HashMap<u32, Vec<(Arc<Interruption>, Option<Category>)>>;
 async fn interruptions(station: &Station) -> laravel::Result<Breaks> {
     let interruptions = Interruption::query()
         .filter(Interruption::station_id.eq(station.id) & Interruption::active.eq(true))
+        .filter(Interruption::public.eq(true))
         .order_by(Interruption::on_time.desc())
         .order_by(Interruption::position.asc())
         .order_by(Interruption::id.asc())

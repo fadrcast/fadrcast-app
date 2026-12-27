@@ -16,6 +16,9 @@ pub struct Interruption {
     pub name: String,
     #[default]
     pub active: bool,
+    /// Whether the schedule of the public API shows it.
+    #[default]
+    pub public: bool,
     /// From 0 (Monday) to 6 (Sunday).
     #[cfg_attr(test, ts(type = "number[]"))]
     pub days: Json<Vec<u8>>,

@@ -26,6 +26,9 @@ pub struct NewInterruption {
     name: String,
     #[serde(default = "yes")]
     active: bool,
+    /// Whether the schedule of the public API shows it.
+    #[serde(default = "yes")]
+    public: bool,
     /// From 0 (Monday) to 6 (Sunday).
     #[validate(required, max_items(7))]
     days: Vec<u8>,
@@ -65,6 +68,9 @@ pub struct EditInterruption {
     name: String,
     #[serde(default = "yes")]
     active: bool,
+    /// Whether the schedule of the public API shows it.
+    #[serde(default = "yes")]
+    public: bool,
     #[validate(required, max_items(7))]
     days: Vec<u8>,
     #[validate(required, between(0, 1439))]

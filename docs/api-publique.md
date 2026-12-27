@@ -108,11 +108,11 @@ curl "https://radio.example.com/api/v1/stations/1/schedule?from=2026-01-05&days=
 - Un créneau est donné en entier, même s'il a commencé la veille ou finit le lendemain de la période.
 - `on_time` vaut `true` quand le programme ou l'interruption coupe le titre en cours à l'heure pile, `false` quand il attend sa fin.
 - `kind`, pour une interruption, dit ce qu'elle passe : `music`, `jingle`, `podcast` ou `ad`.
-- Seules les interruptions actives sont données.
+- Seules les interruptions actives sont données, sauf celles où **Visible dans l'API publique** est décoché.
 
 C'est le planning tel qu'il est réglé maintenant, même pour une date passée. Une interruption peut ne pas avoir lieu, par exemple pendant un direct.
 
-**Les noms des clocks et des interruptions deviennent donc publics.** Évitez d'y écrire ce qui ne regarde que l'équipe, comme le tarif d'un annonceur.
+**Les noms des clocks et des interruptions deviennent donc publics.** Évitez d'y écrire ce qui ne regarde que l'équipe, comme le tarif d'un annonceur, ou décochez **Visible dans l'API publique** dans l'interruption.
 
 ## Limites et erreurs
 

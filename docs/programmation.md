@@ -99,6 +99,7 @@ Chaque interruption a sa ligne : ce qu'elle diffuse, ses jours, et sa journée d
 | Les publicités du moment | celles qui sont dans leur période, jusqu'à la durée maximale |
 | Durée maximale des publicités | celle des publicités seules : l'intro et l'extro s'y ajoutent |
 | Intro, extro | un fichier avant, un fichier après |
+| Visible dans l'API publique | décoché, l'interruption passe toujours, mais n'est plus dans le [planning donné aux sites](api-publique.md#planning) |
 
 Exemple : chaque jour à 9 h, à la fin du titre en cours, un jingle d'intro, trois publicités, un jingle d'extro.
 

@@ -233,6 +233,10 @@ async fn the_schedule_lists_programmes_and_what_interrupts_them(app: Application
         ])
     );
     assert_eq!(monday[1]["interruptions"], json!([]));
+    // The station keeps one to itself.
+    db::table("interruptions").filter(db::raw!("name = 'Ads'")).update(values! { public: false }).await?;
+    let news = json!([{ "name": "News", "kind": "podcast", "at": at("08:00"), "on_time": true }]);
+    assert_eq!(schedule("?from=2026-01-05&days=1").await[2]["interruptions"], news);
 
     // Sunday 29 March 2026 lasts 23 hours: 2:00 does not exist, the night ends at 3:00 instead.
     db::table("stations").update(values! { clock_id: 1 }).await?;
