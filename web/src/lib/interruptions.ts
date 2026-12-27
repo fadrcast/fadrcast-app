@@ -1,20 +1,50 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Interruption, InterruptionDetails, MissReason, AdBreak, Outlook } from './api';
-import { DAYS, clock, hour } from './format';
-
-const DAY = 1440;
+import { DAY, DAYS, at, clock, hour, localTime } from './format';
 
 export const MISSED: Record<MissReason, string> = {
 	live: 'un direct était en cours',
 	empty: 'aucun fichier à diffuser'
 };
 
-/** lun., mar., à 08:00, puis toutes les 20 min jusqu’à 10:00 */
-export function when({ days, starts_at, every, until }: Interruption): string {
-	const names =
-		days.length === 7 ? 'tous les jours' : days.map((day) => DAYS[day]!.slice(0, 3).toLowerCase()).join(', ');
-	const repeat = every && until !== null ? `, puis toutes les ${every} min jusqu’à ${hour(until)}` : '';
-	return `${names} à ${hour(starts_at)}${repeat}`;
+const lower = (day: number) => DAYS[day]!.toLowerCase();
+
+/** Tous les jours, Du lundi au vendredi, Le week-end, Mardi et jeudi */
+function daysOf(chosen: number[]): string {
+	const days = [...chosen].sort();
+	const [first = 0, last = 0] = [days[0], days.at(-1)];
+	if (days.length === 7) return 'Tous les jours';
+	if (days.length === 1) return `Le ${lower(first)}`;
+	if (days.length === 2 && first === 5) return 'Le week-end';
+	if (days.length > 2 && last - first === days.length - 1) return `Du ${lower(first)} au ${lower(last)}`;
+	const names = days.map((day, index) => (index ? lower(day) : DAYS[day]!));
+	return `${names.slice(0, -1).join(', ')} et ${names.at(-1)}`;
+}
+
+/** Every time it plays from one of its days, in minutes: past 24 hours, it is on the next day. */
+export function times({ starts_at, every, until }: Interruption): number[] {
+	if (!every || until === null) return [starts_at];
+	const length = (until + DAY - starts_at) % DAY;
+	return Array.from({ length: Math.floor(length / every) + 1 }, (_, index) => starts_at + index * every);
+}
+
+/** Tous les jours, toutes les heures de 06:10 à 23:10 */
+export function when(interruption: Interruption): string {
+	const { days, every } = interruption;
+	const all = times(interruption);
+	const [first, last] = [all[0]!, all.at(-1)!];
+	if (!every || first === last) return `${daysOf(days)} à ${hour(first)}`;
+	const pace =
+		every === 60 ? 'toutes les heures' : `toutes les ${every % 60 ? `${every} min` : `${every / 60} h`}`;
+	return `${daysOf(days)}, ${pace} de ${hour(first)} à ${hour(last % DAY)}${last >= DAY ? ' le lendemain' : ''}`;
+}
+
+/** aujourd’hui 14:10, demain 07:30, samedi 10:00 */
+export function next(unix: number, now: number, timezone: string): string {
+	const ahead = (localTime(unix, timezone).day - localTime(now, timezone).day + 7) % 7;
+	// The same day of the next week is not today.
+	const near = unix - now < 2 * 86_400 ? ['aujourd’hui', 'demain'][ahead] : undefined;
+	return near ? `${near} ${at(unix, timezone)}` : at(unix, timezone, { weekday: 'long' });
 }
 
 /** intro → 3 × Publicités (dans l’ordre) → extro */
@@ -43,30 +73,4 @@ export function warning({ times, empty }: Outlook, ads: boolean): string | null 
 	return empty === times
 		? `Rien à diffuser dans les 7 prochains jours : ${reason}.`
 		: `Rien à diffuser pour ${empty} passage${empty > 1 ? 's' : ''} sur ${times} dans les 7 prochains jours : ${reason}.`;
-}
-
-/** What a day of the week shows, in minutes: a point when it happens once, a span when it repeats. */
-export type Mark = { from: number; to: number; items: InterruptionDetails[] };
-
-/** Closer than this, two marks would hide each other. */
-const CLOSE = 35;
-
-export function marks(all: InterruptionDetails[]): Mark[][] {
-	const week: Mark[][] = DAYS.map(() => []);
-	const active = all.filter((item) => item.active).sort((a, b) => a.starts_at - b.starts_at);
-	for (const item of active) {
-		const { starts_at, every, until } = item;
-		for (const day of item.days) {
-			if (every && until !== null) {
-				const end = until < starts_at ? until + DAY : until;
-				week[day]!.push({ from: starts_at, to: Math.min(end, DAY), items: [item] });
-				if (end > DAY) week[(day + 1) % 7]!.push({ from: 0, to: end - DAY, items: [item] });
-				continue;
-			}
-			const near = week[day]!.find(({ from, to }) => from === to && starts_at - from < CLOSE);
-			if (near) near.items.push(item);
-			else week[day]!.push({ from: starts_at, to: starts_at, items: [item] });
-		}
-	}
-	return week;
 }

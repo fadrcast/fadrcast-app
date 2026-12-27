@@ -17,6 +17,9 @@ export function length(milliseconds: number): string {
 	return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${two(minutes % 60)}` : `${minutes} min`;
 }
 
+/** Minutes in a day. */
+export const DAY = 1440;
+
 /** Minutes since midnight as 06:30. */
 export const hour = (minutes: number) => `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 
@@ -32,6 +35,22 @@ export function at(unix: number, timezone: string, options: Intl.DateTimeFormatO
 		minute: '2-digit',
 		...options
 	}).format(unix * 1000);
+}
+
+/** Day, from 0 (Monday), and minute at the station, not in the browser. */
+export function localTime(unix: number, timezone: string): { day: number; minute: number } {
+	const parts = new Intl.DateTimeFormat('en-GB', {
+		timeZone: timezone,
+		weekday: 'short',
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23'
+	}).formatToParts(unix * 1000);
+	const part = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+	return {
+		day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(part('weekday')),
+		minute: Number(part('hour')) * 60 + Number(part('minute'))
+	};
 }
 
 export const count = (n: number, one: string, many = `${one}s`) =>

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { DAYS, hour } from '#lib/format.ts';
+	import { DAY, DAYS, hour, localTime } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 
 	let {
@@ -13,22 +13,7 @@
 		day: Snippet<[number]>;
 	} = $props();
 
-	const DAY = 1440;
-	/** Day and minute at the station, not in the browser. */
-	const here = $derived.by(() => {
-		const parts = new Intl.DateTimeFormat('en-GB', {
-			timeZone: timezone,
-			weekday: 'short',
-			hour: '2-digit',
-			minute: '2-digit',
-			hourCycle: 'h23'
-		}).formatToParts(live.time * 1000);
-		const part = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
-		return {
-			day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(part('weekday')),
-			minute: Number(part('hour')) * 60 + Number(part('minute'))
-		};
-	});
+	const here = $derived(localTime(live.time, timezone));
 
 	let scroller = $state<HTMLElement>();
 	/** On a phone, the week is wider than the screen: open it on today. */

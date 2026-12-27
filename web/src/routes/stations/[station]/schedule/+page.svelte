@@ -9,11 +9,10 @@
 	import Form from '#lib/components/Form.svelte';
 	import ScheduleTabs from '#lib/components/ScheduleTabs.svelte';
 	import Week from '#lib/components/Week.svelte';
-	import { DAYS, hour, minutes } from '#lib/format.ts';
+	import { DAY, DAYS, hour, minutes } from '#lib/format.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import { own } from '#lib/station.svelte.ts';
 
-	const DAY = 1440;
 	/** Under this many minutes, a slot has room for one line only. */
 	const SHORT = 80;
 
