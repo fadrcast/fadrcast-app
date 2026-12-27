@@ -32,7 +32,7 @@ pub struct Interruption {
     pub playlist_id: Option<i64>,
     #[default]
     pub ads: bool,
-    /// The longest it may last with ads, intro and outro included.
+    /// The longest its ads may last, without the intro and the outro.
     pub max_seconds: Option<i64>,
     #[default]
     pub count: i64,

@@ -116,10 +116,6 @@ pub struct Draft {
     ads: bool,
     #[validate(between(10, 3600))]
     max_seconds: Option<i64>,
-    #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
-    intro_id: Option<i64>,
-    #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
-    outro_id: Option<i64>,
 }
 
 #[laravel::input]
@@ -221,10 +217,10 @@ pub async fn destroy(interruption: Interruption) -> laravel::Result<NoContent> {
 /// What the seven days to come look like, before saving.
 pub async fn preview(station: Station, Valid(input): Valid<Draft>) -> laravel::Result<Json<Outlook>> {
     let times = times(&input.days, input.starts_at, input.every, input.until)?;
-    let Draft { track_id, playlist_id, ads, max_seconds, intro_id, outro_id, .. } = input;
+    let Draft { track_id, playlist_id, ads, max_seconds, .. } = input;
     check(&times, track_id, playlist_id, ads, max_seconds)?;
     let source = match max_seconds {
-        Some(max_seconds) if ads => Source::Ads { max_seconds, around: [intro_id, outro_id] },
+        Some(max_seconds) if ads => Source::Ads { max_seconds },
         _ => Source::Files { track_id, playlist_id },
     };
     Ok(Json(outlook(&station, &times, &source).await?))

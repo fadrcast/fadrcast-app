@@ -345,7 +345,7 @@ async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel
 
     db::query!("UPDATE tracks SET category = 'ad' WHERE id = 1").update().await?;
     let ads = json!({ "name": "Ads", "days": [0], "starts_at": 480, "ads": true, "max_seconds": 120, "intro_id": 2 });
-    let break_of = json!({ "ads": ["ad"], "duration_ms": 120_000 });
+    let break_of = json!({ "ads": ["ad"], "duration_ms": 60_000 });
     post("/preview", ads.clone()).await.assert_ok().assert_json(json!({ "times": 1, "empty": 0, "page": break_of }));
     let created = post("", ads).await;
     created.assert_status(201).assert_json(json!({ "ads": true, "max_seconds": 120, "source": null }));

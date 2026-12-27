@@ -6,7 +6,7 @@ export type AdBreak = {
  */
 ads: Array<string>, 
 /**
- * Intro and outro included.
+ * Of the ads alone, without the intro and the outro.
  */
 duration_ms: number, };
 
@@ -135,7 +135,7 @@ on_time: boolean,
  */
 track_id: number | null, playlist_id: number | null, ads: boolean, 
 /**
- * The longest it may last with ads, intro and outro included.
+ * The longest its ads may last, without the intro and the outro.
  */
 max_seconds: number | null, count: number, mode: StepMode, intro_id: number | null, outro_id: number | null, 
 /**
@@ -173,7 +173,7 @@ on_time: boolean,
  */
 track_id: number | null, playlist_id: number | null, ads: boolean, 
 /**
- * The longest it may last with ads, intro and outro included.
+ * The longest its ads may last, without the intro and the outro.
  */
 max_seconds: number | null, count: number, mode: StepMode, intro_id: number | null, outro_id: number | null, 
 /**

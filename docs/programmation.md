@@ -97,11 +97,12 @@ Chaque interruption a sa ligne : ce qu'elle diffuse, ses jours, et sa journée d
 | Un fichier | toujours le même, de n'importe quelle catégorie |
 | Des fichiers d'une playlist | autant que demandé, au hasard ou dans l'ordre ; la place dans la playlist est retenue d'une fois à l'autre |
 | Les publicités du moment | celles qui sont dans leur période, jusqu'à la durée maximale |
+| Durée maximale des publicités | celle des publicités seules : l'intro et l'extro s'y ajoutent |
 | Intro, extro | un fichier avant, un fichier après |
 
 Exemple : chaque jour à 9 h, à la fin du titre en cours, un jingle d'intro, trois publicités, un jingle d'extro.
 
-- Les publicités du moment passent de la moins récemment diffusée à la plus récente, chacune une fois au plus. Celle qui dépasserait la durée maximale, intro et extro comprises, laisse sa place à une plus courte. Pour ajouter une publicité à toutes ces pages, il suffit de l'envoyer dans l'onglet **Publicités**.
+- Les publicités du moment passent de la moins récemment diffusée à la plus récente, chacune une fois au plus. Celle qui dépasserait la durée maximale laisse sa place à une plus courte. Pour ajouter une publicité à toutes ces pages, il suffit de l'envoyer dans l'onglet **Publicités**.
 - Une publicité hors de sa période ne passe pas. S'il ne reste rien à diffuser, l'intro et l'extro ne passent pas non plus. L'écran prévient quand cela arrivera dans les 7 prochains jours.
 - À la même heure, les interruptions se suivent dans l'ordre de la liste, celles à l'heure pile d'abord. Le programme n'est coupé qu'une fois.
 - Pendant un direct, aucune interruption ne passe.

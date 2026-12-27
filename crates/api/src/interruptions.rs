@@ -135,21 +135,16 @@ pub enum Source {
         track_id: Option<i64>,
         playlist_id: Option<i64>,
     },
-    /// The ads of the moment. `around`: the intro and the outro, which count in the time they have.
+    /// The ads of the moment. The intro and the outro do not count in the time they have.
     Ads {
         max_seconds: i64,
-        around: [Option<i64>; 2],
     },
 }
 
 impl Source {
     pub fn of(interruption: &Interruption) -> Self {
-        let Interruption { track_id, playlist_id, ads, max_seconds, intro_id, outro_id, .. } = *interruption;
-        if ads {
-            Self::Ads { max_seconds: max_seconds.unwrap_or(0), around: [intro_id, outro_id] }
-        } else {
-            Self::Files { track_id, playlist_id }
-        }
+        let Interruption { track_id, playlist_id, ads, max_seconds, .. } = *interruption;
+        if ads { Self::Ads { max_seconds: max_seconds.unwrap_or(0) } } else { Self::Files { track_id, playlist_id } }
     }
 }
 
@@ -182,7 +177,7 @@ pub struct Outlook {
 pub struct AdBreak {
     /// Titles of the ads.
     pub ads: Vec<String>,
-    /// Intro and outro included.
+    /// Of the ads alone, without the intro and the outro.
     pub duration_ms: i64,
 }
 
@@ -208,10 +203,8 @@ pub async fn outlook(station: &Station, times: &Recurrence, source: &Source) -> 
             let empty = local.iter().filter(is_empty).count();
             Ok(Outlook { times: local.len(), empty, ..Outlook::default() })
         }
-        Source::Ads { max_seconds, around } => {
-            let around = Track::query().filter(Track::id.is_in(around.into_iter().flatten()) & Track::is_playable());
-            let around: i64 = around.get().await?.iter().map(Track::played_ms).sum();
-            let room = max_seconds * 1000 - around;
+        Source::Ads { max_seconds } => {
+            let room = max_seconds * 1000;
             let (short, long): (Vec<_>, Vec<_>) =
                 ads(station.id).await?.into_iter().partition(|ad| ad.played_ms() <= room);
             let is_empty = |at: &&DateTime| !short.iter().any(|ad| ad.is_open(**at));
@@ -219,9 +212,10 @@ pub async fn outlook(station: &Station, times: &Recurrence, source: &Source) -> 
                 let open: Vec<_> = short.iter().filter(|ad| ad.is_open(*at)).collect();
                 let durations: Vec<_> = open.iter().map(|ad| ad.played_ms()).collect();
                 let chosen = fill(&durations, room);
-                let ads: Vec<_> = chosen.iter().map(|index| open[*index].title.clone()).collect();
-                let lasts: i64 = chosen.iter().map(|index| durations[*index]).sum();
-                AdBreak { duration_ms: if ads.is_empty() { 0 } else { around + lasts }, ads }
+                AdBreak {
+                    ads: chosen.iter().map(|index| open[*index].title.clone()).collect(),
+                    duration_ms: chosen.iter().map(|index| durations[*index]).sum(),
+                }
             });
             Ok(Outlook {
                 times: local.len(),
@@ -489,19 +483,17 @@ mod tests {
         assert_eq!(outlook(&station, &times, &files(Some(id))).await?, expected(4));
         assert_eq!(outlook(&station, &times, &files(None)).await?, expected(6));
 
-        // The ads of the moment, a minute at most with ten seconds of intro.
-        let mut intro = Track::find_or_fail(lab.track("intro", Category::Jingle).await?).await?;
-        laravel::model::update!(intro { duration_ms: 10_000 }).await?;
+        // The ads of the moment, fifty seconds at most.
         let mut long = Track::find_or_fail(lab.track("long", Category::Ad).await?).await?;
         laravel::model::update!(long { duration_ms: 50_001 }).await?;
-        let ads = |max_seconds| Source::Ads { max_seconds, around: [Some(intro.id), None] };
-        let answer = outlook(&station, &times, &ads(60)).await?;
+        let ads = |max_seconds| Source::Ads { max_seconds };
+        let answer = outlook(&station, &times, &ads(50)).await?;
         assert_eq!((answer.times, answer.empty, answer.too_long), (6, 4, vec!["long".into()]));
         let everyday = Recurrence { days: (0..7).collect(), starts_at: 600, repeat: None };
         laravel::model::update!(ad { periods: Vec::<Period>::new() }).await?;
-        let answer = outlook(&station, &everyday, &ads(60)).await?;
-        assert_eq!(answer.page, Some(AdBreak { ads: vec!["ad".into()], duration_ms: 40_000 }));
-        assert_eq!(outlook(&station, &everyday, &ads(39)).await?.empty, 7, "no room for anything");
+        let answer = outlook(&station, &everyday, &ads(50)).await?;
+        assert_eq!(answer.page, Some(AdBreak { ads: vec!["ad".into()], duration_ms: 30_000 }));
+        assert_eq!(outlook(&station, &everyday, &ads(29)).await?.empty, 7, "no room for anything");
         Ok(())
     }
 
@@ -526,13 +518,14 @@ mod tests {
             until: Some(603),
             on_time: false,
             ads: true,
-            max_seconds: Some(60),
+            // The intro does not count.
+            max_seconds: Some(55),
             intro_id: Some(intro.id),
         })
         .await?;
         lab.titles(1).await?;
         assert_eq!(lab.tick(0, false).await?, ["refresh"]);
-        // 55 seconds are left: the second one would not fit, and a shorter one takes its place.
+        // The second one would not fit in 55 seconds, and a shorter one takes its place.
         assert_eq!(lab.titles(4).await?, ["intro", "ad 1", "ad 3", "song"]);
         // Those that did not play come first now.
         assert_eq!(lab.tick(60, false).await?, ["refresh"]);

@@ -324,11 +324,8 @@ impl Planner {
         let local = station.local(at);
         let mut files = Vec::new();
         if interruption.ads {
-            let mut room = interruption.max_seconds.unwrap_or(0) * 1000;
-            for id in [interruption.intro_id, interruption.outro_id].into_iter().flatten() {
-                let around = Track::find(id).await?.filter(|track| self.is_playable(track));
-                room -= around.map_or(0, |track| track.played_ms());
-            }
+            // For the ads alone: the intro and the outro come on top.
+            let room = interruption.max_seconds.unwrap_or(0) * 1000;
             let mut ads = interruptions::ads(station.id).await?;
             ads.retain(|ad| ad.is_open(local) && self.is_playable(ad));
             // Those of another break that is about to play come last.
