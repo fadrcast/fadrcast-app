@@ -87,7 +87,7 @@ Supprimer une clock supprime ses créneaux : ils sont listés avant de confirmer
 
 Une interruption passe à une heure donnée par-dessus la clock, qui reprend ensuite où elle en était : top horaire, page de publicité, flash. Elles se règlent dans **Planning** > **Interruptions**.
 
-Chaque interruption a sa ligne : ce qu'elle diffuse, ses jours, et sa journée de 0 h à 24 h avec un trait par passage. Toutes les journées ont la même échelle : deux traits l'un sous l'autre passent à la même heure, si les jours sont les mêmes. Une répétition qui dépasse minuit continue au début de la ligne.
+Chaque interruption a sa ligne : ce qu'elle diffuse, ses jours, et sa journée de 0 h à 24 h avec un trait par passage. Survolez un trait, ou touchez-le, pour lire son heure. Toutes les journées ont la même échelle : deux traits l'un sous l'autre passent à la même heure, si les jours sont les mêmes. Une répétition qui dépasse minuit continue au début de la ligne.
 
 | Réglage | Effet |
 |---|---|

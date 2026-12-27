@@ -27,6 +27,16 @@
 
 	/** One line of the drawing at each of these minutes. */
 	const lines = (all: number[]) => all.map((minute) => `M${minute % DAY} 0V1`).join('');
+	/** The time under the pointer. */
+	let aimed = $state<{ id: number; time: number }>();
+	/** The nearest time of the drawing, when there is one close enough: a line is too thin to be aimed at. */
+	function aim(event: PointerEvent & { currentTarget: HTMLElement }, interruption: InterruptionDetails) {
+		const { left, width } = event.currentTarget.getBoundingClientRect();
+		const away = (time: number) => Math.abs(left + ((time % DAY) / DAY) * width - event.clientX);
+		const time = times(interruption).reduce((best, time) => (away(time) < away(best) ? time : best));
+		const close = away(time) <= (event.pointerType === 'mouse' ? 12 : 24);
+		aimed = close ? { id: interruption.id, time } : undefined;
+	}
 	const HOURS = Array.from({ length: 9 }, (_, index) => index * 180);
 
 	const move = (index: number, by: number) =>
@@ -38,6 +48,12 @@
 		});
 </script>
 
+<svelte:window
+	onpointerdown={(event) => {
+		if (!(event.target as Element).closest('.day')) aimed = undefined;
+	}}
+/>
+
 <section class="card" id="interruptions">
 	<ol>
 		{#each interruptions as interruption, index (interruption.id)}
@@ -47,6 +63,7 @@
 					<strong>{interruption.name}</strong>
 					{#if !interruption.active}<span class="tag">En pause</span>{/if}
 					<span class="tag">{interruption.on_time ? 'Heure pile' : 'Fin du titre'}</span>
+					{#if !interruption.public}<span class="tag">Hors API</span>{/if}
 					<p>{what(interruption)}</p>
 					{#if interruption.active && interruption.outlook.page}
 						<p class="muted">Au prochain passage : {pageOf(interruption.outlook.page)}</p>
@@ -60,11 +77,29 @@
 							<p class="muted">Prochaine : {next(interruption.next_at, live.time, timezone)}</p>
 						{/if}
 					</div>
-					<svg viewBox="0 0 {DAY} 1" preserveAspectRatio="none" aria-hidden="true">
-						<path class="grid" d={lines(HOURS.slice(1, -1))} />
-						<path class="times" d={lines(times(interruption))} />
-						<path class="now" d={lines([minute])} />
-					</svg>
+					<!-- With a finger, the time stays until something else is touched. -->
+					<div
+						class="day"
+						aria-hidden="true"
+						onpointermove={(event) => aim(event, interruption)}
+						onpointerdown={(event) => aim(event, interruption)}
+						onpointerleave={(event) => event.pointerType === 'mouse' && (aimed = undefined)}
+					>
+						<svg viewBox="0 0 {DAY} 1" preserveAspectRatio="none">
+							<path class="grid" d={lines(HOURS.slice(1, -1))} />
+							<path class="times" d={lines(times(interruption))} />
+							<path class="now" d={lines([minute])} />
+							{#if aimed?.id === interruption.id}<path class="aimed" d={lines([aimed.time])} />{/if}
+						</svg>
+						{#if aimed?.id === interruption.id}
+							<span
+								class={['tip', { long: aimed.time >= DAY }]}
+								style:--at="{((aimed.time % DAY) / DAY) * 100}%"
+							>
+								{hour(aimed.time % DAY)}{aimed.time >= DAY ? ' le lendemain' : ''}
+							</span>
+						{/if}
+					</div>
 					<div class="hours" aria-hidden="true">
 						{#each HOURS as at (at)}<span style:left="{(at / DAY) * 100}%">{hour(at)}</span>{/each}
 					</div>
@@ -103,7 +138,7 @@
 		{/each}
 	</ol>
 	<p class="muted legend">
-		Un trait par passage ; le trait orange marque l’heure actuelle.
+		Un trait par passage, son heure au survol ou au toucher ; le trait orange marque l’heure actuelle.
 		{#if interruptions.length > 1}
 			À la même heure, les interruptions se suivent dans l’ordre de la liste, celles à l’heure pile d’abord.
 		{/if}
@@ -154,9 +189,36 @@
 		height: 1.6rem;
 		/* A time at midnight is on the edge. */
 		overflow: visible;
-		margin-top: 0.4rem;
 		border-radius: 6px;
 		background: var(--sunken);
+	}
+	.day {
+		position: relative;
+		margin-top: 0.4rem;
+		/* A finger that slides along it reads the times, and still scrolls the page up and down. */
+		touch-action: pan-y;
+	}
+	/* Centred on its line, except at both ends of the day. */
+	.tip {
+		--half: 1.7rem;
+		position: absolute;
+		bottom: calc(100% + 0.3rem);
+		left: clamp(var(--half), var(--at), 100% - var(--half));
+		z-index: 1;
+		width: calc(2 * var(--half));
+		padding: 0.15rem 0;
+		border-radius: 6px;
+		background: var(--ink);
+		color: var(--surface);
+		font-size: 0.87rem;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+		white-space: nowrap;
+		transform: translateX(-50%);
+		pointer-events: none;
+	}
+	.tip.long {
+		--half: 4.2rem;
 	}
 	path {
 		fill: none;
@@ -172,6 +234,10 @@
 	}
 	.paused .times {
 		stroke: var(--ink-3);
+	}
+	.aimed {
+		stroke: var(--ink);
+		stroke-width: 7px;
 	}
 	.now {
 		stroke: var(--accent);
