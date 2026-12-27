@@ -21,7 +21,7 @@ pub use gate::{Doorman, Gate};
 pub use icecast::{IcecastClient, IcecastConfig, ListenerCheck};
 pub use liquidsoap::{LiquidsoapConfig, LiquidsoapEngine};
 pub use live::LiveDoor;
-pub use program::{Item, Kind, Mix, Program};
+pub use program::{Bed, Item, Kind, Mix, Program};
 
 /// Anything able to play a playlist continuously to a stream.
 /// Seconds the engine needs to prepare a cut on time, on top of those where the next track may play over the

@@ -2,7 +2,7 @@
 //! What the engine asks Fadrcast while it plays.
 
 use async_trait::async_trait;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Decides what goes on air. The engine asks for one item at a time, one track ahead.
 #[async_trait]
@@ -38,6 +38,21 @@ pub struct Item {
     pub tail: f64,
     /// How it starts over the end of the item chosen before it.
     pub mix: Mix,
+    /// What plays under it.
+    pub bed: Option<Bed>,
+}
+
+/// A file that plays under items, over and over. It fades in and out by itself.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Bed {
+    /// It goes on from one item to the next under the same number, and starts again under another one.
+    pub number: u64,
+    pub path: PathBuf,
+    /// Volume correction, in decibels.
+    pub gain: f64,
+    /// The part of the file that plays, as in [`Item`].
+    pub starts_at: f64,
+    pub ends_at: Option<f64>,
 }
 
 /// The start of an item over the end of the previous one, which fades out meanwhile.
@@ -99,21 +114,31 @@ impl Item {
             // Always there, so that a tag of the file never comes back when the field was emptied.
             ("artist", self.artist.clone().unwrap_or_default()),
         ];
-        if self.starts_at > 0. {
-            fields.push(("liq_cue_in", format!("{:.3}", self.starts_at)));
-        }
-        if let Some(ends_at) = self.ends_at {
-            fields.push(("liq_cue_out", format!("{ends_at:.3}")));
-        }
+        fields.extend(cues(self.starts_at, self.ends_at));
         if self.number > 0 {
             fields.push(("fadrcast_number", self.number.to_string()));
         }
         if !self.origin.is_empty() {
             fields.push(("fadrcast_origin", self.origin.clone()));
         }
-        let fields: Vec<_> = fields.into_iter().map(|(name, value)| format!("{name}={}", quoted(&value))).collect();
-        format!("annotate:{}:{}", fields.join(","), self.path.display())
+        if let Some(bed) = &self.bed {
+            let mut request = vec![("fadrcast_bed_gain", format!("{:.2} dB", bed.gain))];
+            request.extend(cues(bed.starts_at, bed.ends_at));
+            fields.push(("fadrcast_bed_number", bed.number.to_string()));
+            fields.push(("fadrcast_bed", annotated(request, &bed.path)));
+        }
+        annotated(fields, &self.path)
     }
+}
+
+fn cues(starts_at: f64, ends_at: Option<f64>) -> impl Iterator<Item = (&'static str, String)> {
+    let starts_at = (starts_at > 0.).then(|| ("liq_cue_in", format!("{starts_at:.3}")));
+    starts_at.into_iter().chain(ends_at.map(|ends_at| ("liq_cue_out", format!("{ends_at:.3}"))))
+}
+
+fn annotated(fields: Vec<(&str, String)>, path: &Path) -> String {
+    let fields: Vec<_> = fields.into_iter().map(|(name, value)| format!("{name}={}", quoted(&value))).collect();
+    format!("annotate:{}:{}", fields.join(","), path.display())
 }
 
 fn quoted(value: &str) -> String {
@@ -140,6 +165,7 @@ mod tests {
             ends_at: Some(180.5),
             tail: 2.,
             mix: Mix { seconds: 1.5, fade_in: true },
+            bed: None,
         };
         assert_eq!(
             item.to_request(),
@@ -147,5 +173,8 @@ mod tests {
         );
         item.starts_at = 0.25;
         assert!(item.to_request().contains(r#"liq_cue_in="0.250""#));
+        item.bed = Some(Bed { number: 4, path: "/a \"bed\".mp3".into(), gain: -20.5, starts_at: 1., ends_at: None });
+        let bed = r#"fadrcast_bed_number="4",fadrcast_bed="annotate:fadrcast_bed_gain=\"-20.50 dB\",liq_cue_in=\"1.000\":/a \"bed\".mp3":/music/"#;
+        assert!(item.to_request().contains(bed), "{}", item.to_request());
     }
 }

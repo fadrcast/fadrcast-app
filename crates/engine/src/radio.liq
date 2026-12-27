@@ -114,6 +114,57 @@ def transition(a, b) =
   end
 end
 radio = cross(duration=0., transition, radio)
+
+# What plays under the voices of an interruption, over and over. The tracks that want it carry the same number, and it
+# only starts, changes or stops when that number does.
+bed_number = ref("")
+bed_wanted = ref("")
+def next_bed() =
+  uri = bed_wanted()
+  if uri == "" then
+    null
+  else
+    chosen = request.create(uri)
+    if request.resolve(content_type=backup, chosen) then
+      chosen
+    else
+      # The voices go on alone.
+      request.destroy(chosen)
+      bed_wanted := ""
+      null
+    end
+  end
+end
+# Once there was nothing to play, it only asks again after the delay: a bed must last longer to start over in time.
+bed = request.dynamic(id="bed", prefetch=1, retry_delay=0.5, next_bed)
+bed_seconds = 0.5
+# From 0 to 1: read once per frame.
+bed_level = ref(0.)
+bed_rises = ref(false)
+def bed_volume() =
+  step = settings.frame.duration() / bed_seconds
+  bed_level := bed_rises() ? min(1., bed_level() + step) : max(0., bed_level() - step)
+  bed_level()
+end
+def change_bed() =
+  playing = null.defined(bed.current())
+  ready = next_bed()
+  bed.set_queue(null.defined(ready) ? [null.get(ready)] : [])
+  if playing then bed.skip() end
+  bed_rises := null.defined(ready)
+end
+radio.on_metadata(synchronous=true, fun (m) -> begin
+  if m["fadrcast_bed_number"] != bed_number() then
+    bed_number := m["fadrcast_bed_number"]
+    bed_wanted := m["fadrcast_bed"]
+    bed_rises := false
+    thread.run(delay=bed_level() > 0. ? bed_seconds : 0., change_bed)
+  end
+end)
+bed = amplify(1., override="fadrcast_bed_gain", bed)
+# Nothing of it is announced: only what plays over it is.
+bed = source.drop.metadata_track_marks(amplify(bed_volume, bed))
+radio = add(normalize=false, [radio, bed])
 {live}
 radio.on_metadata(synchronous=false, fun (m) -> report("track", m))
 radio = mksafe(radio)

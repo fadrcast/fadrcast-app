@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use fadrcast_engine::files::audio_files;
 use fadrcast_engine::icecast::{FeedEvent, MountState};
 use fadrcast_engine::{
-    Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, Item, Kind, LEAD, LiquidsoapConfig, Mix,
+    Bed, Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, Item, Kind, LEAD, LiquidsoapConfig, Mix,
 };
 use fadrcast_engine::{LiquidsoapEngine, LiveDoor, Program, Stream, TrackStarted};
 use std::path::PathBuf;
@@ -588,4 +588,96 @@ async fn a_person_takes_the_air_and_gives_it_back() {
     // The automation goes on by itself.
     next_track(&mut events).await;
     engine.stop().await.unwrap();
+}
+
+/// A song, an intro, two voices over a bed, then the same with a bed that cannot be read.
+struct Voices(PathBuf, AtomicI64);
+
+#[async_trait]
+impl Program for Voices {
+    async fn next(&self, _: Option<u64>, _: bool) -> Option<Item> {
+        let number = self.1.fetch_add(1, Ordering::SeqCst) as u64 + 1;
+        let (file, bed) = match number {
+            2 => ("intro.mp3", None),
+            3 | 4 => ("voice.mp3", Some((1, "the \"bed\".mp3"))),
+            6 => ("voice.mp3", Some((2, "broken.mp3"))),
+            7 => ("voice.mp3", Some((3, "the \"bed\".mp3"))),
+            _ => ("song.mp3", None),
+        };
+        let bed = bed.map(|(number, file)| Bed { number, path: self.0.join(file), gain: -12., ..Bed::default() });
+        Some(Item { path: self.0.join(file), number, title: file.into(), bed, ..Item::default() })
+    }
+    async fn authorize_live(&self, _: &str, _: &str) -> bool {
+        false
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn a_bed_plays_under_the_voices_only() {
+    let lab = Lab::new("bed", 18111);
+    lab.start_icecast();
+    // The bed is shorter than the voices: it starts over.
+    for (file, tone, seconds) in
+        [("song", 300, 5.), ("intro", 500, 3.), ("voice", 1000, 4.), ("the \\\"bed\\\"", 3000, 2.5)]
+    {
+        let file = format!("{}/{file}.mp3", lab.config.media.display());
+        sh(&format!("ffmpeg -v error -y -f lavfi -i sine={tone}:duration={seconds} -metadata title=Bed \"{file}\""));
+    }
+    std::fs::write(lab.config.media.join("broken.mp3"), "not music").unwrap();
+    let engine =
+        LiquidsoapEngine::new(lab.config.clone(), Arc::new(Voices(lab.config.media.clone(), AtomicI64::new(0))));
+    let mut events = engine.events();
+    engine.start(lab.stream()).await.unwrap();
+    let mut listener = lab.listen(35, "bed", "203.0.113.9");
+    let mut titles = Vec::new();
+    while titles.len() < 8 {
+        titles.push(next_track(&mut events).await.title);
+    }
+    assert_eq!(
+        titles,
+        ["song", "intro", "voice", "voice", "song", "voice", "voice", "song"].map(|title| format!("{title}.mp3")),
+        "the bed is never announced"
+    );
+    listener.wait().unwrap();
+    engine.stop().await.unwrap();
+
+    // How loud each tone is, twice a second.
+    let level = |tone: u32| -> Vec<f64> {
+        let filters = format!(
+            "aresample=44100,bandpass=f={tone}:width_type=h:w=60,bandpass=f={tone}:width_type=h:w=60,\
+             asetnsamples=22050,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-"
+        );
+        let file = lab.folder.join("bed.mp3");
+        let lines = sh(&format!("ffmpeg -v error -i {} -af '{filters}' -f null -", file.display()));
+        lines
+            .lines()
+            .filter_map(|line| line.split_once("RMS_level="))
+            .map(|(_, level)| level.parse().unwrap())
+            .collect()
+    };
+    let (voice, bed) = (level(1000), level(3000));
+    println!("voice {voice:.0?}\nbed   {bed:.0?}");
+    let spoken: Vec<_> =
+        (1..voice.len() - 1).filter(|at| voice[at - 1..=at + 1].iter().all(|level| *level > -30.)).collect();
+    // Two voices in a row, a song, the voice without its bed, and the last one.
+    let mut runs: Vec<Vec<usize>> = Vec::new();
+    for at in spoken {
+        match runs.last_mut() {
+            Some(run) if run.last() == Some(&(at - 1)) => run.push(at),
+            _ => runs.push(vec![at]),
+        }
+    }
+    assert_eq!(runs.len(), 2, "{runs:?}");
+    let (first, second) = (&runs[0], &runs[1]);
+    let loud = first.iter().map(|at| bed[*at]).fold(f64::INFINITY, f64::min);
+    assert!(loud > voice[first[2]] - 15., "it never stops, from one voice to the next and when it starts over");
+    assert!(bed[second[2]] < loud - 20., "a voice whose bed cannot be read goes on alone");
+    assert!(bed[second[second.len() - 2]] > loud - 2., "the next bed plays");
+    // It fades out over the half second that follows the last voice.
+    let silent = (1..bed.len())
+        .filter(|at| voice[at - 1] < -45. && voice[*at] < -45.)
+        .map(|at| bed[at])
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(silent < loud - 10., "nothing of it is left under the songs and the intro");
 }
