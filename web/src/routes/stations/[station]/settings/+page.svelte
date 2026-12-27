@@ -21,13 +21,14 @@
 
 	const timezones = Intl.supportedValuesOf('timeZone');
 
-	const views = { station: 'Station', broadcast: 'Diffusion', countries: 'Pays', djs: 'DJ' };
+	const views = { station: 'Station', broadcast: 'Diffusion', countries: 'Pays', djs: 'DJ', api: 'API' };
 	const view = $derived.by<keyof typeof views>(() => {
 		const asked = page.url.searchParams.get('view') as keyof typeof views;
 		return asked in views ? asked : 'station';
 	});
 
 	let station = $state<StationDetails>();
+	const api = $derived(`${location.origin}/api/v1/stations/${station?.id}`);
 	let clocks = $state<ClockDetails[]>([]);
 	let djs = $state<Dj[]>([]);
 	type NewDj = { id: number | null; name: string; username: string; password: string; enabled: boolean };
@@ -249,6 +250,36 @@
 						</div>
 					{/each}
 				</div>
+			</section>
+		{:else if view === 'api'}
+			<section class="card addresses">
+				<h2>API publique</h2>
+				<p class="muted">
+					Pour afficher la station sur un site ou dans une application. Ces adresses répondent en JSON, sans
+					compte ni clé, jusqu’à 120 requêtes par minute et par visiteur.
+				</p>
+				<Copy
+					label="Titre en cours"
+					value="{api}/now"
+					hint="Avec sa pochette et l’heure prévue du suivant."
+					open
+				/>
+				<Copy
+					label="Derniers titres"
+					value="{api}/history"
+					hint="Sans jingles ni publicités. Options : ?limit=10 (100 au plus, 20 par défaut), from et to pour une période."
+					open
+				/>
+				<Copy
+					label="Planning"
+					value="{api}/schedule"
+					hint="Les programmes et leurs interruptions, sur 7 jours. Options : ?from=2026-01-05 pour le premier jour, days pour le nombre de jours (7 au plus)."
+					open
+				/>
+				<p class="muted">
+					Les noms des clocks et des interruptions sont visibles dans le planning : n’y écris rien de
+					confidentiel.
+				</p>
 			</section>
 		{/if}
 		<!-- Always there: the countries being chosen stay when the tab changes. -->
