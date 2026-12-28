@@ -153,7 +153,8 @@ Plat. Une bordure fine et un fond un peu plus clair séparent les cartes de la p
 
 - **Bouton** : `.button`, puis `--primary`, `--danger` (ouvre une suppression), `--destroy` (la confirme), `--quiet` (secondaire), `--icon` (icône seule, avec `aria-label` et `title`).
 - **Icônes** : Lucide, importées une par une (`@lucide/svelte/icons/plus`), avec `aria-hidden="true"`. Seules pour les actions répétées dans une liste, avec un mot ailleurs.
-- **Formulaire** : `Form` et `Field`. L'erreur est sous le champ, qui prend le focus. Dans un dialogue : action principale à droite, « Annuler » à côté, « Supprimer » à gauche. Cette ligne reste visible quand le dialogue défile. Un formulaire long prend un dialogue large à deux colonnes (`wide`), une seule sous 48 rem.
+- **Formulaire** : `Form` et `Field`. L'erreur est sous le champ, qui prend le focus. Dans un dialogue : action principale à droite, « Annuler » à côté, « Supprimer » à gauche. Cette ligne reste visible quand le dialogue défile. Un formulaire long a sa page, comme une clock ou une interruption : « Enregistrer » dans l’en-tête, « Non enregistrée » à côté tant qu’il le faut, une question avant de quitter.
+- **Fichier de la bibliothèque** : `TrackPicker`. Le fichier choisi s’écoute sur place ; `TrackList` ouvre la bibliothèque dans un dialogue, avec recherche, catégories et écoute.
 - **Suppression** : `Confirm`, qui nomme ce qui disparaît et ce qui l'utilise.
 - **Liste** : `.table` pour comparer des colonnes, `.lines` pour des éléments simples, `Pager` au-delà d'une page.
 - **Liste vide** : `.empty`, une phrase qui dit quoi faire.

@@ -100,7 +100,7 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `GET`, `POST /slots` | planning ; ajouter un créneau : `clock_id`, `days`, `starts_at`, `ends_at`, `on_time` |
 | `PUT`, `DELETE /slots/{id}` | un créneau |
 | `GET`, `POST /interruptions` | interruptions ; en créer une, voir plus bas |
-| `PUT`, `DELETE /interruptions/{id}` | une interruption |
+| `GET`, `PUT`, `DELETE /interruptions/{id}` | une interruption |
 | `PUT /interruptions/order` | leur ordre à la même heure : `ids` |
 | `POST /interruptions/preview` | passages des 7 prochains jours, combien n'auraient rien à diffuser et, avec `ads`, ce qui passerait au prochain |
 | `GET /interruptions/missed` | les 50 dernières non diffusées ; `reason` vaut `live` ou `empty` |
@@ -116,7 +116,7 @@ Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les p
 
 Une étape de clock contient `playlist_id`, `count` et `mode` (`shuffle` ou `sequential`).
 
-Une interruption contient `name`, `active`, `days`, `starts_at`, `on_time` (`true` : coupe le titre en cours), soit `track_id`, soit `playlist_id` avec `count` et `mode`, soit `ads` (`true`) avec `max_seconds` (10 à 3600, sans compter l'intro ni l'extro), et au besoin `every` avec `until`, `intro_id`, `outro_id`, `bed_id` (fond sonore) avec `bed_below` (6 à 40 dB sous les voix, 18 par défaut) et `bed_around` (`true` : aussi sous l'intro et l'extro). `public` vaut `true` par défaut ; `false` la retire du planning de l'[API publique](api-publique.md#planning).
+Une interruption contient `name`, `active`, `days`, `starts_at`, `on_time` (`true` : coupe le titre en cours), soit `track_id`, soit `playlist_id` avec `count` et `mode`, soit `ads` (`true`) avec `max_seconds` (10 à 3600, sans compter l'intro ni l'extro), et au besoin `every` avec `until`, `intro_id`, `outro_id`, `bed_id` (fond sonore) avec `bed_below` (6 à 40 dB sous les voix, par défaut celui de la station), `bed_ahead` (0 à 30 secondes où il joue seul avant le contenu) et `bed_around` (`true` : aussi sous l'intro et l'extro). `public` vaut `true` par défaut ; `false` la retire du planning de l'[API publique](api-publique.md#planning).
 
 Dans un créneau ou une période, `days` va de 0 (lundi) à 6 (dimanche), et les heures se comptent en minutes depuis minuit.
 

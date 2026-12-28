@@ -85,7 +85,7 @@ Supprimer une clock supprime ses créneaux : ils sont listés avant de confirmer
 
 ## Interruptions
 
-Une interruption passe à une heure donnée par-dessus la clock, qui reprend ensuite où elle en était : top horaire, page de publicité, flash. Elles se règlent dans **Planning** > **Interruptions**.
+Une interruption passe à une heure donnée par-dessus la clock, qui reprend ensuite où elle en était : top horaire, page de publicité, flash. Elles se règlent dans **Planning** > **Interruptions**, chacune sur sa page. À droite, **Déroulé** montre ce qui sera entendu et dans quel ordre.
 
 Chaque interruption a sa ligne : ce qu'elle diffuse, ses jours, et sa journée de 0 h à 24 h avec un trait par passage. Survolez un trait, ou touchez-le, pour lire son heure. Toutes les journées ont la même échelle : deux traits l'un sous l'autre passent à la même heure, si les jours sont les mêmes. Une répétition qui dépasse minuit continue au début de la ligne.
 
@@ -100,7 +100,8 @@ Chaque interruption a sa ligne : ce qu'elle diffuse, ses jours, et sa journée d
 | Durée maximale des publicités | celle des publicités seules : l'intro et l'extro s'y ajoutent |
 | Intro, extro | un fichier avant, un fichier après |
 | Fond sonore | un fichier joué en boucle sous les voix, d'un fichier de l'interruption au suivant sans s'arrêter |
-| Volume du fond | de 6 à 40 décibels sous les voix, 18 au départ ; plus le nombre est grand, plus le fond est discret |
+| Volume du fond | de 6 à 40 décibels sous les voix ; plus le nombre est grand, plus le fond est discret. Il part du volume réglé pour la station |
+| Avance du fond | de 0 à 30 secondes où le fond joue seul, avant que le contenu commence |
 | Aussi sous l'intro et l'extro | décoché, le fond commence après l'intro et s'arrête avant l'extro |
 | Visible dans l'API publique | décoché, l'interruption passe toujours, mais n'est plus dans le [planning donné aux sites](api-publique.md#planning) |
 
@@ -109,6 +110,8 @@ Exemple : chaque jour à 9 h, à la fin du titre en cours, un jingle d'intro, tr
 - Les publicités du moment passent de la moins récemment diffusée à la plus récente, chacune une fois au plus. Celle qui dépasserait la durée maximale laisse sa place à une plus courte. Pour ajouter une publicité à toutes ces pages, il suffit de l'envoyer dans l'onglet **Publicités**.
 - Une publicité hors de sa période ne passe pas. S'il ne reste rien à diffuser, l'intro et l'extro ne passent pas non plus. L'écran prévient quand cela arrivera dans les 7 prochains jours.
 - Le fond sonore convient aux voix seules : flash, météo, chronique. Sous un fichier qui a déjà sa musique, les deux se mélangent. Il repart du début à chaque passage, entre et sort en une demi-seconde, et n'apparaît ni à l'antenne ni dans l'historique. Si son fichier est illisible, les voix passent seules.
+- Avec une avance, c'est le fond qui part à l'heure choisie, et le contenu ensuite. Si le fond passe aussi sous l'intro, l'avance se place avant l'intro ; sinon, entre l'intro et le contenu.
+- Le volume de départ du fond se règle dans **Réglages** > **Diffusion**, 18 décibels sous les voix à l'installation. Le changer ne touche pas aux interruptions existantes, sauf en cochant **Appliquer aussi aux interruptions existantes**.
 - Le volume du fond est juste quand **Même volume pour tous les morceaux** est coché dans les réglages. Sinon, il part du volume d'origine de chaque fichier.
 - À la même heure, les interruptions se suivent dans l'ordre de la liste, celles à l'heure pile d'abord. Le programme n'est coupé qu'une fois.
 - Pendant un direct, aucune interruption ne passe.
