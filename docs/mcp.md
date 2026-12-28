@@ -21,7 +21,7 @@ L'adresse est celle de l'interface suivie de `/mcp`, et la clé passe dans l'en-
 claude mcp add --transport http fadrcast https://radio.example.com/mcp --header "Authorization: Bearer fdr_…"
 ```
 
-Si l'assistant tourne sur le serveur de la radio, utilisez l'adresse locale (`http://127.0.0.1:8080/mcp` avec Docker). Un assistant en ligne, comme claude.ai, se connecte depuis les serveurs de son fournisseur : l'adresse doit lui être accessible, en HTTPS. L'authentification OAuth n'existe pas.
+Prenez l'adresse publique même si l'assistant tourne sur le serveur de la radio : quand `APP_URL` est réglé, l'adresse locale (`127.0.0.1`) répond « 400 Bad Request ». Un assistant en ligne, comme claude.ai, se connecte depuis les serveurs de son fournisseur : l'adresse doit lui être accessible, en HTTPS. L'authentification OAuth n'existe pas.
 
 ## Ce que l'assistant peut faire
 
