@@ -12,6 +12,7 @@
 		<span class="page">Page {number.toLocaleString('fr-FR')} sur {last.toLocaleString('fr-FR')}</span>
 		<button
 			class="button button--icon"
+			type="button"
 			disabled={number <= 1}
 			onclick={() => number--}
 			aria-label="Page précédente"
@@ -21,6 +22,7 @@
 		</button>
 		<button
 			class="button button--icon"
+			type="button"
 			disabled={number >= last}
 			onclick={() => number++}
 			aria-label="Page suivante"

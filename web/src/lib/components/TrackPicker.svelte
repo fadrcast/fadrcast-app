@@ -1,95 +1,142 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import type { Track } from '#lib/api.ts';
-	import { get, type Page } from '#lib/client.ts';
-	import { ALL_CATEGORIES, CATEGORIES, named } from '#lib/format.ts';
-	import { own } from '#lib/station.svelte.ts';
-	import { attempt } from '#lib/toast.svelte.ts';
+	import Pause from '@lucide/svelte/icons/pause';
+	import Play from '@lucide/svelte/icons/play';
+	import X from '@lucide/svelte/icons/x';
+	import type { Category, Track } from '#lib/api.ts';
+	import { clock, kind, playable } from '#lib/format.ts';
+	import { listening } from '#lib/listening.svelte.ts';
+	import TrackList from './TrackList.svelte';
 
 	let {
 		label,
 		value = $bindable(),
-		title,
+		category,
 		optional = false,
+		hint,
 		error
 	}: {
 		label: string;
-		value: number | null;
-		/** Of the track chosen so far. */
-		title: string | null;
+		value: Track | null;
+		/** The files it opens on. */
+		category: Category;
 		optional?: boolean;
+		hint?: string;
 		error?: string;
 	} = $props();
 
-	// svelte-ignore state_referenced_locally
-	let chosen = $state(title);
-	// svelte-ignore state_referenced_locally
-	let open = $state(value === null && !optional);
-	let search = $state('');
-	let found = $state<Track[]>([]);
+	let open = $state(false);
 	const id = $props.id();
-
-	$effect(() => {
-		if (!open) return;
-		const query = new URLSearchParams({ state: 'playable', per_page: '100', search: search.trim() });
-		const timer = setTimeout(
-			() => attempt(async () => (found = (await get<Page<Track>>(own(`/tracks?${query}`))).data)),
-			search ? 200 : 0
-		);
-		return () => clearTimeout(timer);
-	});
-	const groups = $derived(
-		ALL_CATEGORIES.map((category) => ({
-			name: CATEGORIES[category].name,
-			tracks: found.filter((track) => track.category === category)
-		})).filter(({ tracks }) => tracks.length)
-	);
-
-	function choose(event: Event & { currentTarget: HTMLSelectElement }) {
-		const track = found.find((track) => track.id === Number(event.currentTarget.value));
-		if (!track) return;
-		value = track.id;
-		chosen = named(track);
-	}
+	const heard = $derived(!!value && listening.track?.id === value.id && listening.playing);
 </script>
 
-<div class="field" role="group" aria-labelledby="{id}-label">
+<div
+	class="field"
+	role="group"
+	aria-labelledby="{id}-label"
+	aria-describedby={error || hint ? `${id}-help` : null}
+>
 	<span id="{id}-label">{label}</span>
-	{#if value !== null || !open}
-		<div class="row">
-			{#if value !== null}<strong>{chosen ?? 'Fichier supprimé'}</strong>{/if}
-			<button class="button" type="button" onclick={() => (open = !open)}>
-				{open ? 'Fermer' : value === null ? 'Choisir un fichier' : 'Changer'}
+	{#if value}
+		{const track = $derived(value)}
+		<div class="chosen">
+			<button
+				class={['button button--quiet button--icon', { heard }]}
+				type="button"
+				disabled={!playable(track)}
+				onclick={() => listening.file(track)}
+				aria-label="{heard ? 'Mettre en pause' : 'Écouter'} {track.title}"
+				title={heard ? 'Mettre en pause' : 'Écouter'}
+			>
+				{#if heard}<Pause aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
 			</button>
-			{#if optional && value !== null}
-				<button class="button button--quiet" type="button" onclick={() => ((value = null), (open = false))}>
-					Retirer
+			<span class="name">
+				<strong>{track.title}</strong>
+				<small>
+					{#if track.missing}<span class="tag tag--bad">Absent</span>
+					{:else if track.error}<span class="tag tag--bad">Illisible</span>{/if}
+					{[track.artist, kind(track.category), clock(track.duration_ms / 1000)].filter(Boolean).join(' · ')}
+				</small>
+			</span>
+			<button class="button" type="button" onclick={() => (open = true)} aria-label="Changer : {label}">
+				Changer
+			</button>
+			{#if optional}
+				<button
+					class="button button--quiet button--icon"
+					type="button"
+					onclick={() => (value = null)}
+					aria-label="Retirer : {label}"
+					title="Retirer"
+				>
+					<X aria-hidden="true" />
 				</button>
 			{/if}
 		</div>
+	{:else}
+		<button
+			class="button choose"
+			type="button"
+			data-invalid={error ? '' : undefined}
+			onclick={() => (open = true)}
+			aria-label="Choisir un fichier : {label}"
+		>
+			Choisir un fichier
+		</button>
 	{/if}
-	{#if open}
-		<input class="input" type="search" placeholder="Chercher dans la bibliothèque" bind:value={search} />
-		<select class="input" size="6" aria-label="Fichiers trouvés" onchange={choose}>
-			{#each groups as group (group.name)}
-				<optgroup label={group.name}>
-					{#each group.tracks as track (track.id)}
-						<option value={track.id} selected={track.id === value}>{named(track)}</option>
-					{/each}
-				</optgroup>
-			{:else}
-				<option disabled>Aucun fichier trouvé</option>
-			{/each}
-		</select>
-	{/if}
-	{#if error}<span class="error">{error}</span>{/if}
+	{#if error}<span class="error" id="{id}-help" role="alert">{error}</span>
+	{:else if hint}<small id="{id}-help">{hint}</small>{/if}
 </div>
 
+{#if open}
+	<TrackList
+		title={label.replace(/ \(.*\)$/, '')}
+		category={value?.category ?? category}
+		chosen={value?.id}
+		onclose={() => (open = false)}
+		onchoose={(track) => {
+			value = track;
+			open = false;
+		}}
+	/>
+{/if}
+
 <style>
+	.chosen {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.35rem;
+		border: 1px solid var(--line-strong);
+		border-radius: 8px;
+	}
+	.name {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+		line-height: 1.35;
+	}
+	.name > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	strong {
 		font-weight: 550;
 	}
-	select {
-		height: auto;
+	.name small {
+		font-size: 0.87rem;
+	}
+	.chosen .button {
+		flex: none;
+	}
+	.heard {
+		color: var(--accent) !important;
+	}
+	.choose {
+		justify-self: start;
+	}
+	.choose[data-invalid] {
+		border-color: var(--critical);
 	}
 </style>

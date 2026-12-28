@@ -14,12 +14,10 @@
 	let {
 		interruptions,
 		timezone,
-		onedit,
 		onchange
 	}: {
 		interruptions: InterruptionDetails[];
 		timezone: string;
-		onedit: (interruption: InterruptionDetails) => void;
 		onchange: () => void;
 	} = $props();
 
@@ -125,14 +123,14 @@
 							<ArrowDown aria-hidden="true" />
 						</button>
 					{/if}
-					<button
+					<a
 						class="button button--quiet button--icon"
-						onclick={() => onedit(interruption)}
+						href={own(`/schedule/interruptions/${interruption.id}`)}
 						aria-label="Modifier « {interruption.name} »"
 						title="Modifier"
 					>
 						<Pencil aria-hidden="true" />
-					</button>
+					</a>
 				</div>
 			</li>
 		{/each}

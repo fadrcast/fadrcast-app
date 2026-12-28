@@ -4,13 +4,10 @@
 	import { setContext, type Snippet } from 'svelte';
 	let {
 		title,
-		wide = false,
 		onclose,
 		children
 	}: {
 		title: string;
-		/** Room for two columns, see `.columns`. */
-		wide?: boolean;
 		onclose: () => void;
 		children: Snippet;
 	} = $props();
@@ -23,7 +20,7 @@
 	}
 </script>
 
-<dialog class={{ wide }} {@attach open} {onclose} aria-label={title}>
+<dialog {@attach open} {onclose} aria-label={title}>
 	<div class="head">
 		<h2>{title}</h2>
 		<button
@@ -52,12 +49,6 @@
 		overscroll-behavior: contain;
 		/* A field that takes the focus is not under the title, nor under the buttons. */
 		scroll-padding-block: 4rem 5rem;
-	}
-	/* Two columns of 24rem. Under 48rem of screen they are one, and so is this. */
-	@media (min-width: 48rem) {
-		.wide {
-			width: min(calc(52.4rem + 2px), calc(100vw - 2rem));
-		}
 	}
 	dialog::backdrop {
 		background: rgb(0 0 0 / 0.45);

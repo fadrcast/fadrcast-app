@@ -61,7 +61,7 @@ const patterns: [RegExp, (...parts: string[]) => string][] = [
 	[/valid email/, () => 'Cette adresse e-mail n’est pas valable.'],
 	[/must be at least (\d+) characters/, (n) => `Au moins ${n} caractères.`],
 	[/must not be (?:greater|longer) than (\d+) characters/, (n) => `Au plus ${n} caractères.`],
-	[/must be between ([\d.]+) and ([\d.]+)/, (a, b) => `Entre ${a} et ${b}.`],
+	[/must be between ([\d.]+) and (\d+(?:\.\d+)?)/, (a, b) => `Entre ${a} et ${b}.`],
 	[/only contain letters, numbers, dashes/, () => 'Lettres, chiffres, tirets et tirets bas seulement.'],
 	[/^The selected .+ is invalid\.$/, () => 'Ce choix n’existe plus.'],
 	[/^It overlaps a slot of the clock (.+)\.$/, (name) => `Ce créneau en chevauche un autre : « ${name} ».`],
