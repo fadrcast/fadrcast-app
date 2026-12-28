@@ -16,6 +16,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import GeoBlocking from '#lib/components/GeoBlocking.svelte';
+	import { countries } from '#lib/countries.ts';
 	import { at } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { current, own, reload } from '#lib/station.svelte.ts';
@@ -64,9 +65,15 @@
 
 	/** Each tab sends its own fields: what is being edited in the other one stays. */
 	async function saveStation() {
-		const { name, timezone } = station!;
-		const saved = await call<StationDetails>('PATCH', own(''), { name, timezone });
-		Object.assign(station!, { name: saved.name, timezone: saved.timezone });
+		const { name, timezone, directory } = station!;
+		const { website, genres, country, languages } = directory;
+		const body = { name, timezone, website, genres, country, languages };
+		const saved = await call<StationDetails>('PATCH', own(''), body);
+		Object.assign(station!, {
+			name: saved.name,
+			timezone: saved.timezone,
+			directory: saved.directory
+		});
 		await reload();
 		toast('Réglages enregistrés.');
 	}
@@ -78,7 +85,8 @@
 		const saved = await call<StationDetails>('PATCH', own(''), body);
 		applied = false;
 		if (apply_bed) interruptions = await get<InterruptionDetails[]>(own('/interruptions'));
-		station = { ...saved, name: station!.name, timezone: station!.timezone };
+		const { name, timezone, directory } = station!;
+		station = { ...saved, name, timezone, directory };
 		await reload();
 		toast('Réglages enregistrés. Ils s’appliquent au prochain morceau.');
 	}
@@ -141,6 +149,37 @@
 								<datalist id="timezones">
 									{#each timezones as zone (zone)}<option value={zone}></option>{/each}
 								</datalist>
+								<Field
+									label="Site web"
+									type="url"
+									placeholder="https://"
+									bind:value={station.directory.website}
+									error={errors.website}
+								/>
+								<Field
+									label="Genres"
+									bind:value={station.directory.genres}
+									error={errors.genres}
+									hint="Séparés par des virgules : lofi,chill"
+								/>
+								<label class="field">
+									<span>Pays</span>
+									<select class="input" bind:value={station.directory.country}>
+										<option value="">Non précisé</option>
+										{#each countries as { code, name } (code)}
+											<option value={code}>{name}</option>
+										{/each}
+									</select>
+									{#if errors.country}
+										<span class="error" role="alert">{errors.country}</span>
+									{/if}
+								</label>
+								<Field
+									label="Langues"
+									bind:value={station.directory.languages}
+									error={errors.languages}
+									hint="Codes séparés par des virgules : fr,en"
+								/>
 							</div>
 						{/if}
 					{/snippet}
@@ -152,7 +191,7 @@
 				<CoverEditor
 					bind:cover={station.cover}
 					url={own('/cover')}
-					hint="Elle s’affiche pour les fichiers sans pochette, et pendant les directs."
+					hint="Elle s’affiche pour les fichiers sans pochette et pendant les directs, et sert de logo dans les annuaires. Carrée, de préférence."
 				/>
 			</section>
 

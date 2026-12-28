@@ -20,6 +20,7 @@ pub fn public(route: &mut Router) {
     route.get("/health/stream/{station}", guard::station_health);
     route.get("/covers/{name}", covers::show);
     route.get("/stations/{station}/cover", covers::on_air);
+    route.get("/stations/{station}/logo.jpg", covers::logo);
     // Everything else is a file or a page of the interface.
     route.fallback(interface::show);
 }

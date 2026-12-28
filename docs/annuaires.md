@@ -4,20 +4,22 @@
 
 ## Décrire une station
 
-Dans **Réglages**, onglet **Annuaires**, choisissez ce que le flux annonce :
+Dans **Réglages**, onglet **Station** : remplissez le site web, les genres, le pays et les langues. Le logo est l'image de la carte **Image** du même onglet, servie à une adresse fixe (`/stations/<numéro>/logo.jpg`) : la remplacer ne change pas l'adresse.
+
+Puis, dans l'onglet **Annuaires**, choisissez ce que le flux annonce :
 
 - **Rien de plus que le nom de la station** (par défaut) ;
-- **La description de la station** : site web, logo, genres, pays, langues ;
+- **La description de la station** : celle de l'onglet Station ;
 - **Une demande de ne pas être référencée** : l'annuaire la retire, normalement sous deux jours.
 
-Puis **arrêtez et relancez la station** : le flux annonce sa description au moment où il passe à l'antenne.
+Enfin, **arrêtez et relancez la station** : le flux annonce sa description au moment où il passe à l'antenne. Il faut le refaire après avoir changé la description, ou ajouté ou retiré l'image.
 
 La première fois, ajoutez l'adresse du flux sur radio-browser.info (l'onglet la donne). Fadrcast n'envoie rien à l'annuaire de lui-même : ce sont ses serveurs qui viennent lire le flux, environ une fois par jour.
 
 ## Ce qui est nécessaire
 
 - Une adresse de flux publique : `STREAM_URL` (voir [HTTPS](https.md)). Si l'accès est restreint (mot de passe, liste d'adresses IP, pare-feu), l'annuaire ne peut pas lire le flux et la station y apparaît hors service.
-- Le logo doit être une image lisible sans mot de passe, hébergée où vous voulez.
+- Pour le logo, l'adresse de l'interface (`APP_URL`) doit être publique elle aussi, au moins pour `/stations/<numéro>/logo.jpg`.
 - Avec un [blocage par pays](pays.md), les serveurs de l'annuaire doivent se trouver dans un pays autorisé, sinon ils reçoivent le message destiné aux auditeurs bloqués.
 
 Les vérifications de l'annuaire (`stream-check`) ne sont pas comptées dans l'audience.

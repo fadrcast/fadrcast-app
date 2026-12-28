@@ -17,7 +17,8 @@ pub enum Listing {
     Hidden,
 }
 
-/// What the stream of a station tells radio-browser.info, in its HTTP headers. Empty fields are not said.
+/// What a station says about itself, and whether its stream tells radio-browser.info in its HTTP headers. Empty
+/// fields are not said.
 /// <https://www.radio-browser.info/owners>
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -31,12 +32,12 @@ pub struct Directory {
     pub country: String,
     /// ISO 639 codes, separated by commas.
     pub languages: String,
-    pub logo: String,
 }
 
 impl Directory {
-    /// `public_url`: the address of the stream, when people outside can reach it.
-    pub fn describe(&self, stream: &mut Stream, public_url: Option<String>) {
+    /// `public_url` and `logo`: the addresses of the stream and of the image of the station, when people outside can
+    /// reach them.
+    pub fn describe(&self, stream: &mut Stream, public_url: Option<String>, logo: Option<String>) {
         let mut header = |name: &str, value: &str| {
             if !value.is_empty() {
                 stream.headers.push((name.to_owned(), value.to_owned()));
@@ -55,7 +56,7 @@ impl Directory {
         header("icy-index-metadata", "1");
         header("icy-country-code", &self.country);
         header("icy-language-codes", &self.languages);
-        header("icy-logo", &self.logo);
+        header("icy-logo", &logo.unwrap_or_default());
         header("icy-main-stream-url", &public_url.unwrap_or_default());
         stream.genre.clone_from(&self.genres);
         stream.website.clone_from(&self.website);

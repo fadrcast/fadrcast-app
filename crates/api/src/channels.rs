@@ -2,7 +2,7 @@
 //! One engine, one program and one library for each station.
 
 use crate::autodj::AutoDj;
-use crate::config::Radio;
+use crate::config::{Radio, is_public};
 use crate::library::Library;
 use crate::models::{Category, Station, Track};
 use crate::radio::Pulse;
@@ -185,7 +185,11 @@ impl Channels {
             let mut stream = Stream { mount, name, live_mount: self.live_mount(station), backup, ..Stream::default() };
             if let Some(directory) = &station.directory {
                 let public_url = laravel::config().section::<Radio>().public_stream_url(&station.mount);
-                directory.0.describe(&mut stream, public_url);
+                let url = &laravel::config().app.url;
+                // Sent only when there is an image: the address itself never changes.
+                let logo = (station.cover.is_some() && is_public(url))
+                    .then(|| format!("{}/stations/{}/logo.jpg", url.trim_end_matches('/'), station.id));
+                directory.0.describe(&mut stream, public_url, logo);
             }
             channel.engine.start(stream).await
         }

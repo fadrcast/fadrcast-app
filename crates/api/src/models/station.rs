@@ -51,7 +51,7 @@ pub struct Station {
     /// Where its clock is.
     #[serde(skip)]
     pub round: Option<db::Json<Round>>,
-    /// What its stream tells directories.
+    /// What it says about itself to directories, and whether it does.
     #[serde(skip)]
     pub directory: Option<db::Json<Directory>>,
     /// Older listenings are deleted, or about to be: only their figures remain.
@@ -113,6 +113,10 @@ pub struct Round {
 }
 
 impl Station {
+    pub fn description(&self) -> Directory {
+        self.directory.as_ref().map(|directory| directory.0.clone()).unwrap_or_default()
+    }
+
     /// Whether someone in this country may listen. An unknown country is let in: a local network, or an address the
     /// database does not know.
     pub fn lets_in(&self, country: Option<&str>) -> bool {

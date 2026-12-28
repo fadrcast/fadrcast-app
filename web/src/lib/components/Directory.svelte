@@ -3,9 +3,7 @@
 	import type { DirectoryDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import Copy from '#lib/components/Copy.svelte';
-	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
-	import { countries } from '#lib/countries.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { attempt, toast } from '#lib/toast.svelte.ts';
 
@@ -13,9 +11,8 @@
 	attempt(async () => (directory = await get<DirectoryDetails>(own('/directory'))));
 
 	async function save() {
-		const { listing, website, genres, country, languages, logo } = directory!;
-		const body = { listing, website, genres, country, languages, logo };
-		directory = await call<DirectoryDetails>('PUT', own('/directory'), body);
+		const { listing } = directory!;
+		directory = await call<DirectoryDetails>('PUT', own('/directory'), { listing });
 		toast('Réglage enregistré. Le flux l’annoncera à la prochaine mise à l’antenne.');
 	}
 </script>
@@ -23,7 +20,7 @@
 {#if directory}
 	<section class="card">
 		<Form submit={save} label="Enregistrer">
-			{#snippet children({ errors })}
+			{#snippet children()}
 				{#if directory}
 					<h2>Annuaires</h2>
 					<p class="muted">
@@ -48,42 +45,11 @@
 					</fieldset>
 
 					{#if directory.listing === 'listed'}
-						<div class="two">
-							<Field
-								label="Site web"
-								type="url"
-								placeholder="https://"
-								bind:value={directory.website}
-								error={errors.website}
-							/>
-							<Field
-								label="Adresse du logo"
-								type="url"
-								placeholder="https://"
-								bind:value={directory.logo}
-								error={errors.logo}
-								hint="Une image carrée, lisible sans mot de passe."
-							/>
-							<Field
-								label="Genres"
-								bind:value={directory.genres}
-								error={errors.genres}
-								hint="Séparés par des virgules : lofi,chill"
-							/>
-							<label class="field">
-								<span>Pays</span>
-								<select class="input" bind:value={directory.country}>
-									<option value="">Non précisé</option>
-									{#each countries as { code, name } (code)}<option value={code}>{name}</option>{/each}
-								</select>
-							</label>
-							<Field
-								label="Langues"
-								bind:value={directory.languages}
-								error={errors.languages}
-								hint="Codes séparés par des virgules : fr,en"
-							/>
-						</div>
+						<p class="muted note">
+							La description vient de l’onglet <a href="?view=station" data-sveltekit-reset="false">
+								Station
+							</a> : site web, genres, pays, langues et image.
+						</p>
 					{/if}
 
 					{#if directory.listing !== 'off'}
@@ -128,11 +94,6 @@
 		padding: 0;
 		font-weight: 550;
 		font-size: 0.9rem;
-	}
-	.two {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
-		gap: 0.9rem;
 	}
 	.note {
 		font-size: 0.87rem;

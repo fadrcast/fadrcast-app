@@ -58,7 +58,8 @@ export type Details = { tracks: Array<Track>, id: number, station_id: number, na
 category: Category, created_at: string | null, updated_at: string | null, };
 
 /**
- * What the stream of a station tells radio-browser.info, in its HTTP headers. Empty fields are not said.
+ * What a station says about itself, and whether its stream tells radio-browser.info in its HTTP headers. Empty
+ * fields are not said.
  * <https://www.radio-browser.info/owners>
  */
 export type Directory = { listing: Listing, website: string, 
@@ -73,25 +74,13 @@ country: string,
 /**
  * ISO 639 codes, separated by commas.
  */
-languages: string, logo: string, };
+languages: string, };
 
-export type DirectoryDetails = { 
+export type DirectoryDetails = { listing: Listing, 
 /**
  * The address of the stream to give to a directory. Nothing: the server does not know its public address.
  */
-public_url: string | null, listing: Listing, website: string, 
-/**
- * Separated by commas.
- */
-genres: string, 
-/**
- * ISO 3166-1 code.
- */
-country: string, 
-/**
- * ISO 639 codes, separated by commas.
- */
-languages: string, logo: string, };
+public_url: string | null, };
 
 /**
  * Someone who may take the air live.
@@ -683,6 +672,10 @@ cover: string | null, created_at: string | null, updated_at: string | null, };
  * The settings of a station, and what the server makes of them.
  */
 export type StationDetails = { 
+/**
+ * What it says about itself to directories.
+ */
+directory: Directory, 
 /**
  * Address of the stream for listeners.
  */

@@ -4,6 +4,7 @@ use app::testing::admin;
 use async_trait::async_trait;
 use fadrcast_core::{Error, Result};
 use fadrcast_engine::{Engine, EngineEvent, EngineState, EngineStatus, Program, Stream};
+use laravel::http::client::Attachment;
 use laravel::testing::prelude::*;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -184,12 +185,14 @@ async fn stations_go_on_air_separately_up_to_what_the_server_carries(app: Applic
     Ok(())
 }
 
-fn with_public_address() -> Application {
-    app::testing::configure().with_envs([("STREAM_URL", "https://radio.test")]).create()
+fn with_public_addresses() -> Application {
+    let addresses = [("STREAM_URL", "https://radio.test"), ("APP_URL", "https://app.radio.test")];
+    app::testing::configure().with_envs(addresses).create()
 }
 
-#[laravel::test(app = with_public_address)]
+#[laravel::test(app = with_public_addresses)]
 async fn a_stream_describes_its_station_to_directories_when_asked_to(app: Application) -> laravel::Result<()> {
+    const STATION: &str = "/api/stations/1";
     const URL: &str = "/api/stations/1/directory";
     let admin = admin().await?;
     let fakes = Fakes::swap_into(&app, None);
@@ -200,6 +203,7 @@ async fn a_stream_describes_its_station_to_directories_when_asked_to(app: Applic
         let headers: Vec<String> = stream.headers.iter().map(|(name, value)| format!("{name}: {value}")).collect();
         (stream.genre, stream.website, headers)
     };
+    let list = |listing: &str| app.put(URL).acting_as(&admin).json(json!({ "listing": listing }));
 
     app.get(URL)
         .acting_as(&admin)
@@ -207,47 +211,66 @@ async fn a_stream_describes_its_station_to_directories_when_asked_to(app: Applic
         .assert_ok()
         .assert_json_path("listing", "off")
         .assert_json_path("public_url", "https://radio.test/stream/test-radio");
-    assert_eq!(headers().await, (String::new(), String::new(), vec![]));
 
     for wrong in [
-        json!({ "listing": "listed", "website": "radio.test" }),
-        json!({ "listing": "listed", "logo": "https://radio.test/a\r\nicy-do-not-index: 1" }),
-        json!({ "listing": "listed", "genres": "rock\nicy-logo: x" }),
-        json!({ "listing": "listed", "country": "fr" }),
-        json!({ "listing": "listed", "languages": "français" }),
+        json!({ "website": "radio.test" }),
+        json!({ "website": "https://radio.test/a\r\nicy-do-not-index: 1" }),
+        json!({ "genres": "rock\nicy-logo: x" }),
+        json!({ "country": "fr" }),
+        json!({ "languages": "français" }),
     ] {
-        app.put(URL).acting_as(&admin).header("accept", "application/json").json(wrong).await.assert_unprocessable();
+        app.patch(STATION)
+            .acting_as(&admin)
+            .header("accept", "application/json")
+            .json(wrong)
+            .await
+            .assert_unprocessable();
     }
 
-    let mut description = json!({
-        "listing": "listed",
+    let description = json!({
         "website": "https://radio.test",
         "genres": " lofi, chill ,",
         "country": "FR",
         "languages": "FR, en",
-        "logo": "",
     });
-    app.put(URL)
+    app.patch(STATION)
         .acting_as(&admin)
-        .json(description.clone())
+        .json(description)
         .await
         .assert_ok()
-        .assert_json_path("genres", "lofi,chill")
-        .assert_json_path("languages", "fr,en");
+        .assert_json_path("directory.genres", "lofi,chill")
+        .assert_json_path("directory.languages", "fr,en");
+    // Kept, but not said until the station asks to be listed.
+    assert_eq!(headers().await, (String::new(), String::new(), vec![]));
+
+    list("listed").await.assert_ok();
     let (genre, website, said) = headers().await;
     assert_eq!((genre.as_str(), website.as_str()), ("lofi,chill", "https://radio.test"));
-    assert_eq!(
-        said,
-        [
-            "icy-index-metadata: 1",
-            "icy-country-code: FR",
-            "icy-language-codes: fr,en",
-            "icy-main-stream-url: https://radio.test/stream/test-radio",
-        ]
-    );
+    let mut expected = vec![
+        "icy-index-metadata: 1",
+        "icy-country-code: FR",
+        "icy-language-codes: fr,en",
+        "icy-main-stream-url: https://radio.test/stream/test-radio",
+    ];
+    assert_eq!(said, expected, "no image, no logo");
 
-    description["listing"] = json!("hidden");
-    app.put(URL).acting_as(&admin).json(description).await.assert_ok();
+    app.get("/stations/1/logo.jpg").await.assert_not_found();
+    let image = Attachment::fake_image("logo.png", 200, 200);
+    app.post("/api/stations/1/cover").acting_as(&admin).attach("image", image).await.assert_ok();
+    app.get("/stations/1/logo.jpg").await.assert_ok().assert_header("content-type", "image/jpeg");
+    expected.insert(3, "icy-logo: https://app.radio.test/stations/1/logo.jpg");
+    assert_eq!(headers().await.2, expected);
+
+    // Settings of another kind leave the description alone, and the other way round.
+    app.patch(STATION)
+        .acting_as(&admin)
+        .json(json!({ "name": "Other name" }))
+        .await
+        .assert_ok()
+        .assert_json_path("directory.listing", "listed")
+        .assert_json_path("directory.country", "FR");
+
+    list("hidden").await.assert_ok();
     let hidden = vec!["icy-index-metadata: 1".to_owned(), "icy-do-not-index: 1".to_owned()];
     assert_eq!(headers().await, (String::new(), String::new(), hidden));
     Ok(())

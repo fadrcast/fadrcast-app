@@ -172,10 +172,7 @@ impl Radio {
     /// Where listeners find the stream of a mount point.
     /// The same, when people outside this machine can use it.
     pub fn public_stream_url(&self, mount: &str) -> Option<String> {
-        let url = self.stream_url.as_ref()?;
-        // The default of the Docker installation.
-        let local = ["://localhost", "://127.", "://[::1]"].iter().any(|host| url.contains(host));
-        (!local).then(|| self.stream_url(mount))
+        self.stream_url.as_deref().is_some_and(is_public).then(|| self.stream_url(mount))
     }
 
     pub fn stream_url(&self, mount: &str) -> String {
@@ -206,6 +203,11 @@ impl Radio {
 pub fn absolute(app: &App, path: &Path) -> PathBuf {
     let path = app.base_path.join(path);
     std::path::absolute(&path).unwrap_or(path)
+}
+
+/// Whether this address means something outside this machine: the Docker installation says `localhost` by default.
+pub fn is_public(url: &str) -> bool {
+    !["://localhost", "://127.", "://[::1]"].iter().any(|host| url.contains(host))
 }
 
 /// Lowercase letters, digits and simple signs: nothing that a proxy or a player could rewrite.

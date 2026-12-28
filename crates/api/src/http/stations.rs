@@ -2,9 +2,10 @@
 use crate::accounts;
 use crate::channels::Channels;
 use crate::config::{Radio, is_mount};
-use crate::models::{Clock, Station, Team};
+use crate::models::{Clock, Directory, Station, Team};
 use crate::stations::{self, is_taken};
 use laravel::db;
+use laravel::db::Json as Stored;
 use laravel::http::{Created, NoContent};
 use laravel::model::update;
 use laravel::prelude::*;
@@ -40,6 +41,20 @@ pub struct Settings {
     normalize: Sometimes<bool>,
     #[validate(between(6, 40))]
     bed_below: Sometimes<i64>,
+    #[fill(skip)]
+    #[validate(max_length(255))]
+    website: Sometimes<Option<String>>,
+    /// Separated by commas.
+    #[fill(skip)]
+    #[validate(max_length(200))]
+    genres: Sometimes<Option<String>>,
+    /// ISO 3166-1 code.
+    #[fill(skip)]
+    country: Sometimes<Option<String>>,
+    /// ISO 639 codes, separated by commas.
+    #[fill(skip)]
+    #[validate(max_length(100))]
+    languages: Sometimes<Option<String>>,
     /// Give that volume to the interruptions it already has.
     #[fill(skip)]
     #[serde(default)]
@@ -52,6 +67,8 @@ pub struct Settings {
 pub struct StationDetails {
     #[serde(flatten)]
     station: Station,
+    /// What it says about itself to directories.
+    directory: Directory,
     /// Address of the stream for listeners.
     stream_url: String,
     /// Folder of its music on the server.
@@ -73,6 +90,7 @@ fn details(station: Station, channels: &Channels) -> StationDetails {
     let config = laravel::config();
     let radio = config.section::<Radio>();
     StationDetails {
+        directory: station.description(),
         stream_url: radio.stream_url(&station.mount),
         media: channels.media(&station).display().to_string(),
         owns_media: !station.folder.is_empty(),
@@ -120,8 +138,12 @@ pub async fn update(
             invalid!(mount => "Take the station off air to change its address.");
         }
     }
+    let described = describe(&input, station.description())?;
     db::transaction(async |_| {
         update!(station { ..&input }).await?;
+        if let Some(directory) = described.clone() {
+            update!(station { directory: Some(Stored(directory)) }).await?;
+        }
         if input.apply_bed {
             let Station { id, bed_below, .. } = station;
             db::query!("UPDATE interruptions SET bed_below = {bed_below} WHERE station_id = {id}").update().await?;
@@ -137,6 +159,51 @@ pub async fn update(
 pub async fn destroy(channels: Inject<Channels>, station: Station) -> laravel::Result<NoContent> {
     accounts::delete_station(station, &channels).await?;
     Ok(NoContent)
+}
+
+/// The description of the station once these settings are applied, when they change it.
+fn describe(input: &Settings, mut directory: Directory) -> laravel::Result<Option<Directory>> {
+    let text = |value: &Sometimes<Option<String>>| match value {
+        Sometimes::Present(value) => Some(value.as_deref().unwrap_or_default().trim().to_owned()),
+        _ => None,
+    };
+    let before = directory.clone();
+    if let Some(website) = text(&input.website) {
+        let is_link = (website.starts_with("https://") || website.starts_with("http://"))
+            && !website.contains(|c: char| c.is_whitespace() || c.is_control());
+        if !(website.is_empty() || is_link) {
+            invalid!(website => "Expected an address starting with https:// or http://.");
+        }
+        directory.website = website;
+    }
+    if let Some(genres) = text(&input.genres) {
+        let genres = list(&genres);
+        // Each of these values ends up in a header of one line.
+        if genres.contains(char::is_control) {
+            invalid!(genres => "Expected words separated by commas.");
+        }
+        directory.genres = genres;
+    }
+    if let Some(country) = text(&input.country) {
+        if !(country.is_empty() || country.len() == 2 && country.bytes().all(|byte| byte.is_ascii_uppercase())) {
+            invalid!(country => "Expected a code of two capital letters, such as FR.");
+        }
+        directory.country = country;
+    }
+    if let Some(languages) = text(&input.languages) {
+        let languages = list(&languages.to_lowercase());
+        let is_code = |code: &str| (2..=3).contains(&code.len()) && code.bytes().all(|byte| byte.is_ascii_lowercase());
+        if !(languages.is_empty() || languages.split(',').all(is_code)) {
+            invalid!(languages => "Expected codes such as fr or en, separated by commas.");
+        }
+        directory.languages = languages;
+    }
+    Ok((directory != before).then_some(directory))
+}
+
+/// `a , b,,c` becomes `a,b,c`.
+fn list(values: &str) -> String {
+    values.split(',').map(str::trim).filter(|value| !value.is_empty()).collect::<Vec<_>>().join(",")
 }
 
 fn check_mount(mount: &str) -> laravel::Result<()> {

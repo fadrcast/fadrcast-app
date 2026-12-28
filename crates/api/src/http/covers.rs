@@ -39,6 +39,16 @@ pub async fn on_air(station: Station) -> laravel::Result<Redirect> {
     Ok(Redirect::to(format!("/covers/{cover}.jpg")).with_header("cache-control", "no-store"))
 }
 
+/// The image of the station at an address that stays the same when it changes: its logo in directories.
+pub async fn logo(station: Station) -> laravel::Result<File> {
+    let cover = station.cover.ok_or_else(|| laravel::abort(404))?;
+    let file = covers::folder().join(format!("{cover}.jpg"));
+    if !file.is_file() {
+        return Err(laravel::abort(404));
+    }
+    Ok(File::new(file).with_header("cache-control", "public, max-age=3600"))
+}
+
 pub async fn set_track(
     channels: Inject<Channels>,
     station: Station,
