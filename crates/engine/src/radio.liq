@@ -240,6 +240,6 @@ output.icecast(
   port={icecast_port},
   password=environment.get({password_variable}),
   mount={icecast_mount},
-  name={name},
+  {about},
   radio
 )

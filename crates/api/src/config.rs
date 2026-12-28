@@ -170,6 +170,14 @@ impl Radio {
     }
 
     /// Where listeners find the stream of a mount point.
+    /// The same, when people outside this machine can use it.
+    pub fn public_stream_url(&self, mount: &str) -> Option<String> {
+        let url = self.stream_url.as_ref()?;
+        // The default of the Docker installation.
+        let local = ["://localhost", "://127.", "://[::1]"].iter().any(|host| url.contains(host));
+        (!local).then(|| self.stream_url(mount))
+    }
+
     pub fn stream_url(&self, mount: &str) -> String {
         match &self.stream_url {
             Some(url) => {
@@ -235,6 +243,11 @@ mod tests {
             radio.stream_url = Some(url.into());
             assert_eq!(radio.stream_url("/stream/rock"), "https://radio.example.com/stream/rock", "{url}");
         }
+        assert_eq!(radio.public_stream_url("/a").as_deref(), Some("https://radio.example.com/a"));
+        radio.stream_url = Some("http://localhost:8000".into());
+        assert_eq!(radio.public_stream_url("/a"), None);
+        radio.stream_url = None;
+        assert_eq!(radio.public_stream_url("/a"), None);
         assert!(is_mount("/stream/rock.mp3"));
         for wrong in ["", "/", "live", "/a b", "/a?b", "/a/", "/../a", "/É"] {
             assert!(!is_mount(wrong), "{wrong}");

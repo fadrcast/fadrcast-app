@@ -132,6 +132,7 @@ Dans un créneau ou une période, `days` va de 0 (lundi) à 6 (dimanche), et les
 | `PATCH`, `DELETE /api/stations/{station}` | régler, supprimer une station |
 | `POST`, `DELETE /api/stations/{station}/cover` | image de la station (`image`) |
 | `POST /api/stations/{station}/engine/start`, `/stop` | mettre à l'antenne, couper |
+| `GET`, `PUT /api/stations/{station}/directory` | ce que le flux dit aux [annuaires](annuaires.md) : `listing` (`off`, `listed`, `hidden`), `website`, `genres`, `country`, `languages`, `logo` |
 | `/api/stations/{station}/djs` | DJ |
 
 Supprimer une équipe (`DELETE /api/teams/{team}`) est réservé aux propriétaires.

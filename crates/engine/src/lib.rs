@@ -52,6 +52,12 @@ pub struct Stream {
     /// Icecast mount point, such as `/stream/rock`.
     pub mount: String,
     pub name: String,
+    /// Told to listeners and directories when it is not empty.
+    pub genre: String,
+    /// Told to listeners and directories when it is not empty.
+    pub website: String,
+    /// HTTP headers that Icecast passes on to listeners, such as those a directory reads.
+    pub headers: Vec<(String, String)>,
     /// Mount point DJs type in their streaming software. Without it, nobody can take the air.
     pub live_mount: Option<String>,
     /// Files played while the program does not answer or has nothing to play.

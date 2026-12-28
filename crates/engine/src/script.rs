@@ -57,7 +57,23 @@ pub fn liquidsoap_script(backup: &Path, stream: &Stream, config: &LiquidsoapConf
         .replace("{host}", &quoted(&icecast.host))
         .replace("{icecast_mount}", &quoted(&stream.mount))
         .replace("{backup}", &quoted(&backup.to_string_lossy()))
-        .replace("{name}", &quoted(&stream.name))
+        .replace("{about}", &about(stream))
+}
+
+/// The arguments of the output that say what the station is: free text, so written in one go.
+fn about(stream: &Stream) -> String {
+    let mut arguments = format!("name={}", quoted(&stream.name));
+    for (argument, value) in [("genre", &stream.genre), ("url", &stream.website)] {
+        if !value.is_empty() {
+            arguments.push_str(&format!(",\n  {argument}={}", quoted(value)));
+        }
+    }
+    if !stream.headers.is_empty() {
+        let headers: Vec<String> =
+            stream.headers.iter().map(|(name, value)| format!("({}, {})", quoted(name), quoted(value))).collect();
+        arguments.push_str(&format!(",\n  headers=[{}]", headers.join(", ")));
+    }
+    arguments
 }
 
 const SCRIPT: &str = include_str!("radio.liq");
@@ -86,9 +102,28 @@ mod tests {
         let stream = Stream { name: "{backup} radio".into(), live_mount: Some("/dj".into()), ..stream() };
         let script = liquidsoap_script(Path::new("/music/list.m3u"), &stream, &LiquidsoapConfig::for_tests());
         assert!(script.contains("name=\"{backup} radio\""));
-        for name in ["{live}", "{silence}", "{seconds}", "_variable}", "{prefix}", "{mount}", "{host}", "{name}"] {
+        for name in ["{live}", "{silence}", "{seconds}", "_variable}", "{prefix}", "{mount}", "{host}", "{about}"] {
             assert!(!script.contains(name), "{name}");
         }
+    }
+
+    #[test]
+    fn the_station_says_who_it_is_only_when_it_has_something_to_say() {
+        let script =
+            |stream: &Stream| liquidsoap_script(Path::new("/music/list.m3u"), stream, &LiquidsoapConfig::for_tests());
+        let silent = script(&stream());
+        assert!(!silent.contains("genre=") && !silent.contains("url=") && !silent.contains("headers="));
+
+        let told = Stream {
+            genre: "{about} \"rock\"".into(),
+            website: "https://radio.test".into(),
+            headers: vec![("icy-index-metadata".into(), "1".into()), ("icy-logo".into(), "{name}".into())],
+            ..stream()
+        };
+        let told = script(&told);
+        assert!(told.contains(r#"genre="{about} \"rock\"""#), "{told}");
+        assert!(told.contains(r#"url="https://radio.test""#));
+        assert!(told.contains(r#"headers=[("icy-index-metadata", "1"), ("icy-logo", "{name}")]"#));
     }
 
     #[test]

@@ -182,7 +182,12 @@ impl Channels {
             let backup =
                 backup(station.id, &self.media(station)).await.map_err(|error| Error::Storage(error.to_string()))?;
             let (mount, name) = (station.mount.clone(), station.name.clone());
-            channel.engine.start(Stream { mount, name, live_mount: self.live_mount(station), backup }).await
+            let mut stream = Stream { mount, name, live_mount: self.live_mount(station), backup, ..Stream::default() };
+            if let Some(directory) = &station.directory {
+                let public_url = laravel::config().section::<Radio>().public_stream_url(&station.mount);
+                directory.0.describe(&mut stream, public_url);
+            }
+            channel.engine.start(stream).await
         }
         .await;
         // Once launched, the engine keeps trying: it keeps its place.

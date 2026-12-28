@@ -120,7 +120,7 @@ pub fn player(user_agent: &str) -> Option<String> {
 
 /// Crawlers and monitoring tools: kept, but left out of the figures.
 pub fn is_bot(user_agent: Option<&str>) -> bool {
-    const MARKS: [&str; 14] = [
+    const MARKS: [&str; 15] = [
         "bot",
         "crawl",
         "spider",
@@ -135,6 +135,8 @@ pub fn is_bot(user_agent: Option<&str>) -> bool {
         "headless",
         "scan",
         "icecast",
+        // radio-browser.info, which checks that the stations it lists still play.
+        "stream-check",
     ];
     user_agent.is_none_or(|agent| {
         let agent = agent.to_lowercase();

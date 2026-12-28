@@ -190,6 +190,9 @@ impl Lab {
             name: "Test \"radio\"".into(),
             live_mount: Some("/dj".into()),
             backup: audio_files(&self.config.media, &[]).unwrap(),
+            genre: "lofi,chill".into(),
+            website: "https://radio.test".into(),
+            headers: vec![("icy-index-metadata".into(), "1".into()), ("icy-country-code".into(), "FR".into())],
         }
     }
 

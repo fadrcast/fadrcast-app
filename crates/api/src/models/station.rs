@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::models::{Clock, Dj, Interruption, Playlist, Slot, Track};
+use crate::models::{Clock, Directory, Dj, Interruption, Playlist, Slot, Track};
 use laravel::db;
 use laravel::model::{HasMany, model};
 use laravel::prelude::*;
@@ -51,6 +51,9 @@ pub struct Station {
     /// Where its clock is.
     #[serde(skip)]
     pub round: Option<db::Json<Round>>,
+    /// What its stream tells directories.
+    #[serde(skip)]
+    pub directory: Option<db::Json<Directory>>,
     /// Older listenings are deleted, or about to be: only their figures remain.
     #[serde(skip)]
     pub audience_since: Option<i64>,

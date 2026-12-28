@@ -12,6 +12,7 @@
 	import Copy from '#lib/components/Copy.svelte';
 	import CoverEditor from '#lib/components/CoverEditor.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
+	import Directory from '#lib/components/Directory.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import GeoBlocking from '#lib/components/GeoBlocking.svelte';
@@ -22,7 +23,14 @@
 
 	const timezones = Intl.supportedValuesOf('timeZone');
 
-	const views = { station: 'Station', broadcast: 'Diffusion', countries: 'Pays', djs: 'DJ', api: 'API' };
+	const views = {
+		station: 'Station',
+		broadcast: 'Diffusion',
+		countries: 'Pays',
+		djs: 'DJ',
+		directory: 'Annuaires',
+		api: 'API'
+	};
 	const view = $derived.by<keyof typeof views>(() => {
 		const asked = page.url.searchParams.get('view') as keyof typeof views;
 		return asked in views ? asked : 'station';
@@ -316,6 +324,7 @@
 		{/if}
 		<!-- Always there: the countries being chosen stay when the tab changes. -->
 		<div hidden={view !== 'countries'}><GeoBlocking /></div>
+		<div class="directory" hidden={view !== 'directory'}><Directory /></div>
 	{/if}
 </div>
 
@@ -379,6 +388,10 @@
 	}
 	.addresses h2 {
 		margin: 0;
+	}
+	.directory:not([hidden]) {
+		display: grid;
+		gap: inherit;
 	}
 	.two {
 		display: grid;

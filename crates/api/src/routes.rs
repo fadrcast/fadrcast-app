@@ -4,8 +4,8 @@ use crate::http::auth::{self, admins_only};
 use crate::http::public as public_api;
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
-    clocks, covers, djs, engine, events, geo, history, interface, interruptions, invitations, library, now, playlists,
-    points, registration, server, slots, stations, statistics, teams, tracks, users,
+    clocks, covers, directory, djs, engine, events, geo, history, interface, interruptions, invitations, library, now,
+    playlists, points, registration, server, slots, stations, statistics, teams, tracks, users,
 };
 use crate::models::Role;
 use laravel::auth::Authenticate;
@@ -160,6 +160,8 @@ fn admins(route: &mut Router) {
     route.post("/stations/{station}/engine/start", engine::start);
     route.post("/stations/{station}/engine/stop", engine::stop);
 
+    route.get("/stations/{station}/directory", directory::show);
+    route.put("/stations/{station}/directory", directory::update);
     route.get("/stations/{station}/geo", geo::show);
     route.put("/stations/{station}/geo", geo::update);
     route.post("/stations/{station}/geo/message", geo::set_message).middleware(LimitUploads::megabytes(11));

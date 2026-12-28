@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 mod clock;
+mod directory;
 mod dj;
 mod installation;
 mod interruption;
@@ -13,6 +14,7 @@ mod track;
 mod user;
 
 pub use clock::{Clock, ClockStep, StepMode};
+pub use directory::{Directory, Listing};
 pub use dj::Dj;
 pub use installation::{EmailLink, Installation, Purpose, Registration};
 pub use interruption::{Interruption, MissReason, MissedInterruption};

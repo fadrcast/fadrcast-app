@@ -58,6 +58,42 @@ export type Details = { tracks: Array<Track>, id: number, station_id: number, na
 category: Category, created_at: string | null, updated_at: string | null, };
 
 /**
+ * What the stream of a station tells radio-browser.info, in its HTTP headers. Empty fields are not said.
+ * <https://www.radio-browser.info/owners>
+ */
+export type Directory = { listing: Listing, website: string, 
+/**
+ * Separated by commas.
+ */
+genres: string, 
+/**
+ * ISO 3166-1 code.
+ */
+country: string, 
+/**
+ * ISO 639 codes, separated by commas.
+ */
+languages: string, logo: string, };
+
+export type DirectoryDetails = { 
+/**
+ * The address of the stream to give to a directory. Nothing: the server does not know its public address.
+ */
+public_url: string | null, listing: Listing, website: string, 
+/**
+ * Separated by commas.
+ */
+genres: string, 
+/**
+ * ISO 3166-1 code.
+ */
+country: string, 
+/**
+ * ISO 639 codes, separated by commas.
+ */
+languages: string, logo: string, };
+
+/**
  * Someone who may take the air live.
  */
 export type Dj = { id: number, station_id: number, name: string, username: string, enabled: boolean, last_live_at: number | null, created_at: string | null, updated_at: string | null, };
@@ -259,6 +295,11 @@ id: number, since: number, country: string | null,
  * Name of the application and of the system. Nothing when they are unknown.
  */
 player: string | null, };
+
+/**
+ * Whether a station wants to be in the directories of webradios.
+ */
+export type Listing = "off" | "listed" | "hidden";
 
 /**
  * Never holds an address, not even its hash.

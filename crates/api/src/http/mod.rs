@@ -2,6 +2,7 @@
 pub mod auth;
 pub mod clocks;
 pub mod covers;
+pub mod directory;
 pub mod djs;
 pub mod engine;
 pub mod events;

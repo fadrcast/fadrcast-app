@@ -33,6 +33,7 @@ impl Launcher for Fakes {
             failure: self.failure,
             status: watch::Sender::default(),
             events: broadcast::Sender::new(1),
+            stream: Mutex::default(),
         });
         self.engines.lock().unwrap().push(engine.clone());
         engine
@@ -44,6 +45,8 @@ struct FakeEngine {
     failure: Option<fn() -> Error>,
     status: watch::Sender<EngineStatus>,
     events: broadcast::Sender<EngineEvent>,
+    /// What it was last asked to broadcast.
+    stream: Mutex<Option<Stream>>,
 }
 
 impl FakeEngine {
@@ -58,7 +61,8 @@ impl FakeEngine {
 
 #[async_trait]
 impl Engine for FakeEngine {
-    async fn start(&self, _: Stream) -> Result<()> {
+    async fn start(&self, stream: Stream) -> Result<()> {
+        *self.stream.lock().unwrap() = Some(stream);
         self.go(EngineState::Running)
     }
     async fn stop(&self) -> Result<()> {
@@ -177,5 +181,74 @@ async fn stations_go_on_air_separately_up_to_what_the_server_carries(app: Applic
     app.delete("/api/stations/2").acting_as(&admin).await.assert_status(204);
     post("/api/stations/3/engine/start").await.assert_ok();
     app.get("/health/stream").await.assert_ok();
+    Ok(())
+}
+
+fn with_public_address() -> Application {
+    app::testing::configure().with_envs([("STREAM_URL", "https://radio.test")]).create()
+}
+
+#[laravel::test(app = with_public_address)]
+async fn a_stream_describes_its_station_to_directories_when_asked_to(app: Application) -> laravel::Result<()> {
+    const URL: &str = "/api/stations/1/directory";
+    let admin = admin().await?;
+    let fakes = Fakes::swap_into(&app, None);
+    let headers = async || {
+        app.post("/api/stations/1/engine/stop").acting_as(&admin).await.assert_ok();
+        app.post("/api/stations/1/engine/start").acting_as(&admin).await.assert_ok();
+        let stream = fakes.engine(0).stream.lock().unwrap().clone().unwrap();
+        let headers: Vec<String> = stream.headers.iter().map(|(name, value)| format!("{name}: {value}")).collect();
+        (stream.genre, stream.website, headers)
+    };
+
+    app.get(URL)
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json_path("listing", "off")
+        .assert_json_path("public_url", "https://radio.test/stream/test-radio");
+    assert_eq!(headers().await, (String::new(), String::new(), vec![]));
+
+    for wrong in [
+        json!({ "listing": "listed", "website": "radio.test" }),
+        json!({ "listing": "listed", "logo": "https://radio.test/a\r\nicy-do-not-index: 1" }),
+        json!({ "listing": "listed", "genres": "rock\nicy-logo: x" }),
+        json!({ "listing": "listed", "country": "fr" }),
+        json!({ "listing": "listed", "languages": "français" }),
+    ] {
+        app.put(URL).acting_as(&admin).header("accept", "application/json").json(wrong).await.assert_unprocessable();
+    }
+
+    let mut description = json!({
+        "listing": "listed",
+        "website": "https://radio.test",
+        "genres": " lofi, chill ,",
+        "country": "FR",
+        "languages": "FR, en",
+        "logo": "",
+    });
+    app.put(URL)
+        .acting_as(&admin)
+        .json(description.clone())
+        .await
+        .assert_ok()
+        .assert_json_path("genres", "lofi,chill")
+        .assert_json_path("languages", "fr,en");
+    let (genre, website, said) = headers().await;
+    assert_eq!((genre.as_str(), website.as_str()), ("lofi,chill", "https://radio.test"));
+    assert_eq!(
+        said,
+        [
+            "icy-index-metadata: 1",
+            "icy-country-code: FR",
+            "icy-language-codes: fr,en",
+            "icy-main-stream-url: https://radio.test/stream/test-radio",
+        ]
+    );
+
+    description["listing"] = json!("hidden");
+    app.put(URL).acting_as(&admin).json(description).await.assert_ok();
+    let hidden = vec!["icy-index-metadata: 1".to_owned(), "icy-do-not-index: 1".to_owned()];
+    assert_eq!(headers().await, (String::new(), String::new(), hidden));
     Ok(())
 }

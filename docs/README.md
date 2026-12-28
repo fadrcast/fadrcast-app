@@ -11,6 +11,7 @@ S'en servir :
 - [Équipes et stations](stations.md) : les rôles, les invitations, plusieurs radios sur un serveur.
 - [Programmer l'antenne](programmation.md) : catégories de fichiers, pochettes, périodes des publicités, playlists, clocks, planning, interruptions, historique.
 - [Bloquer des pays](pays.md) et dire aux auditeurs concernés pourquoi ils n'entendent pas la radio.
+- [Figurer dans les annuaires](annuaires.md) de webradios, comme radio-browser.info.
 - [Prendre l'antenne en direct](direct.md) avec BUTT, Mixxx ou un autre logiciel.
 - [Exploiter la station](exploitation.md) : sauvegarde, restauration, mise à jour, alertes, pannes courantes.
 
