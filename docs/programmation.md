@@ -114,6 +114,7 @@ Exemple : chaque jour à 9 h, à la fin du titre en cours, un jingle d'intro, tr
 - Le volume de départ du fond se règle dans **Réglages** > **Diffusion**, 18 décibels sous les voix à l'installation. Le changer ne touche pas aux interruptions existantes, sauf en cochant **Appliquer aussi aux interruptions existantes**.
 - Le volume du fond est juste quand **Même volume pour tous les morceaux** est coché dans les réglages. Sinon, il part du volume d'origine de chaque fichier.
 - À la même heure, les interruptions se suivent dans l'ordre de la liste, celles à l'heure pile d'abord. Le programme n'est coupé qu'une fois.
+- Pour enchaîner un top horaire, un flash et une météo sans musique entre eux, donnez-leur la même heure, `00:00`, et rangez-les avec les flèches de la liste. Décaler la météo de deux minutes laisse passer un morceau si le flash est plus court, et coupe le flash s'il est plus long.
 - Pendant un direct, aucune interruption ne passe.
 - Après une panne, une interruption en retard de plus de 3 minutes n'est pas rattrapée.
 - Un créneau à l'heure pile ne coupe pas une interruption : il commence juste après.

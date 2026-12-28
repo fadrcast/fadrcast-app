@@ -90,9 +90,14 @@ def renew() =
 end
 thread.run(every=0.05, renew)
 backup = metadata.map(fun (m) -> m["title"] == "" ? [("title", title_from_path(m["filename"]))] : [], backup)
-# At the start, the first track takes a moment to come: better a short silence than another one.
-started = time()
-backup = source.available(backup, {nothing_chosen() or time() - started > 5.})
+# A track may take a moment to come, at the start or after a very short one: better a short silence than another one,
+# which would play to its end.
+ready_at = ref(time())
+def watch_program() =
+  if program.is_ready() then ready_at := time() end
+end
+thread.run(every=0.05, watch_program)
+backup = source.available(backup, {nothing_chosen() or time() - ready_at() > 5.})
 automation = fallback(id="automation", track_sensitive=true, [program, backup])
 radio = amplify(1., override="fadrcast_gain", automation)
 

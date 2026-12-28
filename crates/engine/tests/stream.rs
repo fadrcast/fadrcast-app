@@ -216,6 +216,21 @@ impl Lab {
             .unwrap()
     }
 
+    /// How loud this tone is in what a listener heard, twice a second.
+    fn level(&self, agent: &str, tone: u32) -> Vec<f64> {
+        let filters = format!(
+            "aresample=44100,bandpass=f={tone}:width_type=h:w=60,bandpass=f={tone}:width_type=h:w=60,\
+             asetnsamples=22050,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-"
+        );
+        let file = self.folder.join(format!("{agent}.mp3"));
+        let lines = sh(&format!("ffmpeg -v error -i {} -af '{filters}' -f null -", file.display()));
+        lines
+            .lines()
+            .filter_map(|line| line.split_once("RMS_level="))
+            .map(|(_, level)| level.parse().unwrap())
+            .collect()
+    }
+
     fn liquidsoap_container(&self) -> String {
         sh(&format!("docker ps -q --filter name=fadrcast-liquidsoap --filter volume={}", self.config.data.display()))
     }
@@ -649,20 +664,7 @@ async fn a_bed_plays_under_the_voices_only() {
     listener.wait().unwrap();
     engine.stop().await.unwrap();
 
-    // How loud each tone is, twice a second.
-    let level = |tone: u32| -> Vec<f64> {
-        let filters = format!(
-            "aresample=44100,bandpass=f={tone}:width_type=h:w=60,bandpass=f={tone}:width_type=h:w=60,\
-             asetnsamples=22050,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-"
-        );
-        let file = lab.folder.join("bed.mp3");
-        let lines = sh(&format!("ffmpeg -v error -i {} -af '{filters}' -f null -", file.display()));
-        lines
-            .lines()
-            .filter_map(|line| line.split_once("RMS_level="))
-            .map(|(_, level)| level.parse().unwrap())
-            .collect()
-    };
+    let level = |tone| lab.level("bed", tone);
     let (voice, bed) = (level(1000), level(3000));
     println!("voice {voice:.0?}\nbed   {bed:.0?}");
     let spoken: Vec<_> =
@@ -689,4 +691,70 @@ async fn a_bed_plays_under_the_voices_only() {
         .map(|at| bed[at])
         .fold(f64::NEG_INFINITY, f64::max);
     assert!(silent < loud - 10., "nothing of it is left under the songs and the intro");
+}
+
+/// An intro, its bed over the end of it, for less long than that end lasts, then the voice. Again and again.
+struct ShortLead(PathBuf, AtomicI64);
+
+#[async_trait]
+impl Program for ShortLead {
+    async fn next(&self, _: Option<u64>, _: bool) -> Option<Item> {
+        // As on a busy server.
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let number = self.1.fetch_add(1, Ordering::SeqCst) as u64 + 1;
+        let round = number.div_ceil(3);
+        let bed = Bed { number: round, path: self.0.join("bed.mp3"), gain: -12., ..Bed::default() };
+        let item = Item { number, ..Item::default() };
+        let lead = 2.5;
+        Some(match number % 3 {
+            1 => {
+                Item { path: self.0.join("intro.mp3"), title: "intro".into(), tail: 3.11, ends_at: Some(9.123), ..item }
+            }
+            2 => Item {
+                path: self.0.join("voice.mp3"),
+                title: "wait".into(),
+                ends_at: Some(lead),
+                mix: Mix { seconds: lead, fade_in: false },
+                bed: Some(bed),
+                silent: true,
+                ..item
+            },
+            _ => Item { path: self.0.join("voice.mp3"), title: "voice".into(), bed: Some(bed), ..item },
+        })
+    }
+    async fn authorize_live(&self, _: &str, _: &str) -> bool {
+        false
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Docker"]
+async fn nothing_slips_in_between_a_short_lead_and_its_voice() {
+    let lab = Lab::new("lead", 18112);
+    lab.start_icecast();
+    for (file, tone, seconds) in [("intro", 500, 11.), ("voice", 1000, 4.), ("bed", 3000, 20.)] {
+        let file = format!("{}/{file}.mp3", lab.config.media.display());
+        sh(&format!("ffmpeg -v error -y -f lavfi -i sine={tone}:duration={seconds} -metadata title=Backup \"{file}\""));
+    }
+    let engine =
+        LiquidsoapEngine::new(lab.config.clone(), Arc::new(ShortLead(lab.config.media.clone(), AtomicI64::new(0))));
+    let mut events = engine.events();
+    engine.start(lab.stream()).await.unwrap();
+    let mut listener = lab.listen(48, "lead", "203.0.113.9");
+    let mut titles = Vec::new();
+    while titles.len() < 8 {
+        titles.push(next_track(&mut events).await.title);
+    }
+    assert_eq!(titles, ["intro", "voice"].repeat(4), "no file of the backup");
+    listener.wait().unwrap();
+    engine.stop().await.unwrap();
+    let (voice, bed) = (lab.level("lead", 1000), lab.level("lead", 3000));
+    println!("voice {voice:.0?}\nbed   {bed:.0?}");
+    let first = |tone: &[f64], from: usize| from + tone[from..].iter().position(|level| *level > -45.).unwrap();
+    let mut from = 0;
+    for _ in 0..3 {
+        let (starts, speaks) = (first(&bed, from), first(&voice, from));
+        assert!((4..=6).contains(&(speaks - starts)), "the voice comes two seconds and a half after its bed");
+        from = speaks + 12;
+    }
 }
