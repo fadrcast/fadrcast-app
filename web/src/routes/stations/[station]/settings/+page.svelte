@@ -5,8 +5,9 @@
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { ClockDetails, Dj, StationDetails } from '#lib/api.ts';
+	import type { ClockDetails, Dj, InterruptionDetails, StationDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
+	import BedVolume from '#lib/components/BedVolume.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Copy from '#lib/components/Copy.svelte';
 	import CoverEditor from '#lib/components/CoverEditor.svelte';
@@ -30,6 +31,12 @@
 	let station = $state<StationDetails>();
 	const api = $derived(`${location.origin}/api/v1/stations/${station?.id}`);
 	let clocks = $state<ClockDetails[]>([]);
+	let interruptions = $state<InterruptionDetails[]>([]);
+	/** Those whose bed plays at another volume. */
+	const others = $derived(
+		interruptions.filter(({ bed_id, bed_below }) => bed_id && bed_below !== station?.bed_below)
+	);
+	let applied = $state(false);
 	let djs = $state<Dj[]>([]);
 	type NewDj = { id: number | null; name: string; username: string; password: string; enabled: boolean };
 	let dj = $state<NewDj | null>(null);
@@ -39,9 +46,10 @@
 	const loadDjs = async () => (djs = await get<Dj[]>(own('/djs')));
 	attempt(async () => {
 		if (!current.managed) return;
-		[station, clocks] = await Promise.all([
+		[station, clocks, interruptions] = await Promise.all([
 			get<StationDetails>(own('')),
 			get<ClockDetails[]>(own('/clocks')),
+			get<InterruptionDetails[]>(own('/interruptions')),
 			loadDjs()
 		]);
 	});
@@ -56,8 +64,12 @@
 	}
 
 	async function saveBroadcast() {
-		const { mount, clock_id, crossfade, normalize } = station!;
-		const saved = await call<StationDetails>('PATCH', own(''), { mount, clock_id, crossfade, normalize });
+		const { mount, clock_id, crossfade, normalize, bed_below } = station!;
+		const apply_bed = applied && others.length > 0;
+		const body = { mount, clock_id, crossfade, normalize, bed_below, apply_bed };
+		const saved = await call<StationDetails>('PATCH', own(''), body);
+		applied = false;
+		if (apply_bed) interruptions = await get<InterruptionDetails[]>(own('/interruptions'));
 		station = { ...saved, name: station!.name, timezone: station!.timezone };
 		await reload();
 		toast('Réglages enregistrés. Ils s’appliquent au prochain morceau.');
@@ -181,6 +193,26 @@
 								<input type="checkbox" bind:checked={station.normalize} />
 								<span>Même volume pour tous les morceaux</span>
 							</label>
+							<h2>Interruptions</h2>
+							<BedVolume
+								label="Volume du fond sonore"
+								bind:value={station.bed_below}
+								error={errors.bed_below}
+								hint="Pour les nouvelles interruptions. Chacune peut avoir le sien."
+							/>
+							{#if others.length}
+								<label class="check narrow">
+									<input type="checkbox" bind:checked={applied} />
+									<span>
+										Appliquer aussi aux interruptions existantes
+										<small class="muted">
+											Réglées autrement : {others
+												.map(({ name, bed_below }) => `${name} (${bed_below} dB)`)
+												.join(', ')}.
+										</small>
+									</span>
+								</label>
+							{/if}
 						{/if}
 					{/snippet}
 				</Form>
