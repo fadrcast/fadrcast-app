@@ -8,6 +8,7 @@ use fadrcast_core::{Error, Result};
 use serde::Deserialize;
 use std::io::Read;
 use std::net::Ipv4Addr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
@@ -43,17 +44,23 @@ struct Handler {
     token: String,
     program: Arc<dyn Program>,
     commands: Arc<Mutex<mpsc::Receiver<Command>>>,
+    /// The file of silent items.
+    silence: PathBuf,
 }
 
 impl Control {
-    pub async fn listen(program: Arc<dyn Program>, commands: Arc<Mutex<mpsc::Receiver<Command>>>) -> Result<Self> {
+    pub async fn listen(
+        program: Arc<dyn Program>,
+        commands: Arc<Mutex<mpsc::Receiver<Command>>>,
+        silence: PathBuf,
+    ) -> Result<Self> {
         let failed = |e: std::io::Error| Error::Engine(format!("cannot open the control port of the engine: {e}"));
         let mut random = [0u8; 24];
         std::fs::File::open("/dev/urandom").and_then(|mut source| source.read_exact(&mut random)).map_err(failed)?;
         let token: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.map_err(failed)?;
         let url = format!("http://{}/{token}", listener.local_addr().map_err(failed)?);
-        let handler = Arc::new(Handler { token, program, commands });
+        let handler = Arc::new(Handler { token, program, commands, silence });
         let task = tokio::spawn(async move {
             loop {
                 match listener.accept().await {
@@ -97,6 +104,9 @@ impl Handler {
             let mut item = self.program.next(after.parse().ok(), what == "cut").await;
             if let (Some(item), Ok(most)) = (&mut item, most.parse()) {
                 item.mix.seconds = item.mix.seconds.min(most);
+            }
+            if let Some(item) = item.as_mut().filter(|item| item.silent) {
+                item.path = self.silence.clone();
             }
             return (200, item.map(|item| item.to_request()).unwrap_or_default());
         }

@@ -131,7 +131,7 @@ struct Progress {
 }
 
 /// What the end of an item asks to the one that follows, in seconds.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct Ending {
     is_music: bool,
     /// From the point where the next track starts to the end.
@@ -194,6 +194,8 @@ struct Guest {
     opens: bool,
     /// What plays under it.
     bed: Option<Bed>,
+    /// Not the track yet: its bed alone, for this many seconds.
+    wait: Option<f64>,
 }
 
 /// An item given to the engine. Nothing is recorded before it goes on air: we may change our mind.
@@ -297,6 +299,9 @@ impl Planner {
     /// The engine cannot play this item: without this, it would be chosen again for ever.
     pub fn leave_out(&mut self, number: u64) {
         if let Some(planned) = self.planned.iter().find(|planned| planned.number == number) {
+            if let Some(Guest { id, wait: Some(_), .. }) = planned.guest {
+                return self.guests.retain(|guest| guest.id != id);
+            }
             tracing::warn!(track_id = planned.track_id, "track left out for ten minutes: the engine cannot open it");
             self.unreadable.insert(planned.track_id, now() + LEFT_OUT);
         }
@@ -361,12 +366,33 @@ impl Planner {
         files.splice(0..0, interruption.intro_id.map(|id| (id, None)));
         files.extend(interruption.outro_id.map(|id| (id, None)));
         let place = if first { 0 } else { self.guests.len() };
+        let mut guests = Vec::new();
+        let mut waited = interruption.bed_ahead <= 0.;
         for (index, (track_id, position)) in files.into_iter().enumerate() {
             self.count += 1;
-            let (id, interruption_id, name) = (self.count, interruption.id, interruption.name.clone());
             let bed = bed.clone().filter(|_| interruption.bed_around || voices.contains(&index));
-            let opens = index == 0;
-            self.guests.insert(place + index, Guest { id, track_id, interruption_id, name, position, opens, bed });
+            let guest = Guest {
+                id: self.count,
+                track_id,
+                interruption_id: interruption.id,
+                name: interruption.name.clone(),
+                position,
+                opens: index == 0,
+                bed,
+                wait: None,
+            };
+            if guest.bed.is_some() && !waited {
+                waited = true;
+                self.count += 1;
+                let wait = Some(interruption.bed_ahead);
+                guests.push(Guest { id: self.count, position: None, wait, ..guest.clone() });
+                guests.push(Guest { opens: false, ..guest });
+            } else {
+                guests.push(guest);
+            }
+        }
+        for (index, guest) in guests.into_iter().enumerate() {
+            self.guests.insert(place + index, guest);
         }
         Ok(true)
     }
@@ -504,13 +530,14 @@ impl Planner {
             then.round = Some(round.clone());
             origin = Origin { playlist: Some(*playlist_id), slot: round.programme.slot.map(|(id, _)| id), ..origin };
         }
-        if track.category == Category::Music {
+        let bed = guest.as_ref().and_then(|guest| guest.bed.clone());
+        let wait = guest.as_ref().and_then(|guest| guest.wait);
+        if track.category == Category::Music && wait.is_none() {
             then.last_artist = track.artist.clone();
         }
-        let bed = guest.as_ref().and_then(|guest| guest.bed.clone());
-        let (starts_at, ends_at) = track.played();
-        let seconds = track.played_ms() as f64 / 1000.;
-        let ending = Ending::of(&track, station);
+        let (starts_at, ends_at) = wait.map_or(track.played(), |wait| (0., Some(wait)));
+        let seconds = wait.unwrap_or(track.played_ms() as f64 / 1000.);
+        let ending = if wait.is_some() { Ending::default() } else { Ending::of(&track, station) };
         let mix = match &self.progress.ending {
             // It starts over all that is left of the other one.
             Some(last) if cut => Mix { seconds: last.tail().min(seconds - ending.tail()).max(0.), fade_in: false },
@@ -550,12 +577,16 @@ impl Planner {
             tail,
             mix,
             bed,
+            silent: wait.is_some(),
         }
     }
 }
 
 /// Remember what goes on air, for the choices to come and for the next start.
 async fn record(station_id: i64, Planned { track_id, turn, guest, .. }: &Planned) -> laravel::Result<()> {
+    if guest.as_ref().is_some_and(|guest| guest.wait.is_some()) {
+        return Ok(());
+    }
     let now = now();
     db::query!("UPDATE tracks SET chosen_at = {now} WHERE id = {track_id}").update().await?;
     if let Some(Guest { interruption_id, position: Some(position), .. }) = guest {

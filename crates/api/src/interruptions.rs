@@ -582,8 +582,29 @@ mod tests {
         let second = beds(&mut lab, 60).await?;
         assert!(second[0].is_some_and(|(again, _)| again != number), "it starts again each time");
         assert_eq!((second[0], second[3]), (second[2], None), "under the intro too");
+        // It is heard alone first, before the intro or after it.
+        for (around, wait, order) in [
+            (1, 0, ["intro", "intro", "voice 1", "voice 2", "song"]),
+            (0, 1, ["intro", "voice 1", "voice 1", "voice 2", "song"]),
+        ] {
+            db::query!("UPDATE interruptions SET bed_ahead = 4.5, bed_around = {around}, done_at = 0").update().await?;
+            lab.watch = Watch::default();
+            lab.tick(120, false).await?;
+            let mut silent = Vec::new();
+            for title in order {
+                let item = lab.planner.next(lab.last, false).await?.expect("something to play");
+                assert_eq!(item.title, title);
+                lab.last = Some(item.number);
+                silent.push(item.silent);
+                assert_eq!(item.silent, item.ends_at == Some(4.5));
+                assert!(!item.silent || item.bed.is_some());
+            }
+            assert_eq!(silent, [0, 1, 2, 3, 4].map(|place| place == wait));
+        }
         // The voices do without it.
         std::fs::remove_file(lab.folder.join("bed"))?;
+        db::query!("UPDATE interruptions SET done_at = 0").update().await?;
+        lab.watch = Watch::default();
         assert_eq!(beds(&mut lab, 120).await?, [None; 4]);
         Ok(())
     }

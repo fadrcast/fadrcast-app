@@ -332,7 +332,7 @@ async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel
     let news = json!({ "name": "News", "days": [0, 2], "starts_at": 480, "track_id": 1, "intro_id": 2, "bed_id": 2 });
     post("", news.clone()).await.assert_status(201).assert_json(json!({
         "name": "News", "active": true, "public": true, "on_time": true, "count": 1, "mode": "shuffle", "position": 0,
-        "source": "ad", "intro": "intro", "outro": null, "bed": "intro", "bed_below": 18, "bed_around": false, "outlook": { "times": 2, "empty": 0 }
+        "source": "ad", "intro": "intro", "outro": null, "bed": "intro", "bed_below": 18, "bed_around": false, "bed_ahead": 0.0, "outlook": { "times": 2, "empty": 0 }
     }));
     post("", news).await.assert_invalid(&["name"]);
     let page = json!({
@@ -368,6 +368,7 @@ async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel
         (json!({ "count": 0 }), "count"),
         (json!({ "bed_id": 9 }), "bed_id"),
         (json!({ "bed_id": 2, "bed_below": 5 }), "bed_below"),
+        (json!({ "bed_id": 2, "bed_ahead": 31 }), "bed_ahead"),
         (json!({ "ads": true, "max_seconds": 60 }), "track_id"),
         (json!({ "track_id": null, "ads": true }), "max_seconds"),
         (json!({ "track_id": null, "ads": true, "max_seconds": 9 }), "max_seconds"),
@@ -389,6 +390,23 @@ async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel
         .await
         .assert_ok()
         .assert_json(json!({ "active": false, "next_at": null, "intro": null }));
+    app.get("/api/stations/1/interruptions/1").acting_as(&admin).await.assert_ok().assert_json_path("name", "News");
+
+    // The usual volume of a bed is for the new ones, unless the others are to follow.
+    let volumes = async || {
+        let all = app.get("/api/stations/1/interruptions").acting_as(&admin).await.json();
+        let all: Vec<serde_json::Value> = serde_json::from_value(all).unwrap();
+        all.iter().map(|each| each["bed_below"].as_i64().unwrap()).collect::<Vec<_>>()
+    };
+    let set = |body: serde_json::Value| app.patch("/api/stations/1").acting_as(&admin).json(body);
+    set(json!({ "bed_below": 41 })).await.assert_invalid(&["bed_below"]);
+    set(json!({ "bed_below": 24 })).await.assert_ok().assert_json(json!({ "bed_below": 24 }));
+    assert_eq!(volumes().await, [18, 18]);
+    post("", draft(json!({}))).await.assert_status(201).assert_json(json!({ "bed_below": 24 }));
+    set(json!({ "bed_below": 12, "apply_bed": true })).await.assert_ok();
+    assert_eq!(volumes().await, [12, 12, 12]);
+    app.delete("/api/stations/1/interruptions/4").acting_as(&admin).await.assert_status(204);
+
     // The file goes, the interruption stays, and says that it has nothing left.
     db::table("tracks").update(values! { missing: true }).await?;
     app.delete("/api/stations/1/tracks/1").acting_as(&admin).await.assert_status(204);

@@ -19,10 +19,6 @@ fn one() -> i64 {
     1
 }
 
-fn eighteen() -> i64 {
-    18
-}
-
 #[laravel::input(fills = Interruption)]
 #[validate(authenticated)]
 pub struct NewInterruption {
@@ -66,13 +62,17 @@ pub struct NewInterruption {
     /// Music under the voices.
     #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
     bed_id: Option<i64>,
-    /// How far under them, in decibels.
-    #[serde(default = "eighteen")]
+    /// How far under them, in decibels. As the station does when it is not given.
+    #[fill(skip)]
     #[validate(between(6, 40))]
-    bed_below: i64,
+    bed_below: Option<i64>,
     /// Whether it also plays under the intro and the outro.
     #[serde(default)]
     bed_around: bool,
+    /// Seconds it is heard alone, before the first thing it plays under.
+    #[serde(default)]
+    #[validate(between(0.0, 30.0))]
+    bed_ahead: f64,
 }
 
 #[laravel::input(fills = Interruption)]
@@ -116,13 +116,17 @@ pub struct EditInterruption {
     /// Music under the voices.
     #[validate(exists(Track::id, filter = Track::station_id.eq(route::<Station>())))]
     bed_id: Option<i64>,
-    /// How far under them, in decibels.
-    #[serde(default = "eighteen")]
+    /// How far under them, in decibels. As the station does when it is not given.
+    #[fill(skip)]
     #[validate(between(6, 40))]
-    bed_below: i64,
+    bed_below: Option<i64>,
     /// Whether it also plays under the intro and the outro.
     #[serde(default)]
     bed_around: bool,
+    /// Seconds it is heard alone, before the first thing it plays under.
+    #[serde(default)]
+    #[validate(between(0.0, 30.0))]
+    bed_ahead: f64,
 }
 
 /// What decides when it finds something to play.
@@ -213,6 +217,10 @@ pub async fn index(station: Station) -> laravel::Result<Json<Vec<InterruptionDet
     Ok(Json(details(&station, all).await?))
 }
 
+pub async fn show(station: Station, interruption: Interruption) -> laravel::Result<Json<InterruptionDetails>> {
+    Ok(Json(alone(&station, interruption).await?))
+}
+
 pub async fn store(
     station: Station,
     Valid(input): Valid<NewInterruption>,
@@ -225,7 +233,9 @@ pub async fn store(
         .scalar::<i64>()
         .await?
         .unwrap_or(0);
-    let interruption = create!(Interruption { station_id: id, position, done_at: now(), max_seconds, ..input }).await?;
+    let bed_below = input.bed_below.unwrap_or(station.bed_below);
+    let interruption =
+        create!(Interruption { station_id: id, position, done_at: now(), max_seconds, bed_below, ..input }).await?;
     Ok(Created(alone(&station, interruption).await?))
 }
 
@@ -241,7 +251,8 @@ pub async fn update(
     // Another playlist starts from its beginning.
     let cursor = interruption.cursor.filter(|_| interruption.playlist_id == input.playlist_id);
     let done_at = interruption.done_at.max(now());
-    update!(interruption { cursor, done_at, max_seconds, ..input }).await?;
+    let bed_below = input.bed_below.unwrap_or(station.bed_below);
+    update!(interruption { cursor, done_at, max_seconds, bed_below, ..input }).await?;
     Ok(Json(alone(&station, interruption).await?))
 }
 

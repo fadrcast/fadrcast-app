@@ -601,18 +601,22 @@ impl Program for Voices {
             2 => ("intro.mp3", None),
             3 | 4 => ("voice.mp3", Some((1, "the \"bed\".mp3"))),
             6 => ("voice.mp3", Some((2, "broken.mp3"))),
-            7 => ("voice.mp3", Some((3, "the \"bed\".mp3"))),
+            7 | 8 => ("voice.mp3", Some((3, "the \"bed\".mp3"))),
             _ => ("song.mp3", None),
         };
+        // The last voice comes after its bed.
+        let silent = number == 7;
+        let ends_at = silent.then_some(3.);
         let bed = bed.map(|(number, file)| Bed { number, path: self.0.join(file), gain: -12., ..Bed::default() });
-        Some(Item { path: self.0.join(file), number, title: file.into(), bed, ..Item::default() })
+        Some(Item { path: self.0.join(file), number, title: file.into(), ends_at, bed, silent, ..Item::default() })
     }
     async fn authorize_live(&self, _: &str, _: &str) -> bool {
         false
     }
 }
 
-#[tokio::test]
+// Two threads: the program still answers while this one waits for the listener.
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Docker"]
 async fn a_bed_plays_under_the_voices_only() {
     let lab = Lab::new("bed", 18111);
@@ -629,7 +633,7 @@ async fn a_bed_plays_under_the_voices_only() {
         LiquidsoapEngine::new(lab.config.clone(), Arc::new(Voices(lab.config.media.clone(), AtomicI64::new(0))));
     let mut events = engine.events();
     engine.start(lab.stream()).await.unwrap();
-    let mut listener = lab.listen(35, "bed", "203.0.113.9");
+    let mut listener = lab.listen(40, "bed", "203.0.113.9");
     let mut titles = Vec::new();
     while titles.len() < 8 {
         titles.push(next_track(&mut events).await.title);
@@ -660,7 +664,7 @@ async fn a_bed_plays_under_the_voices_only() {
     println!("voice {voice:.0?}\nbed   {bed:.0?}");
     let spoken: Vec<_> =
         (1..voice.len() - 1).filter(|at| voice[at - 1..=at + 1].iter().all(|level| *level > -30.)).collect();
-    // Two voices in a row, a song, the voice without its bed, and the last one.
+    // Two voices in a row, the voice without its bed, and the last one.
     let mut runs: Vec<Vec<usize>> = Vec::new();
     for at in spoken {
         match runs.last_mut() {
@@ -668,14 +672,16 @@ async fn a_bed_plays_under_the_voices_only() {
             _ => runs.push(vec![at]),
         }
     }
-    assert_eq!(runs.len(), 2, "{runs:?}");
-    let (first, second) = (&runs[0], &runs[1]);
+    let [first, second, last] = &runs[..] else { panic!("{runs:?}") };
     let loud = first.iter().map(|at| bed[*at]).fold(f64::INFINITY, f64::min);
     assert!(loud > voice[first[2]] - 15., "it never stops, from one voice to the next and when it starts over");
     assert!(bed[second[2]] < loud - 20., "a voice whose bed cannot be read goes on alone");
-    assert!(bed[second[second.len() - 2]] > loud - 2., "the next bed plays");
+    assert!(bed[last[2]] > loud - 2., "the next bed plays");
+    let alone = (second[0]..last[0]).filter(|at| voice[*at] < -45. && bed[*at] > loud - 2.).count();
+    assert!((4..=6).contains(&alone), "the bed is heard alone for three seconds before the last voice: {alone}");
     // It fades out over the half second that follows the last voice.
     let silent = (1..bed.len())
+        .filter(|at| !(second[0]..last[0]).contains(at))
         .filter(|at| voice[at - 1] < -45. && voice[*at] < -45.)
         .map(|at| bed[at])
         .fold(f64::NEG_INFINITY, f64::max);

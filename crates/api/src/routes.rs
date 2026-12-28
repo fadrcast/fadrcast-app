@@ -131,6 +131,7 @@ fn editors(route: &mut Router) {
     route.get("/stations/{station}/interruptions/missed", interruptions::missed);
     route.post("/stations/{station}/interruptions/preview", interruptions::preview);
     route.put("/stations/{station}/interruptions/order", interruptions::order);
+    route.get("/stations/{station}/interruptions/{interruption}", interruptions::show);
     route.put("/stations/{station}/interruptions/{interruption}", interruptions::update);
     route.delete("/stations/{station}/interruptions/{interruption}", interruptions::destroy);
     route.get("/stations/{station}/playlists", playlists::index);

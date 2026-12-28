@@ -2,10 +2,10 @@
 //! Runs Liquidsoap as a child process and keeps the stream up.
 
 use crate::control::{Command as ControlCommand, Control};
-use crate::files::{write_atomic, write_playlist};
+use crate::files::{silence, write_atomic, write_playlist};
 use crate::icecast::{IcecastClient, IcecastConfig, MountState};
 use crate::live::{LiveDoor, OpenDoor};
-use crate::program::{Kind, Program};
+use crate::program::{Kind, LONGEST_WAIT, Program};
 use crate::script::{CONTROL_VARIABLE, EVENT_PREFIX, LIVE_PORT_VARIABLE, PASSWORD_VARIABLE, liquidsoap_script};
 use crate::{Engine, EngineEvent, EngineState, EngineStatus, Stream, TrackStarted};
 use async_trait::async_trait;
@@ -175,6 +175,10 @@ impl Shared {
         self.config.data.join("radio.liq")
     }
 
+    fn silence_path(&self) -> PathBuf {
+        self.config.data.join("silence.wav")
+    }
+
     fn write_files(&self, stream: &Stream) -> Result<()> {
         // For instance a disk that is not there: better say it than play nothing.
         std::fs::read_dir(&self.config.media)
@@ -182,6 +186,7 @@ impl Shared {
         let backup = self.config.data.join("backup.m3u");
         let tracks = write_playlist(&stream.backup, &backup)?;
         write_atomic(&self.script_path(), liquidsoap_script(&backup, stream, &self.config), 0o644)?;
+        write_atomic(&self.silence_path(), silence(LONGEST_WAIT), 0o644)?;
         tracing::info!(tracks, "backup playlist and Liquidsoap script written");
         Ok(())
     }
@@ -302,7 +307,8 @@ impl Shared {
         if let Ok(mut received) = self.received.try_lock() {
             while received.try_recv().is_ok() {}
         }
-        let control = Control::listen(self.program.clone(), self.received.clone()).await.map_err(reason)?;
+        let control =
+            Control::listen(self.program.clone(), self.received.clone(), self.silence_path()).await.map_err(reason)?;
         let live = match (&self.config.live, &stream.live_mount) {
             (Some(door), Some(mount)) => Some(door.open_to(mount).map_err(reason)?),
             _ => None,

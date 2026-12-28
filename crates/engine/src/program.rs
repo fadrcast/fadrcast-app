@@ -40,7 +40,13 @@ pub struct Item {
     pub mix: Mix,
     /// What plays under it.
     pub bed: Option<Bed>,
+    /// Nothing is read from `path`: only the bed is heard, until `ends_at`, [`LONGEST_WAIT`] at most. It carries the
+    /// title of what it waits for, and [`crate::EngineEvent::Track`] only comes with that one.
+    pub silent: bool,
 }
+
+/// In seconds.
+pub const LONGEST_WAIT: u32 = 60;
 
 /// A file that plays under items, over and over. It fades in and out by itself.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -127,6 +133,9 @@ impl Item {
             fields.push(("fadrcast_bed_number", bed.number.to_string()));
             fields.push(("fadrcast_bed", annotated(request, &bed.path)));
         }
+        if self.silent {
+            fields.push(("fadrcast_silent", "true".into()));
+        }
         annotated(fields, &self.path)
     }
 }
@@ -166,6 +175,7 @@ mod tests {
             tail: 2.,
             mix: Mix { seconds: 1.5, fade_in: true },
             bed: None,
+            silent: false,
         };
         assert_eq!(
             item.to_request(),

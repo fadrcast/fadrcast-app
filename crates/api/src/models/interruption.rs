@@ -54,6 +54,9 @@ pub struct Interruption {
     /// Whether it also plays under the intro and the outro.
     #[default]
     pub bed_around: bool,
+    /// Seconds it is heard alone, before the first thing it plays under.
+    #[default]
+    pub bed_ahead: f64,
     /// Which one goes first at the same time.
     #[default]
     pub position: i64,

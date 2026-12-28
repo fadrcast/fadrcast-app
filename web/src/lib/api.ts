@@ -155,6 +155,10 @@ bed_below: number,
  */
 bed_around: boolean, 
 /**
+ * Seconds it is heard alone, before the first thing it plays under.
+ */
+bed_ahead: number, 
+/**
  * Which one goes first at the same time.
  */
 position: number, created_at: string | null, updated_at: string | null, };
@@ -208,6 +212,10 @@ bed_below: number,
  * Whether it also plays under the intro and the outro.
  */
 bed_around: boolean, 
+/**
+ * Seconds it is heard alone, before the first thing it plays under.
+ */
+bed_ahead: number, 
 /**
  * Which one goes first at the same time.
  */
@@ -622,6 +630,10 @@ crossfade: number,
  */
 normalize: boolean, 
 /**
+ * How far under the voices of its new interruptions a bed plays, in decibels.
+ */
+bed_below: number, 
+/**
  * Name of the image shown for tracks without one.
  */
 cover: string | null, created_at: string | null, updated_at: string | null, };
@@ -666,6 +678,10 @@ crossfade: number,
  * Play every track at the same loudness.
  */
 normalize: boolean, 
+/**
+ * How far under the voices of its new interruptions a bed plays, in decibels.
+ */
+bed_below: number, 
 /**
  * Name of the image shown for tracks without one.
  */

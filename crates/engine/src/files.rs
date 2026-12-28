@@ -13,6 +13,26 @@ pub fn is_audio(path: &Path) -> bool {
         .is_some_and(|extension| AUDIO_EXTENSIONS.contains(&extension.to_lowercase().as_str()))
 }
 
+/// A WAV file with nothing to hear, this many seconds long.
+pub fn silence(seconds: u32) -> Vec<u8> {
+    const RATE: u32 = 8000;
+    let size = seconds * RATE * 2;
+    let mut file = Vec::with_capacity(44 + size as usize);
+    file.extend(b"RIFF");
+    file.extend((36 + size).to_le_bytes());
+    file.extend(b"WAVEfmt ");
+    file.extend(16u32.to_le_bytes());
+    // Not compressed, mono.
+    file.extend([1u16, 1].map(u16::to_le_bytes).concat());
+    file.extend([RATE, RATE * 2].map(u32::to_le_bytes).concat());
+    // Two bytes per sample, of 16 bits.
+    file.extend([2u16, 16].map(u16::to_le_bytes).concat());
+    file.extend(b"data");
+    file.extend(size.to_le_bytes());
+    file.resize(44 + size as usize, 0);
+    file
+}
+
 /// Every audio file under `dir`, subfolders included, sorted by path. Hidden files are skipped, and so are
 /// the folders of `except`.
 pub fn audio_files(dir: &Path, except: &[PathBuf]) -> Result<Vec<PathBuf>> {

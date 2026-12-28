@@ -135,8 +135,9 @@ def next_bed() =
     end
   end
 end
-# Once there was nothing to play, it only asks again after the delay: a bed must last longer to start over in time.
-bed = request.dynamic(id="bed", prefetch=1, retry_delay=0.5, next_bed)
+# Once there was nothing to play, it only asks again after the delay: a bed starts that late at most, and must last
+# longer to start over in time.
+bed = request.dynamic(id="bed", prefetch=1, retry_delay=0.1, next_bed)
 bed_seconds = 0.5
 # From 0 to 1: read once per frame.
 bed_level = ref(0.)
@@ -166,7 +167,8 @@ bed = amplify(1., override="fadrcast_bed_gain", bed)
 bed = source.drop.metadata_track_marks(amplify(bed_volume, bed))
 radio = add(normalize=false, [radio, bed])
 {live}
-radio.on_metadata(synchronous=false, fun (m) -> report("track", m))
+# The wait for a voice over its bed is no track.
+radio.on_metadata(synchronous=false, fun (m) -> if m["fadrcast_silent"] != "true" then report("track", m) end)
 radio = mksafe(radio)
 {silence}
 

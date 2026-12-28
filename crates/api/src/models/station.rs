@@ -27,6 +27,9 @@ pub struct Station {
     /// Play every track at the same loudness.
     #[default]
     pub normalize: bool,
+    /// How far under the voices of its new interruptions a bed plays, in decibels.
+    #[default]
+    pub bed_below: i64,
     /// Name of the image shown for tracks without one.
     pub cover: Option<String>,
     /// Which countries may listen.

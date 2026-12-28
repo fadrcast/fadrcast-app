@@ -4,6 +4,7 @@ use crate::channels::Channels;
 use crate::config::{Radio, is_mount};
 use crate::models::{Clock, Station, Team};
 use crate::stations::{self, is_taken};
+use laravel::db;
 use laravel::http::{Created, NoContent};
 use laravel::model::update;
 use laravel::prelude::*;
@@ -37,6 +38,12 @@ pub struct Settings {
     #[validate(required, between(0.0, 15.0))]
     crossfade: Sometimes<f64>,
     normalize: Sometimes<bool>,
+    #[validate(between(6, 40))]
+    bed_below: Sometimes<i64>,
+    /// Give that volume to the interruptions it already has.
+    #[fill(skip)]
+    #[serde(default)]
+    apply_bed: bool,
 }
 
 /// The settings of a station, and what the server makes of them.
@@ -113,7 +120,15 @@ pub async fn update(
             invalid!(mount => "Take the station off air to change its address.");
         }
     }
-    update!(station { ..input }).await?;
+    db::transaction(async |_| {
+        update!(station { ..&input }).await?;
+        if input.apply_bed {
+            let Station { id, bed_below, .. } = station;
+            db::query!("UPDATE interruptions SET bed_below = {bed_below} WHERE station_id = {id}").update().await?;
+        }
+        Ok(())
+    })
+    .await?;
     channels.of(&station).refresh();
     Ok(Json(details(station, &channels)))
 }
