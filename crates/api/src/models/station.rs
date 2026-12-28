@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::models::{Clock, Directory, Dj, Interruption, Playlist, Slot, Track};
+use crate::models::{ApiKey, Clock, Directory, Dj, Interruption, Playlist, Slot, Track};
 use laravel::db;
 use laravel::model::{HasMany, model};
 use laravel::prelude::*;
@@ -63,6 +63,9 @@ pub struct Station {
     pub updated_at: Option<Timestamp>,
 
     // What a route may name after the station: anything of another one is not found.
+    #[has_many]
+    #[cfg_attr(test, ts(skip))]
+    pub api_keys: HasMany<ApiKey>,
     #[has_many]
     #[cfg_attr(test, ts(skip))]
     pub playlists: HasMany<Playlist>,

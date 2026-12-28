@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import type { ClockDetails, Dj, InterruptionDetails, StationDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
+	import AccessKeys from '#lib/components/AccessKeys.svelte';
 	import BedVolume from '#lib/components/BedVolume.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Copy from '#lib/components/Copy.svelte';
@@ -30,7 +31,8 @@
 		countries: 'Pays',
 		djs: 'DJ',
 		directory: 'Annuaires',
-		api: 'API'
+		api: 'API',
+		assistant: 'Assistant IA'
 	};
 	const view = $derived.by<keyof typeof views>(() => {
 		const asked = page.url.searchParams.get('view') as keyof typeof views;
@@ -360,6 +362,8 @@
 					confidentiel.
 				</p>
 			</section>
+		{:else if view === 'assistant'}
+			<AccessKeys />
 		{/if}
 		<!-- Always there: the countries being chosen stay when the tab changes. -->
 		<div hidden={view !== 'countries'}><GeoBlocking /></div>

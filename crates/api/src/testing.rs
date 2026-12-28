@@ -13,10 +13,15 @@ use laravel::model::create;
 pub const PIXEL: &[u8] =
     b"GIF89a\x01\0\x01\0\x80\x01\0\0\0\0\xff\xff\xff!\xf9\x04\x01\0\0\x01\0,\0\0\0\0\x01\0\x01\0\0\x02\x02L\x01\0;";
 
+/// For an application built by hand: its assistants' tools have nothing to call.
 pub fn configure() -> ApplicationBuilder {
+    isolate(crate::configure(Default::default()))
+}
+
+fn isolate(builder: ApplicationBuilder) -> ApplicationBuilder {
     // Stations create folders.
     let folder = std::env::temp_dir().join(format!("fadrcast-tests-{}", std::process::id()));
-    crate::configure()
+    builder
         .for_testing(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
         .with_envs([
             ("APP_ENV", "testing"),
@@ -38,11 +43,15 @@ pub fn configure() -> ApplicationBuilder {
 
 /// With a server for e-mails, which `mail::fake` replaces.
 pub fn create_with_mail() -> Application {
-    configure().with_envs([("SMTP_HOST", "localhost"), ("APP_URL", "https://radio.test")]).create()
+    built(|builder| builder.with_envs([("SMTP_HOST", "localhost"), ("APP_URL", "https://radio.test")]))
 }
 
 pub fn create() -> Application {
-    configure().create()
+    built(|builder| builder)
+}
+
+fn built(adjust: impl FnOnce(ApplicationBuilder) -> ApplicationBuilder) -> Application {
+    crate::build(|builder| adjust(isolate(builder))).unwrap_or_else(|error| panic!("{error}"))
 }
 
 /// The first station, which comes with the first account.

@@ -12,6 +12,7 @@ S'en servir :
 - [Programmer l'antenne](programmation.md) : catégories de fichiers, pochettes, périodes des publicités, playlists, clocks, planning, interruptions, historique.
 - [Bloquer des pays](pays.md) et dire aux auditeurs concernés pourquoi ils n'entendent pas la radio.
 - [Figurer dans les annuaires](annuaires.md) de webradios, comme radio-browser.info.
+- [Piloter la station avec un assistant IA](mcp.md) (MCP), comme Claude Code.
 - [Prendre l'antenne en direct](direct.md) avec BUTT, Mixxx ou un autre logiciel.
 - [Exploiter la station](exploitation.md) : sauvegarde, restauration, mise à jour, alertes, pannes courantes.
 

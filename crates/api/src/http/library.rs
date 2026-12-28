@@ -67,12 +67,20 @@ pub async fn upload(
     station: Station,
     Valid(input): Valid<Upload>,
 ) -> laravel::Result<Created<Received>> {
-    let library = channels.of(&station).library.clone();
-    let files: Vec<_> =
-        input.files.iter().map(|file| (file.client_name().to_owned(), file.path().to_owned())).collect();
+    receive(&channels, &station, &input.files, input.category).await
+}
+
+pub async fn receive(
+    channels: &Channels,
+    station: &Station,
+    files: &[UploadedFile],
+    category: Category,
+) -> laravel::Result<Created<Received>> {
+    let library = channels.of(station).library.clone();
+    let files: Vec<_> = files.iter().map(|file| (file.client_name().to_owned(), file.path().to_owned())).collect();
     let stored = laravel::task::spawn_blocking({
         let library = library.clone();
-        move || files.into_iter().map(|(name, path)| library.receive(&name, &path, input.category)).collect::<Vec<_>>()
+        move || files.into_iter().map(|(name, path)| library.receive(&name, &path, category)).collect::<Vec<_>>()
     })
     .await?;
     if stored.iter().any(Result::is_ok) {

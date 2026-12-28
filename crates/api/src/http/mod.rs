@@ -11,6 +11,7 @@ pub mod history;
 pub mod interface;
 pub mod interruptions;
 pub mod invitations;
+pub mod keys;
 pub mod library;
 pub mod now;
 pub mod playlists;

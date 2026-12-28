@@ -6,7 +6,7 @@ Celle-ci est l'API de l'interface web. Elle répond en JSON, sous `/api`. Avant 
 
 ## Se connecter
 
-L'API utilise la même session que l'interface : un cookie, obtenu avec l'adresse et le mot de passe d'un compte. Il n'y a pas encore de jeton pour les scripts.
+L'API utilise la même session que l'interface : un cookie, obtenu avec l'adresse et le mot de passe d'un compte. Il n'y a pas de jeton pour les scripts ; les clés des [assistants IA](mcp.md) ne servent qu'à eux.
 
 Les requêtes qui modifient quelque chose doivent aussi renvoyer, dans l'en-tête `X-XSRF-TOKEN`, la valeur décodée du cookie `XSRF-TOKEN`.
 

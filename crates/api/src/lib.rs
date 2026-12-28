@@ -18,6 +18,7 @@ mod interruptions;
 mod library;
 mod listening;
 mod mail;
+mod mcp;
 mod models;
 mod radio;
 mod routes;
@@ -30,7 +31,7 @@ mod waveforms;
 use laravel::Application;
 use laravel::config::cors::{Allowed, Cors};
 use laravel::config::mail::MailerConfig;
-use laravel::foundation::ApplicationBuilder;
+use laravel::foundation::{ApplicationBuilder, StartupError};
 use laravel::http::Method;
 use laravel::time::ToSpan;
 
@@ -42,7 +43,16 @@ fn cors() -> Cors {
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
-pub fn configure() -> ApplicationBuilder {
+/// The application, set up by `adjust` before it is built. The assistants' endpoint calls the API of this same
+/// application, which is why it has to know it once built.
+pub fn build(adjust: impl FnOnce(ApplicationBuilder) -> ApplicationBuilder) -> Result<Application, StartupError> {
+    let inner = mcp::InProcess::default();
+    let application = adjust(configure(inner.clone())).try_create()?;
+    inner.set(application.clone().into_router());
+    Ok(application)
+}
+
+fn configure(inner: mcp::InProcess) -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_config(|config, env| {
@@ -51,7 +61,9 @@ pub fn configure() -> ApplicationBuilder {
                 config.mail.default = "smtp".into();
             }
         })
-        .with_services(|app| {
+        .with_services(move |app| {
+            app.instance(inner);
+            app.instance(mcp::UploadLinks::default());
             app.singleton(channels::live_door);
             app.singleton_as(channels::launcher);
             app.singleton(channels::service);
@@ -59,7 +71,7 @@ pub fn configure() -> ApplicationBuilder {
             app.mail().extend("smtp", async |app, _| mail::SmtpTransport::new(app.config().section::<mail::Smtp>()));
         })
         .with_routing(|routing, _| {
-            routing.routes(routes::public).api(routes::v1).web(routes::api);
+            routing.routes(routes::public).api(routes::stateless).web(routes::api);
         })
         .with_middleware(|middleware, config| {
             // Read the client IP and scheme from them.

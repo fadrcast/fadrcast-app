@@ -18,5 +18,11 @@ fn main() -> ExitCode {
         // When it fails, it says why: the radio works all the same.
         let _ = run(&["media:move"]);
     }
-    app::configure().run()
+    match app::build(|builder| builder) {
+        Ok(application) => application.run(),
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
 }

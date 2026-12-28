@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+mod api_key;
 mod clock;
 mod directory;
 mod dj;
@@ -13,6 +14,7 @@ mod team;
 mod track;
 mod user;
 
+pub use api_key::{Access, ApiKey};
 pub use clock::{Clock, ClockStep, StepMode};
 pub use directory::{Directory, Listing};
 pub use dj::Dj;

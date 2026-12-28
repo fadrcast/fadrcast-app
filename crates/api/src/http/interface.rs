@@ -10,7 +10,8 @@ static FILES: Embedded = laravel::embed!("../../web/build");
 
 pub async fn show(request: Request) -> laravel::Result<Response> {
     let path = request.path().trim_start_matches('/');
-    if path == "api" || path.starts_with("api/") {
+    // A client looking for an OAuth server must not be given the page of the interface.
+    if path == "api" || path.starts_with("api/") || path.starts_with(".well-known/") {
         return Err(laravel::abort_with(404, "Not found."));
     }
     let (path, file) = match FILES.get(path) {
