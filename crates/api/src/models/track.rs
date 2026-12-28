@@ -111,9 +111,14 @@ impl Track {
 
     /// Duration of what goes on air, between its start and its end.
     pub fn played_ms(&self) -> i64 {
-        let points = self.points.within(self.duration_ms);
-        points.end.unwrap_or(self.duration_ms) - points.start.unwrap_or(0)
+        played_ms(&self.points, self.duration_ms)
     }
+}
+
+/// Duration of what goes on air of a file with these points.
+pub fn played_ms(points: &Points, duration_ms: i64) -> i64 {
+    let points = points.within(duration_ms);
+    points.end.unwrap_or(duration_ms) - points.start.unwrap_or(0)
 }
 
 /// One of the points of a track.
@@ -156,10 +161,12 @@ pub enum Category {
     Jingle,
     Podcast,
     Ad,
+    /// Only plays when something is about to start on time, and nothing else is short enough.
+    Filler,
 }
 
 impl Category {
-    pub const ALL: [Self; 4] = [Self::Music, Self::Jingle, Self::Podcast, Self::Ad];
+    pub const ALL: [Self; 5] = [Self::Music, Self::Jingle, Self::Podcast, Self::Ad, Self::Filler];
 
     /// Subfolder of the music folder where new files belong to this category.
     pub fn folder(self) -> &'static str {
@@ -168,6 +175,7 @@ impl Category {
             Self::Jingle => "jingles",
             Self::Podcast => "podcasts",
             Self::Ad => "ads",
+            Self::Filler => "fillers",
         }
     }
 
@@ -183,6 +191,7 @@ impl Category {
             Self::Jingle => Kind::Jingle,
             Self::Podcast => Kind::Podcast,
             Self::Ad => Kind::Ad,
+            Self::Filler => Kind::Filler,
         }
     }
 }

@@ -77,7 +77,8 @@ impl Now {
         let time = audience::now();
         let on_air = match current_play(station.id).await? {
             Some(play) => {
-                let track = match play.track_id {
+                // How long a filler lasts is not known from its file.
+                let track = match play.track_id.filter(|_| !play.is_filler()) {
                     Some(id) => crate::models::Track::find(id).await?,
                     None => None,
                 };

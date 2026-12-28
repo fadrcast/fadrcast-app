@@ -3,7 +3,7 @@
 
 use crate::audience::now;
 use crate::autodj::Planner;
-use crate::models::{Category, Interruption, MissReason, MissedInterruption, Station, Track};
+use crate::models::{Category, Interruption, MissReason, MissedInterruption, Slot, Station, Track};
 use fadrcast_engine::{Engine, LEAD};
 use fadrcast_schedule::{Period, Recurrence, fill, is_open};
 use laravel::db;
@@ -99,6 +99,19 @@ async fn play(planner: &mut Planner, due: &[Interruption], at: i64) -> laravel::
     }
     miss(&empty, at, MissReason::Empty).await?;
     Ok(any)
+}
+
+/// Seconds from this time to what cuts the program next, when that is less than `most` away.
+pub async fn next_cut(station: &Station, from: i64, most: i64) -> laravel::Result<Option<i64>> {
+    for minute in (from / 60 + 1..=(from + most) / 60).map(|minute| minute * 60) {
+        let slot = Slot::at(station.id, station.local_minute(minute)).await?;
+        let before = Slot::at(station.id, station.local_minute(minute - 60)).await?;
+        let starts = slot.is_some_and(|slot| slot.on_time && before.is_none_or(|before| before.id != slot.id));
+        if starts || due(station.id, minute).await?.iter().any(|interruption| interruption.on_time) {
+            return Ok(Some(minute - from).filter(|room| *room < most));
+        }
+    }
+    Ok(None)
 }
 
 async fn done(id: i64, at: i64) -> laravel::Result<()> {

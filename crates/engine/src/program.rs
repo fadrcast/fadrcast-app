@@ -77,6 +77,8 @@ pub enum Kind {
     Jingle,
     Podcast,
     Ad,
+    /// Passes the time until something that starts at a given second. It fades out by itself.
+    Filler,
     Live,
 }
 
@@ -87,6 +89,7 @@ impl Kind {
             Self::Jingle => "jingle",
             Self::Podcast => "podcast",
             Self::Ad => "ad",
+            Self::Filler => "filler",
             Self::Live => "live",
         }
     }
@@ -96,6 +99,7 @@ impl Kind {
             "jingle" => Self::Jingle,
             "podcast" => Self::Podcast,
             "ad" => Self::Ad,
+            "filler" => Self::Filler,
             "live" => Self::Live,
             _ => Self::Music,
         }

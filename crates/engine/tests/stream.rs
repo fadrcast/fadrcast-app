@@ -750,11 +750,66 @@ async fn nothing_slips_in_between_a_short_lead_and_its_voice() {
     engine.stop().await.unwrap();
     let (voice, bed) = (lab.level("lead", 1000), lab.level("lead", 3000));
     println!("voice {voice:.0?}\nbed   {bed:.0?}");
-    let first = |tone: &[f64], from: usize| from + tone[from..].iter().position(|level| *level > -45.).unwrap();
+    // The bed rises within its first half second, which may only hold the start of it.
+    let first = |tone: &[f64], from: usize| from + tone[from..].iter().position(|level| *level > -55.).unwrap();
     let mut from = 0;
     for _ in 0..3 {
         let (starts, speaks) = (first(&bed, from), first(&voice, from));
         assert!((4..=6).contains(&(speaks - starts)), "the voice comes two seconds and a half after its bed");
         from = speaks + 12;
+    }
+}
+
+/// A filler, and a signal when it is cut.
+struct Filled(PathBuf, AtomicI64);
+
+#[async_trait]
+impl Program for Filled {
+    async fn next(&self, _: Option<u64>, cut: bool) -> Option<Item> {
+        let number = self.1.fetch_add(1, Ordering::SeqCst) as u64 + 1;
+        let (file, kind) = if cut { ("signal", Kind::Jingle) } else { ("filler", Kind::Filler) };
+        let path = self.0.join(format!("{file}.mp3"));
+        Some(Item { path, number, kind, title: file.into(), ..Item::default() })
+    }
+    async fn authorize_live(&self, _: &str, _: &str) -> bool {
+        false
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Docker"]
+async fn a_filler_fades_out_before_what_starts_on_time() {
+    let lab = Lab::new("filler", 18113);
+    lab.start_icecast();
+    for (file, tone, seconds) in [("filler", 440, 60), ("signal", 1000, 4)] {
+        let file = lab.config.media.join(format!("{file}.mp3"));
+        sh(&format!("ffmpeg -v error -y -f lavfi -i sine={tone}:duration={seconds} {}", file.display()));
+    }
+    let program = Arc::new(Filled(lab.config.media.clone(), AtomicI64::new(0)));
+    let engine = LiquidsoapEngine::new(lab.config.clone(), program);
+    let mut events = engine.events();
+    engine.start(lab.stream()).await.unwrap();
+    let mut listener = lab.listen(40, "filler", "203.0.113.9");
+    let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+    for _ in 0..3 {
+        assert_eq!(next_track(&mut events).await.title, "filler");
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let at = now().ceil() as i64 + LEAD + 2;
+        engine.cut(at);
+        assert_eq!(next_track(&mut events).await.title, "signal");
+        let late = now() - at as f64;
+        println!("{late:+.3} s from the time asked");
+        assert!(late.abs() < 0.5, "{late} s late");
+    }
+    listener.wait().unwrap();
+    engine.stop().await.unwrap();
+    let (filler, signal) = (lab.level("filler", 440), lab.level("filler", 1000));
+    println!("filler {filler:.0?}\nsignal {signal:.0?}");
+    let starts = |index: &usize| signal[*index] > -30. && signal[index - 1] <= -30.;
+    let starts: Vec<_> = (6..signal.len()).filter(starts).collect();
+    assert!(starts.len() >= 3, "{starts:?}");
+    for start in starts {
+        assert!(filler[start - 2] < filler[start - 5] - 2., "it fades out");
+        assert!(filler[start + 1] < filler[start - 5] - 20., "nothing of it under the next one");
     }
 }

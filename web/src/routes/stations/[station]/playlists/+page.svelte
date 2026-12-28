@@ -69,7 +69,10 @@
 				<label class="field">
 					<span>Contenu</span>
 					<select class="input" bind:value={form.category}>
-						{#each ALL_CATEGORIES as name (name)}<option value={name}>{CATEGORIES[name].name}</option>{/each}
+						<!-- The station chooses the fillers by itself. -->
+						{#each ALL_CATEGORIES.filter((name) => name !== 'filler') as name (name)}
+							<option value={name}>{CATEGORIES[name].name}</option>
+						{/each}
 					</select>
 					<small>Une playlist ne contient que des fichiers de cette catégorie.</small>
 				</label>

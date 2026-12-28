@@ -126,6 +126,13 @@ async fn the_title_on_air_comes_with_the_time_of_the_next_one(app: Application) 
     assert!(next_at().await.ends_with(&iso(started_at + 200)));
 
     db::table("plays").update(values! { ended_at: now() }).await?;
+    // Listeners see the station, not the file.
+    db::table("tracks").update(values! { cover: "file" }).await?;
+    db::table("stations").update(values! { cover: "logo" }).await?;
+    play("filler", "Soon", now(), None).await?;
+    let cover = get().await.assert_json_path("on_air.kind", "filler").json()["on_air"]["cover_url"].clone();
+    assert!(cover.as_str().unwrap().ends_with("/covers/logo.jpg"), "{cover}");
+    db::table("plays").update(values! { ended_at: now() }).await?;
     play("live", "Ada", now(), None).await?;
     get().await.assert_json_path("on_air.kind", "live").assert_json_path("next_at", json!(null));
     Ok(())
@@ -142,6 +149,7 @@ async fn the_history_has_neither_jingles_nor_ads(app: Application) -> laravel::R
         let at = ten + 300 * index as i64;
         play(kind, &format!("{kind} {index}"), at, (index < 5).then_some(at + 300)).await?;
     }
+    play("filler", "Soon", ten + 100, Some(ten + 110)).await?;
     let titles = async |query: &str| {
         let answer = app.get(format!("/api/v1/stations/1/history{query}")).await.assert_ok().json();
         let titles = answer["titles"].as_array().unwrap().iter();

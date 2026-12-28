@@ -26,5 +26,5 @@ pub use playlist::{Playlist, PlaylistTrack};
 pub use slot::Slot;
 pub use station::{GeoMode, Programme, Round, Station};
 pub use team::{Invitation, Member, Role, Team};
-pub use track::{Category, Point, Track, merge};
+pub use track::{Category, Point, Track, merge, played_ms};
 pub use user::User;

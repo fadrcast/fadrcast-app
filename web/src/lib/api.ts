@@ -20,7 +20,7 @@ export type ApiKey = { id: number, name: string, access: Access, last_used_at: n
 /**
  * What a file is for, and so where it may go on air.
  */
-export type Category = "music" | "jingle" | "podcast" | "ad";
+export type Category = "music" | "jingle" | "podcast" | "ad" | "filler";
 
 /**
  * A round of playlists, played again and again for as long as it is on air.
@@ -50,7 +50,7 @@ code: string | null, listens: number, };
 /**
  * How many files each category has.
  */
-export type Counts = { music: number, jingle: number, podcast: number, ad: number, };
+export type Counts = { music: number, jingle: number, podcast: number, ad: number, filler: number, };
 
 export type CurrentClock = { name: string, color: number, 
 /**
@@ -412,7 +412,7 @@ export type OnAir = { duration_ms: number | null,
  */
 cover: string | null, playlist: string | null, id: number, station_id: number, track_id: number | null, playlist_id: number | null, 
 /**
- * `music`, `jingle`, `podcast`, `ad` or `live`.
+ * `music`, `jingle`, `podcast`, `ad`, `filler` or `live`.
  */
 kind: Category | "live", 
 /**
@@ -483,7 +483,7 @@ id: number, user_id: number, name: string, email: string, role: Role, };
  */
 export type Play = { id: number, station_id: number, track_id: number | null, playlist_id: number | null, 
 /**
- * `music`, `jingle`, `podcast`, `ad` or `live`.
+ * `music`, `jingle`, `podcast`, `ad`, `filler` or `live`.
  */
 kind: Category | "live", 
 /**

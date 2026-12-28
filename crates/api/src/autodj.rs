@@ -4,8 +4,11 @@
 use crate::audience::now;
 use crate::http::now::Next;
 use crate::interruptions;
-use crate::models::{Category, ClockStep, Dj, Interruption, Point, Programme, Round, Station, StepMode, Track};
-use fadrcast_engine::{Bed, Item, Mix, Program};
+use crate::models::{
+    Category, ClockStep, Dj, Interruption, Point, Programme, Round, Station, StepMode, Track, played_ms,
+};
+use fadrcast_engine::{Bed, Item, Kind, Mix, Program};
+use fadrcast_library::Points;
 use fadrcast_schedule::{Candidate, Period, fill, is_open, shuffle};
 use laravel::db;
 use laravel::model::update;
@@ -20,6 +23,15 @@ const MAX_MISSING: usize = 50;
 
 /// How long a file that the engine cannot open is left out, in seconds.
 const LEFT_OUT: i64 = 600;
+
+/// A track that would be cut before this many seconds does not start, if a filler can take its place.
+const ENOUGH: i64 = 120;
+
+/// What listeners read during a filler, with the name of the station.
+const FILLER_TITLE: &str = "La suite arrive…";
+
+/// Seconds after which a filler leaves by itself, when what it waits for does not come.
+const PATIENCE: f64 = 10.;
 
 /// What the engine and the API ask to the task that holds the program.
 pub enum Request {
@@ -198,6 +210,12 @@ struct Guest {
     wait: Option<f64>,
 }
 
+/// A track that passes the time, and the seconds before what it waits for.
+struct Filler {
+    track: Track,
+    room: i64,
+}
+
 /// An item given to the engine. Nothing is recorded before it goes on air: we may change our mind.
 struct Planned {
     number: u64,
@@ -207,6 +225,8 @@ struct Planned {
     guest: Option<Guest>,
     /// What the schedule asked for at that time.
     programme: Option<Programme>,
+    /// Whether it only passes the time.
+    is_filler: bool,
     /// Where the program is once it played.
     then: Progress,
     recorded: bool,
@@ -265,6 +285,8 @@ impl Planner {
             self.progress = on_air.then.clone();
             match &on_air.guest {
                 Some(guest) => self.guests.retain(|other| other.id != guest.id),
+                // What was drawn still waits for its turn.
+                None if on_air.is_filler => {}
                 None => self.drawn = None,
             }
         }
@@ -280,20 +302,43 @@ impl Planner {
             }
             self.guests.pop_front();
         }
+        // The one on air may still have minutes to play when it is cut.
+        let filler = self.filler(&station, if cut { now } else { starts_at }).await?;
+        let room = filler.as_ref().map(|filler| filler.room * 1000);
         if let Some(programme) = &programme
-            && let Some((track, turn)) = self.follow(&station, programme, starts_at).await?
+            && let Some((track, turn)) = self.follow(&station, programme, starts_at, room).await?
         {
             return Ok(Some(self.plan(&station, track, Some(turn), None, Some(programme.clone()), cut)));
         }
         // Without a clock, or when nothing in it can play.
-        match self.choose(candidates(&station, None, starts_at).await?, None, self.drawn(None)).await? {
-            Some(track) => Ok(Some(self.plan(&station, track, None, None, programme, cut))),
-            None => {
+        let track = if programme.is_none() || filler.is_none() {
+            let music = candidates(&station, Pool::Category(Category::Music), starts_at).await?;
+            self.choose(music, None, self.drawn(None), room).await?
+        } else {
+            None
+        };
+        match (track, filler) {
+            (Some(track), _) => Ok(Some(self.plan(&station, track, None, None, programme, cut))),
+            (None, Some(filler)) => Ok(Some(self.plan_filler(&station, filler, programme, cut))),
+            (None, None) => {
                 // Any file plays meanwhile.
                 self.progress.ending = None;
                 Ok(None)
             }
         }
+    }
+
+    /// What passes the time from there to what cuts the program, when that is soon. Nothing without such files.
+    async fn filler(&self, station: &Station, from: i64) -> laravel::Result<Option<Filler>> {
+        let Some(room) = interruptions::next_cut(station, from, ENOUGH).await? else { return Ok(None) };
+        let fillers = candidates(station, Pool::Category(Category::Filler), from).await?;
+        let (long, short): (Vec<_>, Vec<_>) =
+            fillers.into_iter().partition(|(_, filler)| filler.duration_ms >= room * 1000);
+        let track = match self.choose(long, None, None, None).await? {
+            Some(track) => Some(track),
+            None => self.choose(short, None, None, None).await?,
+        };
+        Ok(track.map(|track| Filler { track, room }))
     }
 
     /// The engine cannot play this item: without this, it would be chosen again for ever.
@@ -343,12 +388,14 @@ impl Planner {
             let track = Track::find(id).await?;
             files.extend(track.filter(|track| self.is_playable(track) && track.is_open(local)).map(|_| (id, None)));
         } else if let Some(playlist_id) = interruption.playlist_id {
-            let mut candidates = candidates(&station, Some(playlist_id), at).await?;
+            let mut candidates = candidates(&station, Pool::Playlist(playlist_id), at).await?;
             let in_order = interruption.mode == StepMode::Sequential;
             let mut last = interruption.cursor.unwrap_or(-1);
             // Never the same file twice in a row of ads.
             while files.len() < interruption.count as usize {
-                let Some(track) = self.choose(candidates.clone(), in_order.then_some(last), None).await? else { break };
+                let Some(track) = self.choose(candidates.clone(), in_order.then_some(last), None, None).await? else {
+                    break;
+                };
                 candidates.retain(|(position, candidate)| {
                     if candidate.track_id == track.id {
                         last = *position;
@@ -441,12 +488,14 @@ impl Planner {
         Ok(station.programme(now()).await? != planned.programme)
     }
 
-    /// What this clock plays now. Nothing when none of its playlists has a track that can play.
+    /// What this clock plays now. Nothing when none of its playlists has a track that can play, or when its next track
+    /// is longer than the room there is, in milliseconds.
     async fn follow(
         &self,
         station: &Station,
         programme: &Programme,
         at: i64,
+        room: Option<i64>,
     ) -> laravel::Result<Option<(Track, Turn)>> {
         let clock_id = programme.clock_id;
         let steps = ClockStep::query()
@@ -469,10 +518,15 @@ impl Planner {
                     StepMode::Shuffle => None,
                     StepMode::Sequential => Some(cursor(clock_id, *playlist_id).await?),
                 };
-                let candidates = candidates(station, Some(*playlist_id), at).await?;
+                let candidates = candidates(station, Pool::Playlist(*playlist_id), at).await?;
+                let is_empty = candidates.is_empty();
                 let round = Round { programme: programme.clone(), step, played: played + 1 };
-                if let Some(track) = self.choose(candidates, last, self.drawn(Some(&round))).await? {
+                if let Some(track) = self.choose(candidates, last, self.drawn(Some(&round)), room).await? {
                     return Ok(Some((track, Turn { playlist_id: *playlist_id, mode: *mode, round })));
+                }
+                if room.is_some() && !is_empty {
+                    // It keeps its turn.
+                    return Ok(None);
                 }
             }
             (step, played) = (step + 1, 0);
@@ -480,24 +534,26 @@ impl Planner {
         Ok(None)
     }
 
-    /// The one after this position, or this one, or one heard long ago.
+    /// The one after this position, or this one, or one heard long ago. Nothing when it does not fit in the room.
     async fn choose(
         &self,
         mut candidates: Vec<(i64, Candidate)>,
         after: Option<i64>,
         drawn: Option<i64>,
+        room: Option<i64>,
     ) -> laravel::Result<Option<Track>> {
         candidates.retain(|(_, track)| !self.is_left_out(track.track_id));
+        let fits = |track: &Candidate| room.is_none_or(|room| track.duration_ms <= room);
         for _ in 0..MAX_MISSING {
             let id = match after {
                 Some(last) => {
                     let next = candidates.iter().find(|(position, _)| *position > last).or(candidates.first());
-                    next.map(|(_, track)| track.track_id)
+                    next.filter(|(_, track)| fits(track)).map(|(_, track)| track.track_id)
                 }
-                None if candidates.iter().any(|(_, track)| Some(track.track_id) == drawn) => drawn,
+                None if candidates.iter().any(|(_, track)| Some(track.track_id) == drawn && fits(track)) => drawn,
                 None => {
                     let tracks = candidates.iter().map(|(_, track)| track.clone()).collect();
-                    shuffle(tracks, self.progress.last_artist.as_deref(), fastrand::u64(..))
+                    shuffle(tracks, self.progress.last_artist.as_deref(), room, fastrand::u64(..))
                 }
             };
             let Some(id) = id else { return Ok(None) };
@@ -510,6 +566,60 @@ impl Planner {
             update!(track { missing: true }).await?;
         }
         Ok(None)
+    }
+
+    /// How an item of this duration starts over the one before it.
+    fn mix(&self, ending: &Ending, seconds: f64, cut: bool) -> Mix {
+        match &self.progress.ending {
+            // It starts over all that is left of the other one.
+            Some(last) if cut => Mix { seconds: last.tail().min(seconds - ending.tail()).max(0.), fade_in: false },
+            Some(last) => last.mix(ending, seconds),
+            None => Mix::default(),
+        }
+    }
+
+    /// The program does not move meanwhile, and the file is not named.
+    fn plan_filler(
+        &mut self,
+        station: &Station,
+        Filler { track, room }: Filler,
+        programme: Option<Programme>,
+        cut: bool,
+    ) -> Item {
+        let (starts_at, _) = track.played();
+        let seconds = (track.played_ms() as f64 / 1000.).min(room as f64 + PATIENCE);
+        // Nothing plays over it: it fades out before.
+        let ending = Ending::default();
+        let mix = self.mix(&ending, seconds, cut);
+        self.count += 1;
+        let number = self.count;
+        self.planned.push_back(Planned {
+            number,
+            track_id: track.id,
+            seconds: seconds.round() as i64,
+            turn: None,
+            guest: None,
+            programme,
+            is_filler: true,
+            then: Progress { ending: Some(ending), ..self.progress.clone() },
+            recorded: false,
+        });
+        if self.planned.len() > MAX_PLANNED {
+            self.planned.pop_front();
+        }
+        Item {
+            path: self.media.join(&track.path),
+            number,
+            track_id: track.id,
+            kind: Kind::Filler,
+            title: FILLER_TITLE.into(),
+            artist: Some(station.name.clone()),
+            gain: track.gain(station),
+            starts_at,
+            ends_at: Some(starts_at + seconds),
+            mix,
+            ..Item::default()
+        }
     }
 
     fn plan(
@@ -538,12 +648,7 @@ impl Planner {
         let (starts_at, ends_at) = wait.map_or(track.played(), |wait| (0., Some(wait)));
         let seconds = wait.unwrap_or(track.played_ms() as f64 / 1000.);
         let ending = if wait.is_some() { Ending::default() } else { Ending::of(&track, station) };
-        let mix = match &self.progress.ending {
-            // It starts over all that is left of the other one.
-            Some(last) if cut => Mix { seconds: last.tail().min(seconds - ending.tail()).max(0.), fade_in: false },
-            Some(last) => last.mix(&ending, seconds),
-            None => Mix::default(),
-        };
+        let mix = self.mix(&ending, seconds, cut);
         let tail = ending.tail();
         then.ending = Some(ending);
         self.count += 1;
@@ -557,6 +662,7 @@ impl Planner {
             turn,
             guest,
             programme,
+            is_filler: false,
             then,
             recorded: false,
         });
@@ -617,12 +723,15 @@ async fn cursor(clock_id: i64, playlist_id: i64) -> laravel::Result<i64> {
     Ok(last.scalar::<i64>().await?.unwrap_or(-1))
 }
 
-/// What may start at this time in a playlist, or else in the music of the station, with its position.
-pub async fn candidates(
-    station: &Station,
-    playlist_id: Option<i64>,
-    at: i64,
-) -> laravel::Result<Vec<(i64, Candidate)>> {
+/// Where to look for a track.
+pub enum Pool {
+    Playlist(i64),
+    /// All those of the station.
+    Category(Category),
+}
+
+/// What may start at this time in one of these, with its position.
+pub async fn candidates(station: &Station, pool: Pool, at: i64) -> laravel::Result<Vec<(i64, Candidate)>> {
     #[derive(db::FromRow)]
     struct Row {
         id: i64,
@@ -631,27 +740,34 @@ pub async fn candidates(
         chosen_at: Option<i64>,
         category: Category,
         periods: db::Json<Vec<Period>>,
+        duration_ms: i64,
+        points: db::Json<Points>,
     }
-    let query = match playlist_id {
-        Some(id) => {
+    let query = match pool {
+        Pool::Playlist(id) => {
             db::query!(
-                "SELECT tracks.id, position, artist, chosen_at, category, periods FROM tracks
+                "SELECT tracks.id, position, artist, chosen_at, category, periods, duration_ms, points FROM tracks
                  JOIN playlist_tracks ON track_id = tracks.id AND playlist_id = {id}
                  WHERE NOT missing AND error IS NULL ORDER BY position"
             )
         }
-        None => {
-            let (id, music) = (station.id, Category::Music);
+        Pool::Category(category) => {
+            let id = station.id;
             db::query!(
-                "SELECT id, 0 AS position, artist, chosen_at, category, periods FROM tracks
-                 WHERE station_id = {id} AND category = {music} AND NOT missing AND error IS NULL"
+                "SELECT id, 0 AS position, artist, chosen_at, category, periods, duration_ms, points FROM tracks
+                 WHERE station_id = {id} AND category = {category} AND NOT missing AND error IS NULL"
             )
         }
     };
     let at = station.local(at);
     let rows = query.select_as::<Row>().await?;
     let allowed = rows.into_iter().filter(|row| row.category != Category::Ad || is_open(&row.periods, at));
-    let candidate = |row: Row| Candidate { track_id: row.id, artist: row.artist, chosen_at: row.chosen_at };
+    let candidate = |row: Row| Candidate {
+        track_id: row.id,
+        artist: row.artist,
+        chosen_at: row.chosen_at,
+        duration_ms: played_ms(&row.points, row.duration_ms),
+    };
     Ok(allowed.map(|row| (row.position, candidate(row))).collect())
 }
 
@@ -661,8 +777,6 @@ mod tests {
     use crate::models::{Clock, Playlist, PlaylistTrack, Slot};
     use crate::testing::station;
     use StepMode::{Sequential, Shuffle};
-    use fadrcast_engine::Kind;
-    use fadrcast_library::Points;
     use fadrcast_schedule::Hours;
     use laravel::model::create;
     use laravel::testing::prelude::*;
@@ -926,6 +1040,103 @@ mod tests {
         Ok(())
     }
 
+    /// Ten o'clock, one of the days to come, where something starts on time every day.
+    async fn at_ten(on_time: bool) -> laravel::Result<i64> {
+        let mut station = station().await?;
+        update!(station { timezone: "UTC", name: "Radio Test" }).await?;
+        create!(Interruption {
+            station_id: station.id,
+            name: "News",
+            days: db::Json((0..7).collect::<Vec<u8>>()),
+            starts_at: 600,
+            on_time,
+        })
+        .await?;
+        Ok(now() / 86_400 * 86_400 + 2 * 86_400 + 36_000)
+    }
+
+    async fn last(id: i64, seconds: i64, category: Category) -> laravel::Result<()> {
+        let mut track = Track::find_or_fail(id).await?;
+        update!(track { duration_ms: seconds * 1000, category }).await
+    }
+
+    impl Planner {
+        /// What starts at this time.
+        async fn from(&mut self, at: i64) -> laravel::Result<Item> {
+            self.progress.ends_at = at;
+            Ok(self.next(None, false).await?.expect("something to play"))
+        }
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn a_filler_takes_the_place_of_what_would_be_cut_at_once(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("filler");
+        let ids = music.tracks(&["short", "long", "filler", "brief"]).await?;
+        last(ids[1], 300, Category::Music).await?;
+        last(ids[2], 200, Category::Filler).await?;
+        last(ids[3], 20, Category::Filler).await?;
+        let ten = at_ten(true).await?;
+        let mut planner = Planner::new(1, music.0.clone());
+
+        let item = planner.from(ten - 50).await?;
+        assert_eq!((item.kind, item.track_id), (Kind::Filler, ids[2]), "the one that lasts long enough");
+        assert_eq!((item.title.as_str(), item.artist.as_deref()), (FILLER_TITLE, Some("Radio Test")));
+        assert_eq!((item.ends_at, item.tail), (Some(60.), 0.), "it does not go on for ever if nothing comes");
+        assert_eq!(planner.from(ten - 2).await?.kind, Kind::Filler);
+
+        for _ in 0..10 {
+            assert_eq!(planner.from(ten - 90).await?.title, "short", "it has the time to end");
+            assert_eq!(planner.from(ten).await?.kind, Kind::Music, "nothing comes soon");
+        }
+        let mut long = false;
+        for _ in 0..50 {
+            planner.drawn = None;
+            let item = planner.from(ten - 120).await?;
+            assert_eq!(item.kind, Kind::Music);
+            long |= item.title == "long";
+        }
+        assert!(long, "two minutes are enough for any track");
+
+        // Heard last, it would come back before each interruption.
+        db::query!("UPDATE tracks SET chosen_at = 5 WHERE title = 'short'").update().await?;
+        planner.drawn = None;
+        assert_eq!(planner.from(ten - 90).await?.kind, Kind::Filler);
+
+        // Someone skips a track that had minutes to play.
+        planner.progress.ends_at = ten - 50;
+        assert_eq!(planner.next(None, true).await?.expect("a track").kind, Kind::Music);
+
+        db::query!("UPDATE interruptions SET on_time = 0").update().await?;
+        assert_eq!(planner.from(ten - 50).await?.kind, Kind::Music, "it waits for the end of the track");
+        let slot = clock("Morning", &[]).await?;
+        let days = db::Json((0..7).collect::<Vec<u8>>());
+        create!(Slot { station_id: 1, clock_id: slot, days, starts_at: 600, ends_at: 660, on_time: true }).await?;
+        assert_eq!(planner.from(ten - 50).await?.kind, Kind::Filler, "a slot cuts as well");
+
+        db::query!("UPDATE tracks SET category = 'jingle' WHERE category = 'filler'").update().await?;
+        assert_eq!(planner.from(ten - 50).await?.kind, Kind::Music, "as before, without any filler");
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn a_filler_takes_no_turn_of_the_clock(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("filler-turn");
+        let ids = music.tracks(&["a", "b", "filler"]).await?;
+        last(ids[0], 300, Category::Music).await?;
+        last(ids[2], 200, Category::Filler).await?;
+        usual("Day", &ids[..2], Sequential).await?;
+        let ten = at_ten(true).await?;
+        let mut planner = Planner::new(1, music.0.clone());
+        let filler = planner.from(ten - 70).await?;
+        assert_eq!(filler.kind, Kind::Filler, "the next one in order does not jump the queue");
+        let item = planner.next(Some(filler.number), false).await?.expect("a track");
+        assert_eq!((item.title.as_str(), item.mix), ("a", Mix::default()));
+        let item = planner.next(Some(filler.number), true).await?.expect("a track");
+        assert_eq!(item.mix, Mix::default(), "it faded out before, and does not play under the next one");
+        assert_eq!(titles(&mut planner, 2).await?, ["b", "a"]);
+        Ok(())
+    }
+
     #[laravel::test(app = crate::testing::create)]
     async fn an_ad_never_passes_for_music(_app: Application) -> laravel::Result<()> {
         let music = Music::new("ads");
@@ -956,7 +1167,7 @@ mod tests {
         }
         let ads = playlist("Ads", &tracks[..3]).await?;
         let allowed = async |at| -> laravel::Result<Vec<i64>> {
-            let candidates = candidates(&station, Some(ads), at).await?;
+            let candidates = candidates(&station, Pool::Playlist(ads), at).await?;
             Ok(candidates.into_iter().map(|(_, track)| track.track_id).collect())
         };
         // In Paris, clocks go from 2:00 to 3:00 on Sunday 29 March 2026: 8:30 is one hour earlier in UTC on Monday.

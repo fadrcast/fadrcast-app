@@ -112,6 +112,8 @@ async fn a_file_belongs_to_one_category(app: Application) -> laravel::Result<()>
     tracks(&["a", "b", "c"]).await?;
     let create = json!({ "name": "Night" });
     app.post("/api/stations/1/playlists").acting_as(&editor).json(create).await.assert_status(201);
+    let create = json!({ "name": "Waits", "category": "filler" });
+    app.post("/api/stations/1/playlists").acting_as(&editor).json(create).await.assert_invalid(&["category"]);
     let create = json!({ "name": "Shops", "category": "ad" });
     app.post("/api/stations/1/playlists").acting_as(&editor).json(create).await.assert_status(201);
     let fill = json!({ "track_ids": [1, 2, 3] });
@@ -132,7 +134,7 @@ async fn a_file_belongs_to_one_category(app: Application) -> laravel::Result<()>
     app.get("/api/stations/1/library/categories")
         .acting_as(&editor)
         .await
-        .assert_exact_json(json!({ "music": 1, "jingle": 0, "podcast": 0, "ad": 2 }));
+        .assert_exact_json(json!({ "music": 1, "jingle": 0, "podcast": 0, "ad": 2, "filler": 0 }));
     app.get("/api/stations/1/playlists/1").acting_as(&editor).await.assert_json_count_at("tracks", 1);
     app.get("/api/stations/1/tracks?category=music").acting_as(&editor).await.assert_json_count_at("data", 1);
     app.get("/api/stations/1/tracks?category=ad&search=a").acting_as(&editor).await.assert_json_count_at("data", 1);

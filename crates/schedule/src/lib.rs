@@ -85,12 +85,19 @@ pub struct Candidate {
     pub artist: Option<String>,
     /// When it was last chosen; `None` if never.
     pub chosen_at: Option<i64>,
+    pub duration_ms: i64,
 }
 
 /// Choose at random among the tracks heard the longest ago, avoiding the same artist twice in a row.
 ///
-/// The two thirds heard most recently are left out: a track cannot come back too soon.
-pub fn shuffle(mut candidates: Vec<Candidate>, last_artist: Option<&str>, random: u64) -> Option<i64> {
+/// The two thirds heard most recently are left out: a track cannot come back too soon. With a `room`, in milliseconds,
+/// none of those left may be short enough: better nothing than the same few short ones over and over.
+pub fn shuffle(
+    mut candidates: Vec<Candidate>,
+    last_artist: Option<&str>,
+    room: Option<i64>,
+    random: u64,
+) -> Option<i64> {
     candidates.sort_by_key(|candidate| candidate.chosen_at);
     let never_heard = candidates.iter().take_while(|candidate| candidate.chosen_at.is_none()).count();
     candidates.truncate(candidates.len().div_ceil(3).max(never_heard));
@@ -98,6 +105,7 @@ pub fn shuffle(mut candidates: Vec<Candidate>, last_artist: Option<&str>, random
     if candidates.iter().any(|candidate| !same_artist(candidate)) {
         candidates.retain(|candidate| !same_artist(candidate));
     }
+    candidates.retain(|candidate| room.is_none_or(|room| candidate.duration_ms <= room));
     let index = random.checked_rem(candidates.len() as u64)?;
     Some(candidates[index as usize].track_id)
 }
@@ -155,21 +163,25 @@ mod tests {
     }
 
     fn candidate(track_id: i64, artist: &str, chosen_at: Option<i64>) -> Candidate {
-        Candidate { track_id, artist: Some(artist.into()), chosen_at }
+        Candidate { track_id, artist: Some(artist.into()), chosen_at, duration_ms: track_id * 1000 }
     }
 
     #[test]
     fn recent_tracks_wait_for_their_turn() {
         let candidates: Vec<_> = (0..9).map(|n| candidate(n, "", Some(100 - n))).collect();
-        let chosen: HashSet<_> = (0..50).filter_map(|random| shuffle(candidates.clone(), None, random)).collect();
+        let chosen: HashSet<_> = (0..50).filter_map(|random| shuffle(candidates.clone(), None, None, random)).collect();
         assert_eq!(chosen, HashSet::from([6, 7, 8]));
     }
 
     #[test]
     fn new_tracks_come_first_and_artists_alternate() {
         let candidates = vec![candidate(1, "a", None), candidate(2, "b", None), candidate(3, "c", Some(1))];
-        assert!((0..9).all(|random| shuffle(candidates.clone(), Some("a"), random) == Some(2)));
-        assert_eq!(shuffle(vec![candidate(1, "a", Some(1))], Some("a"), 5), Some(1), "better the same than nothing");
-        assert_eq!(shuffle(Vec::new(), None, 5), None);
+        assert!((0..9).all(|random| shuffle(candidates.clone(), Some("a"), None, random) == Some(2)));
+        assert_eq!(
+            shuffle(vec![candidate(1, "a", Some(1))], Some("a"), None, 5),
+            Some(1),
+            "better the same than nothing"
+        );
+        assert_eq!(shuffle(Vec::new(), None, None, 5), None);
     }
 }

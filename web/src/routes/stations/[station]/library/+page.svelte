@@ -32,7 +32,7 @@
 	});
 	// Each tab keeps its own search and order.
 	const fresh = () => ({ search: '', filter: '', sort: 'artist', descending: false, number: 1 });
-	const views = $state({ music: fresh(), jingle: fresh(), podcast: fresh(), ad: fresh() });
+	const views = $state({ music: fresh(), jingle: fresh(), podcast: fresh(), ad: fresh(), filler: fresh() });
 	const view = $derived(views[category]);
 	let counts = $state<Counts>();
 	let page = $state<Page<Track>>();
@@ -285,6 +285,14 @@
 		{/each}
 	</nav>
 
+	{#if category === 'filler'}
+		<p class="muted">
+			Un comblage passe quand il reste moins de 2 minutes avant une interruption ou un créneau à l’heure pile,
+			et qu’aucun titre ne tient dans ce temps. Il s’arrête en fondu juste avant. Choisis des instrumentaux de
+			2 à 3 minutes.
+		</p>
+	{/if}
+
 	<!-- The same height, so that the list does not move when files are ticked. -->
 	{#if selected.length}
 		<div class="tools selection" role="group" aria-label="Sélection">
@@ -292,14 +300,16 @@
 				{selected.length.toLocaleString('fr-FR')}
 				<span>{selected.length > 1 ? 'sélectionnés' : 'sélectionné'}</span>
 			</span>
-			<select class="input state" aria-label="Ajouter à une playlist" onchange={addTo}>
-				<option value="">Ajouter à…</option>
-				{#each playlists.filter((playlist) => playlist.category === category) as playlist (playlist.id)}<option
-						value={playlist.id}
-					>
-						{playlist.name}
-					</option>{/each}
-			</select>
+			{#if category !== 'filler'}
+				<select class="input state" aria-label="Ajouter à une playlist" onchange={addTo}>
+					<option value="">Ajouter à…</option>
+					{#each playlists.filter((playlist) => playlist.category === category) as playlist (playlist.id)}<option
+							value={playlist.id}
+						>
+							{playlist.name}
+						</option>{/each}
+				</select>
+			{/if}
 			<select class="input state" aria-label="Déplacer dans une autre catégorie" onchange={moveTo}>
 				<option value="">Déplacer dans…</option>
 				{#each ALL_CATEGORIES.filter((name) => name !== category) as name (name)}

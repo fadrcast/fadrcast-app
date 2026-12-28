@@ -88,6 +88,9 @@ pub async fn index(station: Station) -> laravel::Result<Json<Vec<Summary>>> {
 }
 
 pub async fn store(station: Station, Valid(input): Valid<NewPlaylist>) -> laravel::Result<Created<Playlist>> {
+    if input.category == Category::Filler {
+        invalid!(category => "Fillers have no playlist: the station chooses them by itself.");
+    }
     Ok(Created(create!(Playlist { station_id: station.id, ..input }).await?))
 }
 

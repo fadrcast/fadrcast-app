@@ -67,7 +67,8 @@ export const CATEGORIES: Record<Category, { name: string; one: string; folder: s
 	music: { name: 'Musique', one: 'Musique', folder: 'music' },
 	jingle: { name: 'Jingles et promos', one: 'Jingle', folder: 'jingles' },
 	podcast: { name: 'Chroniques et podcasts', one: 'Chronique', folder: 'podcasts' },
-	ad: { name: 'Publicités', one: 'Publicité', folder: 'ads' }
+	ad: { name: 'Publicités', one: 'Publicité', folder: 'ads' },
+	filler: { name: 'Comblages', one: 'Comblage', folder: 'fillers' }
 };
 export const ALL_CATEGORIES = Object.keys(CATEGORIES) as Category[];
 export const kind = (name: Category | 'live') => (name === 'live' ? 'En direct' : CATEGORIES[name].one);

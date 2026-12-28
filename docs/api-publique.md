@@ -9,7 +9,7 @@ Les adresses complètes de votre station, prêtes à copier, sont dans **Réglag
 | Requête | Donne |
 |---|---|
 | `GET /now` | [le titre en cours](#titre-en-cours), et l'heure du suivant |
-| `GET /history` | [les derniers titres](#derniers-titres), sans jingles ni publicités |
+| `GET /history` | [les derniers titres](#derniers-titres), sans jingles, publicités ni comblages |
 | `GET /schedule` | [le planning](#planning) : les programmes et leurs interruptions |
 
 Les dates données sont au format ISO 8601, avec le décalage horaire de la station : `2026-01-05T10:00:00+01:00`. En JavaScript, `new Date(…)` les lit telles quelles.
@@ -37,7 +37,7 @@ curl https://radio.example.com/api/v1/stations/1/now
 
 - `time` est l'heure du serveur, pour un compte à rebours juste même si l'horloge du visiteur ne l'est pas.
 - `on_air` vaut `null` quand la station n'est pas à l'antenne.
-- `kind` vaut `music`, `podcast`, `live`, `jingle` ou `ad` (publicité).
+- `kind` vaut `music`, `podcast`, `live`, `jingle`, `ad` (publicité) ou `filler` : quelques secondes d'attente avant un programme à l'heure pile, avec « La suite arrive… » en titre et le nom de la station en artiste.
 - `cover_url` est l'image du titre, sinon celle de la station, sinon `null`.
 - `next_at` est l'heure prévue du prochain élément, qui peut être un jingle ou une publicité. Elle tient compte du fondu, des interruptions et des créneaux à l'heure pile. Elle vaut `null` pendant un direct, ou si le fichier du titre n'est plus dans la bibliothèque.
 
@@ -45,7 +45,7 @@ curl https://radio.example.com/api/v1/stations/1/now
 
 ## Derniers titres
 
-Du plus récent au plus ancien, avec celui en cours. Les jingles et les publicités n'y sont jamais.
+Du plus récent au plus ancien, avec celui en cours. Les jingles, les publicités et les comblages n'y sont jamais.
 
 | Paramètre | Défaut | Rôle |
 |---|---|---|

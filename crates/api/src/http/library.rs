@@ -27,6 +27,7 @@ pub struct Counts {
     jingle: i64,
     podcast: i64,
     ad: i64,
+    filler: i64,
 }
 
 #[laravel::input]
@@ -113,6 +114,7 @@ pub async fn categories(station: Station) -> laravel::Result<Json<Counts>> {
             Category::Jingle => counts.jingle = row.tracks,
             Category::Podcast => counts.podcast = row.tracks,
             Category::Ad => counts.ad = row.tracks,
+            Category::Filler => counts.filler = row.tracks,
         }
     }
     Ok(Json(counts))

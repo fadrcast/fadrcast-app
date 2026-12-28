@@ -101,6 +101,25 @@ backup = source.available(backup, {nothing_chosen() or time() - ready_at() > 5.}
 automation = fallback(id="automation", track_sensitive=true, [program, backup])
 radio = amplify(1., override="fadrcast_gain", automation)
 
+# A filler is there to be cut: it fades out before its end, or before the time it has to leave.
+filler_fade = 1.5
+filler_plays = ref(false)
+filler_leaves_at = ref(infinity)
+automation.on_metadata(synchronous=true, fun (m) -> begin
+  filler_plays := m["fadrcast_kind"] == "filler"
+  filler_leaves_at := infinity
+end)
+def filler_volume() =
+  if filler_plays() then
+    left = source.remaining(program)
+    left = min(left < 0. ? infinity : left, filler_leaves_at() - time())
+    max(0., min(1., left / filler_fade))
+  else
+    1.
+  end
+end
+radio = amplify(filler_volume, radio)
+
 # Start a track over the end of the previous one, as Fadrcast asked when it chose it.
 # When someone cuts the previous one, it only has these seconds left, and the next one starts at once.
 hurry = ref(-1.)
@@ -193,6 +212,9 @@ def rec cut(~fade, at) =
   ready = choose(what="cut", after)
   covered = null.defined(ready) ? seconds_in(request.metadata(null.get(ready)), "liq_cross_start_duration") : tail
   leaves_at = at - max(0., tail - covered)
+  # Someone who skips it hears it fade out as well.
+  leaves_at = filler_plays() and at <= 0. ? time() + filler_fade : leaves_at
+  if filler_plays() then filler_leaves_at := leaves_at end
   # Without a transition, the next one must not inherit it.
   def forget() =
     thread.run(delay=max(0., at - time()) + 2., {hurry := -1.})

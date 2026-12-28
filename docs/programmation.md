@@ -10,6 +10,7 @@ Chaque fichier a une seule catégorie, et la bibliothèque un onglet pour chacun
 | Jingles et promos | `jingles` | jamais mélangés aux morceaux voisins |
 | Chroniques et podcasts | `podcasts` | pareil |
 | Publicités | `ads` | pareil |
+| Comblages | `fillers` | seulement [avant une heure fixe](#comblages) |
 
 - Un fichier envoyé depuis l'interface va dans l'onglet ouvert.
 - Un fichier copié sur le serveur prend la catégorie du sous-dossier où il se trouve, à la racine du dossier de musique de la station. Partout ailleurs, il est rangé dans Musique.
@@ -114,10 +115,28 @@ Exemple : chaque jour à 9 h, à la fin du titre en cours, un jingle d'intro, tr
 - Le volume de départ du fond se règle dans **Réglages** > **Diffusion**, 18 décibels sous les voix à l'installation. Le changer ne touche pas aux interruptions existantes, sauf en cochant **Appliquer aussi aux interruptions existantes**.
 - Le volume du fond est juste quand **Même volume pour tous les morceaux** est coché dans les réglages. Sinon, il part du volume d'origine de chaque fichier.
 - À la même heure, les interruptions se suivent dans l'ordre de la liste, celles à l'heure pile d'abord. Le programme n'est coupé qu'une fois.
-- Pour enchaîner un top horaire, un flash et une météo sans musique entre eux, donnez-leur la même heure, `00:00`, et rangez-les avec les flèches de la liste. Décaler la météo de deux minutes laisse passer un morceau si le flash est plus court, et coupe le flash s'il est plus long.
+- Pour enchaîner un top horaire, un flash et une météo sans musique entre eux, donnez-leur la même heure, `00:00`, et rangez-les avec les flèches de la liste. Décaler la météo de deux minutes laisse passer un morceau ou un [comblage](#comblages) si le flash est plus court, et coupe le flash s'il est plus long.
 - Pendant un direct, aucune interruption ne passe.
 - Après une panne, une interruption en retard de plus de 3 minutes n'est pas rattrapée.
 - Un créneau à l'heure pile ne coupe pas une interruption : il commence juste après.
+
+## Comblages
+
+Un comblage occupe le temps qui reste avant une interruption ou un créneau **à l'heure pile**, au lieu d'un morceau coupé après quelques secondes. Envoyez-en dans l'onglet **Comblages** de la bibliothèque : il n'y a rien d'autre à régler.
+
+| Temps avant l'heure fixe | Ce qui passe |
+|---|---|
+| 2 minutes ou plus | la clock, comme d'habitude ; le titre est coupé à l'heure s'il n'est pas fini |
+| Moins de 2 minutes, un titre tient en entier | ce titre |
+| Moins de 2 minutes, aucun titre ne tient | un comblage |
+
+- Choisissez des instrumentaux sans voix, de 2 à 3 minutes. Un comblage plus court que le temps qui reste est suivi d'un autre.
+- Il s'arrête en fondu d'une seconde et demie, qui finit à l'heure pile.
+- Les auditeurs lisent « La suite arrive… », avec le nom et l'image de la station.
+- Les titres courts entendus récemment ne reviennent pas pour autant : un comblage passe à leur place. Une playlist dans l'ordre garde le sien pour après.
+- Un comblage ne fait pas avancer la clock, ne va dans aucune playlist et ne compte pas dans les statistiques par morceau.
+- Si l'interruption attendue n'a finalement rien à diffuser, le comblage s'arrête 10 secondes après l'heure.
+- Sans comblage dans la bibliothèque, un morceau commence et l'heure fixe le coupe.
 
 ## Historique
 

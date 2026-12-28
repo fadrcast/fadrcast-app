@@ -31,7 +31,7 @@ pub async fn show(Params(name): Params<String>) -> laravel::Result<File> {
 /// The image of what is on air: an address that stays the same, for a site or an application.
 pub async fn on_air(station: Station) -> laravel::Result<Redirect> {
     let play = current_play(station.id).await?;
-    let track = match play.and_then(|play| play.track_id) {
+    let track = match play.filter(|play| !play.is_filler()).and_then(|play| play.track_id) {
         Some(id) => Track::find(id).await?,
         None => None,
     };

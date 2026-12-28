@@ -15,7 +15,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// What the history shows: neither jingles nor ads.
+/// What the history shows: neither jingles, nor ads, nor fillers.
 const TITLES: [&str; 3] = ["music", "podcast", "live"];
 
 #[derive(Serialize)]
@@ -29,7 +29,7 @@ pub struct Now {
 
 #[derive(Serialize)]
 pub struct Title {
-    /// `music`, `podcast` or `live`; on air, also `jingle` or `ad`.
+    /// `music`, `podcast` or `live`; on air, also `jingle`, `ad` or `filler`.
     kind: String,
     title: String,
     artist: Option<String>,
@@ -42,6 +42,7 @@ pub struct Title {
 
 impl Title {
     fn new(play: Play, track: Option<&Track>, station: &Station) -> Self {
+        let track = track.filter(|_| !play.is_filler());
         let cover = track.and_then(|track| track.cover.as_ref()).or(station.cover.as_ref());
         Self {
             cover_url: cover.map(|cover| format!("{}/covers/{cover}.jpg", laravel::config().app.url)),

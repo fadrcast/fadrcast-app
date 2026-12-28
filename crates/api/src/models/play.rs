@@ -12,7 +12,7 @@ pub struct Play {
     /// The slot of the schedule at that time, if it chose what played.
     #[serde(skip)]
     pub slot_id: Option<i64>,
-    /// `music`, `jingle`, `podcast`, `ad` or `live`.
+    /// `music`, `jingle`, `podcast`, `ad`, `filler` or `live`.
     #[cfg_attr(test, ts(type = "Category | \"live\""))]
     pub kind: String,
     /// Name of the interruption that asked for it.
@@ -30,4 +30,11 @@ pub struct Play {
     pub audience_departures: Option<i64>,
     #[serde(skip)]
     pub audience_expected: Option<f64>,
+}
+
+impl Play {
+    /// Whether it only passes the time: listeners see the station, not the file.
+    pub fn is_filler(&self) -> bool {
+        self.kind == "filler" && self.interruption.is_none()
+    }
 }

@@ -525,6 +525,7 @@ async fn plays(history: &History, from: i64) -> laravel::Result<Vec<(PlayRow, Re
                 "jingle" => 100,
                 "podcast" => 102,
                 "ad" => 103,
+                "filler" => 104,
                 _ => 101,
             },
         })

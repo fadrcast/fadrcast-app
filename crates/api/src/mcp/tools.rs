@@ -21,7 +21,9 @@ use tower::ServiceExt;
 const INSTRUCTIONS: &str = "\
 Fadrcast is a webradio automation. These tools act on one station; get_station and get_now say which.
 
-- Every track has a category: music, jingle, podcast or ad. A playlist holds one category.
+- Every track has a category: music, jingle, podcast, ad or filler. A playlist holds one category.
+- A filler plays by itself when less than two minutes are left before something that starts on time, and no track is
+  short enough. Fillers go in no playlist.
 - A clock is a round of steps (so many tracks of a playlist), played again and again. Slots say when a clock is on \
 air in the week. Outside of them the station plays its default clock.
 - An interruption plays at a given time over the clocks: news, ads, time signal.
@@ -62,7 +64,7 @@ fn specs() -> Vec<Spec> {
     let choice = |values: &[&str]| json!({ "type": "string", "enum": values });
     let number = |from: i64, to: i64| json!({ "type": "integer", "minimum": from, "maximum": to });
     let maybe = |kind: &str, what: &str| json!({ "type": [kind, "null"], "description": what });
-    let category = || choice(&["music", "jingle", "podcast", "ad"]);
+    let category = || choice(&["music", "jingle", "podcast", "ad", "filler"]);
     let ids = || json!({ "type": "array", "items": { "type": "integer" } });
     let flag = |what: &str| json!({ "type": "boolean", "description": what });
     let day = || text("YYYY-MM-DD, a day at the station");
@@ -230,7 +232,7 @@ fn specs() -> Vec<Spec> {
             json!({
                 "from": day(),
                 "to": day(),
-                "kind": choice(&["music", "jingle", "podcast", "ad", "live"]),
+                "kind": choice(&["music", "jingle", "podcast", "ad", "filler", "live"]),
                 "per_page": number(1, 500),
                 "page": page(),
             }),
@@ -334,7 +336,7 @@ fn specs() -> Vec<Spec> {
             true,
             Post,
             "/playlists",
-            json!({ "name": text("Name"), "category": category() }),
+            json!({ "name": text("Name"), "category": choice(&["music", "jingle", "podcast", "ad"]) }),
             &["name"],
         ),
         spec(

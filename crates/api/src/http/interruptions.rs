@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::audience::now;
+use crate::channels::Channels;
 use crate::interruptions::{Outlook, Source, next_at, outlook};
 use crate::models::{Interruption, MissedInterruption, Playlist, Station, StepMode, Track};
 use fadrcast_schedule::Recurrence;
@@ -222,6 +223,7 @@ pub async fn show(station: Station, interruption: Interruption) -> laravel::Resu
 }
 
 pub async fn store(
+    channels: Inject<Channels>,
     station: Station,
     Valid(input): Valid<NewInterruption>,
 ) -> laravel::Result<Created<InterruptionDetails>> {
@@ -236,11 +238,14 @@ pub async fn store(
     let bed_below = input.bed_below.unwrap_or(station.bed_below);
     let interruption =
         create!(Interruption { station_id: id, position, done_at: now(), max_seconds, bed_below, ..input }).await?;
+    // What follows was chosen for the time there was.
+    channels.of(&station).refresh();
     Ok(Created(alone(&station, interruption).await?))
 }
 
 /// What was due before the change does not happen.
 pub async fn update(
+    channels: Inject<Channels>,
     station: Station,
     mut interruption: Interruption,
     Valid(input): Valid<EditInterruption>,
@@ -253,11 +258,17 @@ pub async fn update(
     let done_at = interruption.done_at.max(now());
     let bed_below = input.bed_below.unwrap_or(station.bed_below);
     update!(interruption { cursor, done_at, max_seconds, bed_below, ..input }).await?;
+    channels.of(&station).refresh();
     Ok(Json(alone(&station, interruption).await?))
 }
 
-pub async fn destroy(interruption: Interruption) -> laravel::Result<NoContent> {
+pub async fn destroy(
+    channels: Inject<Channels>,
+    station: Station,
+    interruption: Interruption,
+) -> laravel::Result<NoContent> {
     interruption.delete().await?;
+    channels.of(&station).refresh();
     Ok(NoContent)
 }
 

@@ -110,7 +110,7 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 
 Le champ `cover` d'un fichier, d'une station ou du titre en cours est le nom d'une image : `/covers/{cover}.jpg` (800 pixels au plus) ou `/covers/{cover}-small.jpg` (160). Ces adresses sont publiques, comme `/stations/{station}/cover`, qui renvoie vers la pochette du titre en cours.
 
-Les catégories sont `music`, `jingle`, `podcast` et `ad`. Dans l'historique, `kind` prend les mêmes valeurs, ou `live`.
+Les catégories sont `music`, `jingle`, `podcast`, `ad` et `filler` (comblage, sans playlist). Dans l'historique, `kind` prend les mêmes valeurs, ou `live`.
 
 Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les publicités `upcoming`, `current` ou `over`.
 
