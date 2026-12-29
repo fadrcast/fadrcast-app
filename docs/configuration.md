@@ -29,6 +29,7 @@ L'image Docker fixe `APP_ENV`, `APP_KEY`, `SERVER_HOST`, `SERVER_PORT` et `DATAB
 | `DATA_PATH` | `data` | dossier des fichiers créés pour Liquidsoap et Icecast, des pochettes et des formes d'onde |
 | `SILENCE_SECONDS` | `15` | silence toléré avant de passer au morceau suivant ; `0` pour ne rien faire |
 | `ALERT_WEBHOOK_URL` | aucune | [qui prévenir](exploitation.md#être-prévenu) d'une panne |
+| `FETCH_INSIDE` | `false` | `true` pour que [podcasts et chroniques](podcasts.md) puissent venir du réseau du serveur, si toutes les personnes qui ont un compte sont de confiance |
 | `BACKUP_KEEP` | `7` | copies quotidiennes de la base à garder ; `0` pour n'en faire aucune |
 
 ## E-mails

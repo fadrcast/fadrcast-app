@@ -8,7 +8,7 @@ Chaque fichier a une seule catégorie, et la bibliothèque un onglet pour chacun
 |---|---|---|
 | Musique | `music` | enchaînée en fondu, choisie quand rien d'autre n'est prévu |
 | Jingles et promos | `jingles` | jamais mélangés aux morceaux voisins |
-| Chroniques et podcasts | `podcasts` | pareil |
+| Chroniques et podcasts | `podcasts` | pareil ; elles peuvent [venir d'un autre site](podcasts.md) |
 | Publicités | `ads` | pareil |
 | Comblages | `fillers` | seulement [avant une heure fixe](#comblages) |
 
@@ -62,6 +62,8 @@ Exemple : du 5 au 31 janvier, du lundi au vendredi, de 7 h à 9 h et de 17 h à 
 - C'est l'heure de départ qui compte : une publicité commencée à 8 h 59 va jusqu'au bout.
 - L'état affiché (à venir, en cours, terminée) ne dépend que des dates.
 
+Une chronique n'a que [deux dates](podcasts.md#dates-de-diffusion) : son premier et son dernier jour.
+
 ## Playlists
 
 Une playlist ne contient que des fichiers d'une catégorie, choisie à sa création. Les statistiques par morceau et par playlist ne comptent que la musique.
@@ -70,12 +72,13 @@ Elle ne dit pas comment elle passe : c'est la clock qui choisit entre le hasard 
 
 ## Clocks
 
-Une clock est une suite d'étapes, 100 au plus : tant de titres d'une playlist, au hasard ou dans l'ordre. Une fois la dernière étape jouée, elle recommence à la première.
+Une clock est une suite d'étapes, 100 au plus : tant de titres d'une playlist, au hasard, dans l'ordre ou en commençant par le plus récent. Une fois la dernière étape jouée, elle recommence à la première.
 
 Exemple : 1 jingle, 2 titres récents, 1 classique, 1 jingle, 2 titres calmes.
 
 - Au début de chaque créneau, la clock part de l'étape 1. Après un redémarrage du serveur, elle reprend là où elle en était.
 - **Dans l'ordre** : la clock retient sa place dans la playlist d'un tour à l'autre et d'un jour à l'autre. Deux clocks qui jouent la même playlist avancent chacune de leur côté.
+- **Le plus récent** : l'étape repart à chaque fois du dernier fichier arrivé ; pour un podcast, du dernier épisode publié. Avec 2 titres, elle joue les deux derniers.
 - **Au hasard** : le titre passé il y a le plus longtemps a le plus de chances de sortir.
 - Une étape sans fichier à diffuser est sautée. Si aucune n'en a, la musique de la bibliothèque passe au hasard.
 - La durée d'un tour, l'heure de chaque étape et les parts d'antenne sont des moyennes : elles dépendent des titres choisis.
@@ -100,7 +103,7 @@ Chaque interruption a sa ligne : ce qu'elle diffuse, ses jours, et sa journée d
 | À l'heure pile | coupe le titre en cours, qui n'est pas repris |
 | À la fin du titre en cours | passe avant le titre déjà prévu, qui garde sa place |
 | Un fichier | toujours le même, de n'importe quelle catégorie |
-| Des fichiers d'une playlist | autant que demandé, au hasard ou dans l'ordre ; la place dans la playlist est retenue d'une fois à l'autre |
+| Des fichiers d'une playlist | autant que demandé, au hasard, dans l'ordre ou le plus récent ; dans l'ordre, la place dans la playlist est retenue d'une fois à l'autre |
 | Les publicités du moment | celles qui sont dans leur période, jusqu'à la durée maximale |
 | Durée maximale des publicités | celle des publicités seules : l'intro et l'extro s'y ajoutent |
 | Intro, extro | un fichier avant, un fichier après |

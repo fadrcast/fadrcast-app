@@ -109,6 +109,14 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `PUT /interruptions/order` | leur ordre à la même heure : `ids` |
 | `POST /interruptions/preview` | passages des 7 prochains jours, combien n'auraient rien à diffuser et, avec `ads`, ce qui passerait au prochain |
 | `GET /interruptions/missed` | les 50 dernières non diffusées ; `reason` vaut `live` ou `empty` |
+| `GET`, `POST /podcasts` | podcasts suivis ; suivre avec `url`, `keep` (épisodes à garder, `null` : tous) et `days` (jours de diffusion, `null` : sans limite) |
+| `POST /podcasts/preview` | titre, image et derniers épisodes d'un flux : `url` |
+| `GET`, `PUT`, `DELETE /podcasts/{podcast}` | épisodes, réglages (`keep`, `days`), arrêt ; `?episodes=true` supprime aussi les fichiers et la playlist |
+| `POST /podcasts/{podcast}/check` | relire le flux maintenant |
+| `POST /podcasts/{podcast}/playlist` | refaire la playlist supprimée |
+| `GET`, `POST /remote-files` | fichiers venus d'une adresse ; ajouter avec `url`, `title`, `every` (minutes entre deux vérifications, 5 à 1440, `null` : jamais), `starts_on` et `ends_on` |
+| `PUT`, `DELETE /remote-files/{file}` | changer `url` et `every` ; ne plus suivre, le fichier reste |
+| `POST /remote-files/{file}/check` | vérifier maintenant |
 | `GET /statistics` | audience : `from`, `to`, `unit` |
 | `GET /statistics/programming` | morceaux, playlists et créneaux : `from`, `to` |
 | `GET /statistics/live` | qui écoute en ce moment, arrivées et départs des 6 dernières heures |
@@ -117,9 +125,9 @@ Le champ `cover` d'un fichier, d'une station ou du titre en cours est le nom d'u
 
 Les catégories sont `music`, `jingle`, `podcast`, `ad` et `filler` (comblage, sans playlist). Dans l'historique, `kind` prend les mêmes valeurs, ou `live`.
 
-Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les publicités `upcoming`, `current` ou `over`.
+Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les publicités et les chroniques `upcoming`, `current` ou `over`.
 
-Une étape de clock contient `playlist_id`, `count` et `mode` (`shuffle` ou `sequential`).
+Une étape de clock contient `playlist_id`, `count` et `mode` (`shuffle`, `sequential` ou `latest`).
 
 Une interruption contient `name`, `active`, `days`, `starts_at`, `on_time` (`true` : coupe le titre en cours), soit `track_id`, soit `playlist_id` avec `count` et `mode`, soit `ads` (`true`) avec `max_seconds` (10 à 3600, sans compter l'intro ni l'extro), et au besoin `every` avec `until`, `intro_id`, `outro_id`, `bed_id` (fond sonore) avec `bed_below` (6 à 40 dB sous les voix, par défaut celui de la station), `bed_ahead` (0 à 30 secondes où il joue seul avant le contenu) et `bed_around` (`true` : aussi sous l'intro et l'extro). `public` vaut `true` par défaut ; `false` la retire du planning de l'[API publique](api-publique.md#planning).
 

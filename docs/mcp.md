@@ -28,7 +28,7 @@ Prenez l'adresse publique même si l'assistant tourne sur le serveur de la radio
 | Domaine | Lecture | Modification |
 |---|---|---|
 | Antenne | titre en cours, historique | |
-| Bibliothèque | recherche, détail d'un titre, analyse du dossier | titre, artiste, album, genre, catégorie, périodes des publicités, envoi de fichiers |
+| Bibliothèque | recherche, détail d'un titre, analyse du dossier | titre, artiste, album, genre, catégorie, périodes des publicités, dates des chroniques, envoi de fichiers |
 | Playlists | liste et contenu | créer, renommer, remplir, réordonner |
 | Programmation | clocks, planning, interruptions | créer et modifier, mettre une interruption en pause |
 | Statistiques | audience, réaction aux programmes, auditeurs en ce moment | |
