@@ -83,7 +83,7 @@ mod tests {
     #[laravel::test(app = crate::testing::create)]
     async fn a_copy_is_complete_and_the_oldest_ones_go(_app: Application) -> laravel::Result<()> {
         crate::testing::station().await?;
-        let folder = std::env::temp_dir().join("fadrcast-backup-test");
+        let folder = std::env::temp_dir().join(format!("fadrcast-backup-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder)?;
         for name in ["fadrcast-2026-01-01.sqlite", "fadrcast-2026-01-02.sqlite", "fadrcast-before.sqlite", "note.txt"] {
