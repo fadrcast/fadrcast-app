@@ -128,6 +128,8 @@ pub struct Site {
     pages: std::sync::Arc<std::sync::Mutex<Pages>>,
     /// What was asked, with the status of the answer.
     pub asked: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    /// Milliseconds between a question and its answer.
+    pub delay: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 #[cfg(test)]
@@ -175,6 +177,8 @@ impl Site {
             None => (404, "text/plain".into(), b"no".to_vec()),
         };
         self.asked.lock().unwrap().push(format!("{path} {status}"));
+        let delay = self.delay.load(std::sync::atomic::Ordering::Relaxed);
+        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
         let etag = fadrcast_library::fingerprint_of(&content);
         let head = format!(
             "HTTP/1.1 {status} OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\netag: \"{etag}\"\r\n\

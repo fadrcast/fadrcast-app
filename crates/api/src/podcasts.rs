@@ -160,7 +160,17 @@ async fn receive(channels: &Channels, fetcher: &Fetcher, podcast: &Podcast) -> l
         }
         if episode.path.is_none() {
             match download(fetcher, &channel, &podcast, &episode).await {
-                Ok(path) => update!(episode { path, error: None::<String> }).await?,
+                Ok(path) => {
+                    let id = episode.id;
+                    let kept =
+                        db::query!("UPDATE podcast_episodes SET path = {path}, error = NULL WHERE id = {id}").update();
+                    if kept.await? == 0 {
+                        // Nobody wants it any more.
+                        let _ = tokio::fs::remove_file(channel.library.media.join(path)).await;
+                        continue;
+                    }
+                    episode.path = Some(path);
+                }
                 Err(error) => {
                     update!(episode { error: error.clone() }).await?;
                     if error == NO_ROOM {
@@ -394,6 +404,45 @@ mod tests {
         );
         site.put("/feed", "application/rss+xml", feed);
         site.put("/image.gif", "image/gif", PIXEL);
+    }
+
+    /// Every file of a folder and of those inside it.
+    fn files(folder: &std::path::Path) -> usize {
+        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        entries.map(|entry| if entry.path().is_dir() { files(&entry.path()) } else { 1 }).sum()
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn nothing_stays_of_a_podcast_left_during_a_download(app: Application) -> laravel::Result<()> {
+        let editor = editor().await?;
+        let station = station().await?;
+        let site = Site::open().await;
+        publish(&site, 1..=2);
+        site.put("/news.wav", "audio/wav", sound(700));
+        for (what, page) in [("podcasts", "feed"), ("remote-files", "news.wav")] {
+            let url = json!({ "url": format!("{}/{page}", site.address) });
+            app.post(format!("/api/stations/1/{what}")).acting_as(&editor).json(url).await.assert_status(201);
+        }
+        let channels = app.resolve::<Channels>().await;
+        let feeds = app.resolve::<Feeds>().await;
+        let podcasts = channels.media(&station).join("podcasts");
+        let _ = std::fs::remove_dir_all(&podcasts);
+        site.delay.store(400, std::sync::atomic::Ordering::Relaxed);
+        for (job, file, leave) in [
+            (Job::Podcast(1), "/2.wav 200", "podcasts/1?episodes=true"),
+            (Job::File(1), "/news.wav 200", "remote-files/1"),
+        ] {
+            site.requests();
+            let leaving = async {
+                while !site.asked.lock().unwrap().iter().any(|asked| asked == file) {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+                app.delete(format!("/api/stations/1/{leave}")).acting_as(&editor).await.assert_no_content();
+            };
+            tokio::join!(feeds.work(&channels, job), leaving);
+        }
+        assert_eq!(files(&podcasts), 0);
+        Ok(())
     }
 
     async fn titles() -> laravel::Result<Vec<String>> {

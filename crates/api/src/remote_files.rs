@@ -83,7 +83,12 @@ async fn receive(channel: &Channel, fetcher: &Fetcher, remote: &RemoteFile) -> O
     .await?;
     let Some(path) = placed else { return Ok(Err("This file cannot be played.".into())) };
     let (id, now, path) = (remote.id, now(), path?);
-    db::query!("UPDATE remote_files SET path = {path}, changed_at = {now} WHERE id = {id}").update().await?;
+    let file = channel.library.media.join(&path);
+    let kept = db::query!("UPDATE remote_files SET path = {path}, changed_at = {now} WHERE id = {id}").update();
+    if kept.await? == 0 {
+        // Nobody wants it any more.
+        let _ = tokio::fs::remove_file(file).await;
+    }
     Ok(Ok(Some(version)))
 }
 
