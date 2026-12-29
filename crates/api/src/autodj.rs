@@ -14,7 +14,7 @@ use fadrcast_schedule::{Candidate, Period, fill, is_open, shuffle};
 use laravel::db;
 use laravel::model::update;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tokio::sync::{mpsc, oneshot};
@@ -419,6 +419,8 @@ pub struct Planner {
     programme: Option<Option<Programme>>,
     /// When the item given to the engine starts. Nothing: it has none.
     next_at: Option<i64>,
+    /// During a live, the seconds that the item on air still has to play once it is over.
+    left: Option<i64>,
     /// Tracks that someone removed from those to come, and when: they count as heard.
     passed_over: HashMap<i64, i64>,
     /// Tracks the engine could not open, and until when they are left out.
@@ -438,6 +440,7 @@ impl Planner {
             drawn: Vec::new(),
             programme: None,
             next_at: None,
+            left: None,
             passed_over: HashMap::new(),
             unreadable: HashMap::new(),
             count: 0,
@@ -452,6 +455,7 @@ impl Planner {
             && !on_air.recorded
         {
             on_air.then.ends_at = now + on_air.seconds;
+            self.left = self.left.map(|_| on_air.seconds);
             if let Err(error) = record(self.station_id, on_air).await {
                 // In order, the same track would come again for ever: any file is better.
                 if on_air.draw.as_ref().is_some_and(|draw| draw.source.in_order().is_some()) {
@@ -743,9 +747,22 @@ impl Planner {
         self.planned.clear();
         self.guests.clear();
         self.next_at = None;
+        self.left = None;
         self.programme = None;
         self.progress.ends_at = 0;
         self.progress.ending = None;
+    }
+
+    /// A live takes the air: the item on air waits for its end.
+    pub fn pause(&mut self, now: i64) {
+        self.left = Some((self.progress.ends_at - now).max(0));
+    }
+
+    /// The live is over: the item goes on from where it was.
+    pub fn resume(&mut self, now: i64) {
+        let Some(left) = self.left.take() else { return };
+        self.progress.ends_at = now + left;
+        self.next_at = self.next_at.map(|_| now + left);
     }
 
     /// Seconds before the end of the item on air from which the next one may play over it.
@@ -943,12 +960,12 @@ impl Planner {
                     return Ok(Some((draw, track)));
                 }
             }
-            // Those to come are as good as heard.
-            let to_come: HashSet<_> =
-                course.waiting.iter().chain(&course.placed).filter_map(|draw| draw.track_id).collect();
+            // Those to come are as good as heard, the last one most recently.
+            let to_come = course.placed.iter().chain(&course.waiting).filter_map(|draw| draw.track_id);
+            let to_come: HashMap<_, _> = to_come.zip(i64::MAX / 2..).collect();
             for (_, track) in &mut candidates {
                 let passed_over = self.passed_over.get(&track.track_id).copied();
-                let to_come = to_come.contains(&track.track_id).then_some(i64::MAX);
+                let to_come = to_come.get(&track.track_id).copied();
                 track.chosen_at = track.chosen_at.max(passed_over).max(to_come);
             }
             let last_artist = course.progress.last_artist.as_deref();
@@ -1776,6 +1793,44 @@ mod tests {
         let list = planner.list(ten - 140).await?;
         let titles: Vec<_> = list.iter().map(|(title, _)| title.as_str()).collect();
         assert_eq!(titles, ["a", "La suite arrive…!", "News", "long", "c"], "it does not fit before ten");
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn a_short_playlist_at_random_does_not_repeat_itself(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("alternate");
+        let tracks = music.tracks(&["a", "b"]).await?;
+        let station = usual("Two", &tracks, Shuffle).await?;
+        let mut planner = Planner::new(station.id, music.0.clone());
+        planner.go_on().await?;
+        for _ in 0..8 {
+            let on_air = planner.planned.back().expect("a track").track_id;
+            planner.go_on().await?;
+            let mut list = planner.names().await?;
+            list.insert(0, if on_air == tracks[0] { "a" } else { "b" }.into());
+            assert!(list.windows(2).all(|pair| pair[0] != pair[1]), "{list:?}");
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn what_a_live_interrupts_goes_on_after_it(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("after-live");
+        let tracks = music.tracks(&["a", "b", "c", "d", "e"]).await?;
+        let station = usual("In order", &tracks, Sequential).await?;
+        let mut planner = Planner::new(station.id, music.0.clone());
+        planner.go_on().await?;
+        planner.go_on().await?;
+        let now = now();
+        let before = planner.list(now).await?;
+        assert!(before[0].1 > 20, "{before:?}");
+        planner.pause(now + 10);
+        // Each minute of the live asks this.
+        planner.is_outdated().await?;
+        planner.resume(now + 3610);
+        let after = planner.list(now + 3610).await?;
+        let shorter: Vec<_> = before.into_iter().map(|(title, at)| (title, at - 10)).collect();
+        assert_eq!(after, shorter);
         Ok(())
     }
 

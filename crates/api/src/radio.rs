@@ -170,11 +170,13 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                             }
                             engine.refresh();
                         }
+                        planner.pause(now());
                         carry_on(start_live(station_id, autodj).await);
                         foresee(&mut planner, autodj, true).await;
                     }
                     Ok(EngineEvent::LiveStopped) => {
                         schedule.live = false;
+                        planner.resume(now());
                         carry_on(end_play(station_id).await);
                         foresee(&mut planner, autodj, false).await;
                     }
