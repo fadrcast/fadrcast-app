@@ -67,19 +67,8 @@ impl Watch {
 
 /// The interruptions of this minute that did not happen yet, those on time first.
 async fn due(station_id: i64, at: i64) -> laravel::Result<Vec<Interruption>> {
-    let active = Interruption::query()
-        .filter(Interruption::station_id.eq(station_id) & Interruption::active.eq(true))
-        .filter(Interruption::done_at.lt(at))
-        .order_by(Interruption::on_time.desc())
-        .order_by(Interruption::position.asc())
-        .order_by(Interruption::id.asc())
-        .get()
-        .await?;
-    if active.is_empty() {
-        return Ok(active);
-    }
-    let minute = Station::find_or_fail(station_id).await?.local_minute(at);
-    Ok(active.into_iter().filter(|interruption| interruption.times().is_at(minute)).collect())
+    let station = Station::find_or_fail(station_id).await?;
+    Ok(Agenda::load(&station).await?.at(at).into_iter().cloned().collect())
 }
 
 /// Hand them to the planner. Returns whether anything plays.
@@ -101,17 +90,50 @@ async fn play(planner: &mut Planner, due: &[Interruption], at: i64) -> laravel::
     Ok(any)
 }
 
+/// What happens at a given time, to look at many of them.
+pub struct Agenda<'a> {
+    station: &'a Station,
+    slots: Vec<Slot>,
+    interruptions: Vec<Interruption>,
+}
+
+impl<'a> Agenda<'a> {
+    pub async fn load(station: &'a Station) -> laravel::Result<Self> {
+        let interruptions = Interruption::query()
+            .filter(Interruption::station_id.eq(station.id) & Interruption::active.eq(true))
+            .order_by(Interruption::on_time.desc())
+            .order_by(Interruption::position.asc())
+            .order_by(Interruption::id.asc())
+            .get()
+            .await?;
+        let slots = Slot::query().filter(Slot::station_id.eq(station.id)).get().await?;
+        Ok(Self { station, slots, interruptions })
+    }
+
+    /// The interruptions of this minute that did not happen yet, those on time first.
+    pub fn at(&self, at: i64) -> Vec<&Interruption> {
+        let minute = self.station.local_minute(at);
+        let is_due = |each: &&Interruption| each.done_at < at && each.times().is_at(minute);
+        self.interruptions.iter().filter(is_due).collect()
+    }
+
+    /// Whether a slot starts at this minute whatever plays.
+    pub fn slot_cuts(&self, at: i64) -> bool {
+        let slot = |at| {
+            let minute = self.station.local_minute(at);
+            self.slots.iter().find(|slot| slot.hours().covers(minute))
+        };
+        slot(at).is_some_and(|now| now.on_time && slot(at - 60).is_none_or(|before| before.id != now.id))
+    }
+}
+
 /// Seconds from this time to what cuts the program next, when that is less than `most` away.
 pub async fn next_cut(station: &Station, from: i64, most: i64) -> laravel::Result<Option<i64>> {
-    for minute in (from / 60 + 1..=(from + most) / 60).map(|minute| minute * 60) {
-        let slot = Slot::at(station.id, station.local_minute(minute)).await?;
-        let before = Slot::at(station.id, station.local_minute(minute - 60)).await?;
-        let starts = slot.is_some_and(|slot| slot.on_time && before.is_none_or(|before| before.id != slot.id));
-        if starts || due(station.id, minute).await?.iter().any(|interruption| interruption.on_time) {
-            return Ok(Some(minute - from).filter(|room| *room < most));
-        }
-    }
-    Ok(None)
+    let agenda = Agenda::load(station).await?;
+    let mut minutes = (from / 60 + 1..=(from + most) / 60).map(|minute| minute * 60);
+    let cuts =
+        |minute: &i64| agenda.slot_cuts(*minute) || agenda.at(*minute).iter().any(|interruption| interruption.on_time);
+    Ok(minutes.find(cuts).map(|minute| minute - from).filter(|room| *room < most))
 }
 
 async fn done(id: i64, at: i64) -> laravel::Result<()> {

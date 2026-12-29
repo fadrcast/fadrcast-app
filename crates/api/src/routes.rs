@@ -5,7 +5,7 @@ use crate::http::public as public_api;
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
     clocks, covers, directory, djs, engine, events, geo, history, interface, interruptions, invitations, keys, library,
-    now, playlists, points, registration, server, slots, stations, statistics, teams, tracks, users,
+    now, playlists, points, registration, server, slots, stations, statistics, teams, tracks, upcoming, users,
 };
 use crate::mcp::{self, ApiKeys};
 use crate::models::Role;
@@ -113,6 +113,9 @@ fn editors(route: &mut Router) {
     route.get("/stations/{station}/history", history::index);
     route.get("/stations/{station}/engine", engine::status);
     route.post("/stations/{station}/engine/skip", engine::skip);
+    route.delete("/stations/{station}/upcoming", upcoming::redraw);
+    route.put("/stations/{station}/upcoming/{id}", upcoming::replace);
+    route.delete("/stations/{station}/upcoming/{id}", upcoming::remove);
 
     route.get("/stations/{station}/library/scan", library::status);
     route.post("/stations/{station}/library/scan", library::scan);

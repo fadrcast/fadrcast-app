@@ -49,6 +49,8 @@ const exact: Record<string, string> = {
 	'Expected an MP3 file.': 'Il faut un fichier MP3.',
 	'Let every country in before removing the message.':
 		'Ouvre la radio à tous les pays avant de retirer le message.',
+	'This track is not to come any more.': 'Ce titre n’est plus dans la liste : elle vient de changer.',
+	'Choose some music, a jingle or a podcast.': 'Choisis une musique, un jingle ou une chronique.',
 	'This file cannot be played.': 'Ce fichier est absent ou illisible.',
 	'The same track is there twice.': 'Le même fichier est présent deux fois.',
 	'One of the tracks does not exist or is of another category.':

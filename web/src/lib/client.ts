@@ -47,7 +47,10 @@ async function send(method: Method, path: string, body?: unknown): Promise<Respo
 		413: 'Envoi trop lourd : 500 Mo au plus.',
 		500: 'Erreur du serveur : le détail est dans son journal.'
 	};
-	const message = fields[0]?.[1] ?? general[response.status] ?? french(answer.message ?? 'Erreur inconnue.');
+	const said = answer.message ?? 'Erreur inconnue.';
+	const translated = french(said);
+	const message =
+		fields[0]?.[1] ?? (translated === said ? general[response.status] : undefined) ?? translated;
 	throw new ApiError(response.status, message, Object.fromEntries(fields));
 }
 

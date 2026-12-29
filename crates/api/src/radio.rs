@@ -114,6 +114,7 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
     let mut seconds = tokio::time::interval(Duration::from_secs(1));
     let stopping = stopping();
     tokio::pin!(stopping);
+    autodj.set_upcoming(Vec::new());
     end_play(station_id).await?;
     loop {
         tokio::select! {
@@ -135,7 +136,17 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                     });
                     autodj.set_planned(item.as_ref());
                     let _ = answer.send(item);
+                    foresee(&mut planner, autodj, schedule.live).await;
                     pulse.beat();
+                }
+                Request::Change(change, answer) => {
+                    let outdated = planner.change(change, now());
+                    let _ = answer.send(outdated.is_some());
+                    foresee(&mut planner, autodj, schedule.live).await;
+                    pulse.beat();
+                    if outdated == Some(true) {
+                        engine.refresh();
+                    }
                 }
                 Request::Unreadable(number) => planner.leave_out(number),
                 // Checking a password takes time, on purpose: the next track must not wait for it.
@@ -160,10 +171,12 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                             engine.refresh();
                         }
                         carry_on(start_live(station_id, autodj).await);
+                        foresee(&mut planner, autodj, true).await;
                     }
                     Ok(EngineEvent::LiveStopped) => {
                         schedule.live = false;
                         carry_on(end_play(station_id).await);
+                        foresee(&mut planner, autodj, false).await;
                     }
                     Err(RecvError::Lagged(missed)) => tracing::warn!(missed, "tracks missing from the history"),
                     Err(RecvError::Closed) => return Ok(()),
@@ -176,6 +189,7 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                     schedule.live = false;
                     planner.reset();
                     autodj.set_planned(None);
+                    autodj.set_upcoming(Vec::new());
                     carry_on(end_play(station_id).await);
                     pulse.beat();
                 }
@@ -192,6 +206,11 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
             }
         }
     }
+}
+
+/// Tell what comes next, as far as it is known.
+async fn foresee(planner: &mut Planner, autodj: &AutoDj, live: bool) {
+    autodj.set_upcoming(carry_on(planner.look_ahead(now(), live).await));
 }
 
 /// A database in trouble costs a line of the history, never the program.

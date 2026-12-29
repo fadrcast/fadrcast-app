@@ -142,6 +142,22 @@ Un comblage occupe le temps qui reste avant une interruption ou un créneau **à
 - Si l'interruption attendue n'a finalement rien à diffuser, le comblage s'arrête 10 secondes après l'heure.
 - Sans comblage dans la bibliothèque, un morceau commence et l'heure fixe le coupe.
 
+## À suivre
+
+L'écran **Antenne** montre les trois prochains titres de la clock, avec leur heure estimée. Entre eux, il place ce qui est déjà prévu : interruptions, comblages et changements de clock. **Heure pile** signale ce qui coupera l'antenne, et **Sera coupé** le titre qui en fera les frais.
+
+| Action | Effet |
+|---|---|
+| Remplacer | une musique, un jingle ou une chronique de votre choix passe à la place, une fois |
+| Retirer | le titre suivant de la même playlist prend la place |
+| Refaire la liste | tire de nouveaux titres au hasard et annule les choix faits à la main |
+
+- La liste suit les mêmes règles que l'antenne. Elle est recalculée à chaque titre et à chaque changement d'une playlist, d'une clock, du planning ou d'une interruption.
+- Les heures bougent si quelqu'un passe un titre ou prend l'antenne. Pendant un direct, elles ne sont pas affichées.
+- Dans une playlist jouée dans l'ordre, un titre retiré ou remplacé revient au tour suivant.
+- Un titre choisi à la main garde sa place si une interruption ou un comblage passe avant lui. Il est oublié si une autre clock prend l'antenne avant son tour, si l'antenne est coupée ou si le serveur redémarre.
+- Les fichiers d'une interruption sont choisis à son heure. La liste n'en donne que le nom.
+
 ## Historique
 
 **Antenne** > **Tout l'historique** liste tout ce qui est passé, avec l'interruption d'origine. Filtrez par type et par dates, puis **Exporter en CSV** : c'est le relevé des passages à remettre à un annonceur.

@@ -24,6 +24,7 @@ pub mod stations;
 pub mod statistics;
 pub mod teams;
 pub mod tracks;
+pub mod upcoming;
 pub mod users;
 
 use fadrcast_core::Error;

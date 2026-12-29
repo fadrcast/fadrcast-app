@@ -76,11 +76,14 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | Requête | Rôle |
 |---|---|
 | `GET` | réglages de la station, adresse du flux, accès des DJ |
-| `GET /now` | antenne, morceau en cours et suivant, clock, prochaine interruption, nombre d'auditeurs |
+| `GET /now` | antenne, morceau en cours, titres à venir (`upcoming`), clock, prochaine interruption, nombre d'auditeurs |
 | `GET /events` | la même chose à chaque changement (server-sent events) |
 | `GET /history` | morceaux passés, par pages ; filtres `from`, `to` (jours de la station, inclus), `kind`, `per_page` (500 au plus) |
 | `GET /engine` | état du flux |
 | `POST /engine/skip` | passer au morceau suivant |
+| `PUT /upcoming/{id}` | remplacer un titre à venir : `{"track_id": 12}` |
+| `DELETE /upcoming/{id}` | retirer un titre à venir |
+| `DELETE /upcoming` | refaire la liste des titres à venir |
 | `GET /tracks` | bibliothèque : `category`, `search`, `state`, `outside`, `sort`, `descending`, `page`, `per_page` |
 | `GET`, `PATCH`, `DELETE /tracks/{id}` | un morceau : `title`, `artist`, `album`, `genre`. `DELETE` efface aussi le fichier du serveur, sans retour possible |
 | `POST`, `DELETE /tracks/{id}/cover` | choisir une pochette (`image`), la retirer |

@@ -16,6 +16,7 @@
 	let {
 		title,
 		category,
+		categories,
 		chosen,
 		onchoose,
 		onclose
@@ -23,6 +24,8 @@
 		title: string;
 		/** The one it opens on, unless it is empty. */
 		category: Category;
+		/** When some would be refused: only these. */
+		categories?: Category[];
 		/** The one chosen so far. */
 		chosen?: number;
 		onchoose: (track: Track) => void;
@@ -44,7 +47,7 @@
 
 	attempt(async () => {
 		counts = await get<Counts>(own('/library/categories'));
-		if (shown && !counts[shown]) shown = '';
+		if (shown && !counts[shown] && !categories) shown = '';
 	});
 
 	$effect(() => {
@@ -71,11 +74,13 @@
 	});
 
 	const tabs = $derived([
-		{ key: '' as const, name: 'Tous' },
-		...ALL_CATEGORIES.filter((name) => !counts || counts[name]).map((key) => ({
-			key,
-			name: CATEGORIES[key].name
-		}))
+		...(categories ? [] : [{ key: '' as const, name: 'Tous' }]),
+		...(categories ?? ALL_CATEGORIES)
+			.filter((name) => !counts || counts[name])
+			.map((key) => ({
+				key,
+				name: CATEGORIES[key].name
+			}))
 	]);
 
 	function hear(track: Track) {

@@ -7,6 +7,7 @@
 	import { colour } from '#lib/clocks.ts';
 	import Cover from '#lib/components/Cover.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
+	import Upcoming from '#lib/components/Upcoming.svelte';
 	import { at, clock, hour, kind, named } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { current, own } from '#lib/station.svelte.ts';
@@ -110,10 +111,6 @@
 							<p class="muted">Depuis {clock(elapsed)}</p>
 						{/if}
 						<div class="foot">
-							{#if now.next}<p class="next">
-									<span class="muted">Ensuite :</span>
-									{now.next.kind === 'music' ? '' : `${kind(now.next.kind)} : `}{named(now.next)}
-								</p>{/if}
 							{#if onAir.kind !== 'live'}
 								<button class="button" disabled={busy || !running} onclick={() => engine('skip')}>
 									<SkipForward aria-hidden="true" /> Passer au suivant
@@ -163,6 +160,10 @@
 				</dl>
 			</section>
 		</div>
+
+		{#if running}
+			<Upcoming upcoming={now.upcoming} timezone={now.station.timezone} live={onAir?.kind === 'live'} />
+		{/if}
 
 		<section class="card">
 			<div class="page-head">
@@ -306,10 +307,6 @@
 		justify-content: space-between;
 		gap: 0.7rem;
 		margin-top: 0.8rem;
-	}
-	.next {
-		flex: 1 1 12rem;
-		min-width: 0;
 	}
 	.count {
 		margin-top: 0.3rem;

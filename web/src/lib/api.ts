@@ -380,6 +380,10 @@ stream_url: string, engine: EngineStatus, on_air: OnAir | null,
  */
 next: Next | null, 
 /**
+ * That one and those after it, as far as anyone can tell.
+ */
+upcoming: Array<Upcoming>, 
+/**
  * What the schedule plays at this time.
  */
 clock: CurrentClock | null, 
@@ -819,6 +823,35 @@ listeners: number, departures: number,
 expected: number, verdict: Verdict, };
 
 export type Unit = "day" | "week" | "month";
+
+/**
+ * One of the things to come. The time is an estimate: people skip tracks, and go live.
+ */
+export type Upcoming = { 
+/**
+ * To change it. Nothing: it is not a turn of the clock.
+ */
+id: number | null, 
+/**
+ * Unix time. Unknown during a live.
+ */
+at: number | null, kind: Category | 'interruption' | 'clock', 
+/**
+ * Of the track, or the name of the interruption or of the clock that starts.
+ */
+title: string, artist: string | null, playlist: string | null, 
+/**
+ * Someone chose it.
+ */
+by_hand: boolean, 
+/**
+ * It starts at that time whatever plays.
+ */
+on_time: boolean, 
+/**
+ * What follows cuts it.
+ */
+is_cut: boolean, };
 
 /**
  * What would lose files if they were deleted.

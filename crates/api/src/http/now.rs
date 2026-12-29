@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::audience;
+use crate::autodj::Upcoming;
 use crate::channels::{Channel, Channels};
 use crate::config::Radio;
 use crate::interruptions::next_at;
@@ -22,6 +23,8 @@ pub struct Now {
     on_air: Option<OnAir>,
     /// Chosen already, but it may still change.
     next: Option<Next>,
+    /// That one and those after it, as far as anyone can tell.
+    upcoming: Vec<Upcoming>,
     /// What the schedule plays at this time.
     clock: Option<CurrentClock>,
     /// The next one of the schedule.
@@ -123,6 +126,7 @@ impl Now {
             time,
             stream_url: laravel::config().section::<Radio>().stream_url(&station.mount),
             next: channel.autodj.planned(),
+            upcoming: channel.autodj.upcoming(),
             station,
             engine,
             on_air,
