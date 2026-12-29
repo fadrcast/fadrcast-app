@@ -176,6 +176,25 @@ async fn a_file_belongs_to_one_category(app: Application) -> laravel::Result<()>
 }
 
 #[laravel::test(app = create)]
+async fn a_podcast_has_a_first_and_a_last_day(app: Application) -> laravel::Result<()> {
+    let editor = editor().await?;
+    tracks(&["talk"]).await?;
+    db::query!("UPDATE tracks SET category = 'podcast'").update().await?;
+    let set = |periods: serde_json::Value| {
+        app.put("/api/stations/1/tracks/1/periods").acting_as(&editor).json(json!({ "periods": periods }))
+    };
+    let day = json!({ "starts_on": "2026-01-01", "ends_on": "2026-01-31", "days": [], "hours": [] });
+    set(json!([day])).await.assert_ok().assert_json(json!({ "periods": [day] }));
+    set(json!([day, day])).await.assert_invalid(&["periods"]);
+    set(json!([{ "days": [1] }])).await.assert_invalid(&["periods"]);
+    set(json!([{ "hours": [{ "starts_at": 0, "ends_at": 60 }] }])).await.assert_invalid(&["periods"]);
+    let url = "/api/stations/1/tracks?category=podcast&state=over";
+    app.get(url).acting_as(&editor).await.assert_ok().assert_json_count_at("data", 1);
+    set(json!([])).await.assert_ok().assert_json(json!({ "periods": [] }));
+    Ok(())
+}
+
+#[laravel::test(app = create)]
 async fn an_ad_has_periods(app: Application) -> laravel::Result<()> {
     let editor = editor().await?;
     tracks(&["a", "b", "c"]).await?;

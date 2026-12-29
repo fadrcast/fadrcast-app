@@ -80,7 +80,7 @@ fn specs() -> Vec<Spec> {
             "properties": {
                 "playlist_id": { "type": "integer" },
                 "count": number(1, 1440),
-                "mode": choice(&["shuffle", "sequential"]),
+                "mode": choice(&["shuffle", "sequential", "latest"]),
             },
             "required": ["playlist_id", "count"],
         },
@@ -111,7 +111,7 @@ fn specs() -> Vec<Spec> {
         "ads": flag("Plays the ads of the moment"),
         "max_seconds": maybe("integer", "Longest the ads may last, 10 to 3600. Required with `ads`"),
         "count": number(1, 100),
-        "mode": choice(&["shuffle", "sequential"]),
+        "mode": choice(&["shuffle", "sequential", "latest"]),
         "intro_id": maybe("integer", "Track played before"),
         "outro_id": maybe("integer", "Track played after"),
         "bed_id": maybe("integer", "Music looped under the voices"),
@@ -291,12 +291,13 @@ fn specs() -> Vec<Spec> {
         ),
         spec(
             "set_ad_periods",
-            "Say when an ad may go on air. Replaces all its periods; an empty list means always.",
+            "Say when an ad or a podcast may go on air. Replaces all its periods; an empty list means always. A podcast \
+             has one period at most, without days nor hours.",
             true,
             Put,
             "/tracks/{track_id}/periods",
             json!({
-                "track_id": id("Track of category ad"),
+                "track_id": id("Track of category ad or podcast"),
                 "periods": {
                     "type": "array",
                     "items": {

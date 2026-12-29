@@ -95,6 +95,8 @@ async fn furnish(station_id: i64, team_id: i64) -> laravel::Result<()> {
     table("interruptions")
         .insert(values! { station_id: station_id, name: "Ads", track_id: station_id, days: "[0]", starts_at: 0 })
         .await?;
+    table("podcasts").insert(values! { station_id: station_id, url: "https://a.b/c", title: "Talk" }).await?;
+    table("remote_files").insert(values! { station_id: station_id, url: "https://a.b/c.mp3" }).await?;
     table("djs").insert(values! { station_id: station_id, name: "Zoé", username: "zoe", password: "x" }).await?;
     table("invitations")
         .insert(

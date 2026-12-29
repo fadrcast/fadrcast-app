@@ -3,13 +3,14 @@
 
 use crate::audience::now;
 use crate::autodj::Planner;
-use crate::models::{Category, Interruption, MissReason, MissedInterruption, Slot, Station, Track};
+use crate::models::{Category, Interruption, MissReason, MissedInterruption, PlaylistTrack, Slot, Station, Track};
 use fadrcast_engine::{Engine, LEAD};
 use fadrcast_schedule::{Period, Recurrence, fill, is_open};
 use laravel::db;
 use laravel::model::create;
 use laravel::time::civil::DateTime;
 use serde::Serialize;
+use std::collections::HashMap;
 
 /// Seconds after which an interruption that nobody could play is given up: the server was down, or off the air.
 const LATE: i64 = 180;
@@ -164,6 +165,49 @@ pub fn next_at(interruption: &Interruption, station: &Station, now: i64) -> Opti
     times.find(|time| *time > interruption.done_at).filter(|_| interruption.active)
 }
 
+/// What the interruptions of the next minutes may play.
+#[derive(Default)]
+pub struct Soon {
+    /// Tracks and playlists, with the Unix time of the first interruption that plays them.
+    tracks: HashMap<i64, i64>,
+    playlists: HashMap<i64, i64>,
+}
+
+impl Soon {
+    /// Those of a station, or of all of them, in less than so many seconds.
+    pub async fn load(station_id: Option<i64>, within: i64) -> laravel::Result<Self> {
+        let now = now();
+        let mut soon = Self::default();
+        let stations =
+            Station::query().when_some(station_id, |query, id| query.filter(Station::id.eq(id))).get().await?;
+        let stations: HashMap<_, _> = stations.into_iter().map(|station| (station.id, station)).collect();
+        for each in Interruption::query().filter(Interruption::active.eq(true)).get().await? {
+            let Some(station) = stations.get(&each.station_id) else { continue };
+            let Some(at) = next_at(&each, station, now).filter(|at| at - now < within) else { continue };
+            let add = |known: &mut HashMap<_, _>, id| {
+                known.entry(id).and_modify(|first: &mut i64| *first = at.min(*first)).or_insert(at);
+            };
+            [each.track_id, each.intro_id, each.outro_id, each.bed_id]
+                .into_iter()
+                .flatten()
+                .for_each(|id| add(&mut soon.tracks, id));
+            each.playlist_id.into_iter().for_each(|id| add(&mut soon.playlists, id));
+        }
+        Ok(soon)
+    }
+
+    pub fn playlist(&self, id: i64) -> Option<i64> {
+        self.playlists.get(&id).copied()
+    }
+
+    /// Itself, or one of its playlists.
+    pub async fn track(&self, id: i64) -> laravel::Result<Option<i64>> {
+        let playlists = PlaylistTrack::query().filter(PlaylistTrack::track_id.eq(id)).get().await?;
+        let playlists = playlists.into_iter().filter_map(|each| self.playlist(each.playlist_id));
+        Ok(playlists.chain(self.tracks.get(&id).copied()).min())
+    }
+}
+
 /// What an interruption plays.
 pub enum Source {
     Files {
@@ -199,7 +243,7 @@ pub async fn ads(station_id: i64) -> laravel::Result<Vec<Track>> {
 pub struct Outlook {
     /// How many times it happens.
     pub times: usize,
-    /// How many of those have no file to play: gone, or ads out of their periods.
+    /// How many of those have no file to play: gone, or out of their periods.
     pub empty: usize,
     /// With the ads of the moment: what would play the next time, if nothing changed until then.
     pub page: Option<AdBreak>,
@@ -234,7 +278,7 @@ pub async fn outlook(station: &Station, times: &Recurrence, source: &Source) -> 
             .select_as::<Row>()
             .await?;
             let is_empty =
-                |at: &&DateTime| !rows.iter().any(|row| row.category != Category::Ad || is_open(&row.periods, **at));
+                |at: &&DateTime| !rows.iter().any(|row| !row.category.has_periods() || is_open(&row.periods, **at));
             let empty = local.iter().filter(is_empty).count();
             Ok(Outlook { times: local.len(), empty, ..Outlook::default() })
         }
@@ -265,7 +309,7 @@ pub async fn outlook(station: &Station, times: &Recurrence, source: &Source) -> 
 impl Track {
     /// Whether it may start at this time, for its periods.
     pub fn is_open(&self, at: DateTime) -> bool {
-        self.category != Category::Ad || is_open(&self.periods, at)
+        !self.category.has_periods() || is_open(&self.periods, at)
     }
 }
 
@@ -273,7 +317,7 @@ impl Track {
 mod tests {
     use super::*;
     use crate::autodj::Origin;
-    use crate::models::{Playlist, PlaylistTrack, StepMode};
+    use crate::models::{Playlist, StepMode};
     use fadrcast_engine::{EngineEvent, EngineStatus, Kind, Stream};
     use laravel::testing::prelude::*;
     use std::path::PathBuf;

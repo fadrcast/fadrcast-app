@@ -42,4 +42,6 @@ pub enum StepMode {
     Shuffle,
     /// In the order of the playlist, from one round to the next.
     Sequential,
+    /// The last one that came out, then those before it.
+    Latest,
 }

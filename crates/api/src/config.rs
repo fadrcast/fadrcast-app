@@ -82,6 +82,10 @@ pub struct Radio {
     /// Folder of the files Icecast serves itself, as Icecast sees it, when it is not the one Fadrcast writes.
     #[env("ICECAST_WEBROOT")]
     pub icecast_webroot: Option<PathBuf>,
+    /// Whether podcasts and files may come from addresses inside the network of the server. Anyone with an account could
+    /// then reach what only this network sees.
+    #[env("FETCH_INSIDE", default = false)]
+    pub fetch_inside: bool,
     /// Days listenings are kept, each with the hash of an address. Figures about nobody in particular outlive them.
     #[env("AUDIENCE_RETENTION_DAYS", default = 90)]
     pub audience_retention_days: i64,

@@ -124,6 +124,14 @@ impl Library {
         Ok(self.status())
     }
 
+    /// Take into account the files that were just put in the folder: a scan that started after them is over.
+    pub async fn settle(&self) {
+        while !self.begin() {
+            let _ = self.status.subscribe().wait_for(|status| !status.running).await;
+        }
+        self.run().await;
+    }
+
     fn begin(&self) -> bool {
         self.status.send_if_modified(|status| {
             let free = !status.running;
@@ -275,25 +283,33 @@ impl Library {
         std::fs::copy(content, &temporary).map_err(failed)?;
         // Uploads are private; the engine may run as someone else.
         std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o644)).map_err(failed)?;
-        let (stem, extension) = clean.rsplit_once('.').unwrap_or((clean, ""));
-        for copy in 1..1000 {
-            let name = if copy == 1 { clean.to_owned() } else { format!("{stem} ({copy}).{extension}") };
-            // Unlike a rename, a hard link never replaces an existing file.
-            match std::fs::hard_link(&temporary, folder.join(&name)) {
-                Ok(()) => {
-                    std::fs::remove_file(&temporary).map_err(failed)?;
-                    return Ok(format!("{}/{name}", category.folder()));
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(e) => {
-                    let _ = std::fs::remove_file(&temporary);
-                    return Err(failed(e));
-                }
+        place(&self.media, &temporary, category.folder(), clean)
+    }
+}
+
+/// Give a complete file its name in a folder of the music folder, or the next free one. Returns its path there.
+pub fn place(media: &Path, temporary: &Path, folder: &str, name: &str) -> Result<String> {
+    let failed = |e: std::io::Error| Error::Storage(format!("cannot store {name}: {e}"));
+    let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
+    let mut stored = Err(Error::Config(format!("{name}: too many files have this name")));
+    for copy in 1..1000 {
+        let path = if copy == 1 { format!("{folder}/{name}") } else { format!("{folder}/{stem} ({copy}).{extension}") };
+        // Unlike a rename, a hard link never replaces an existing file.
+        match std::fs::hard_link(temporary, media.join(&path)) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            linked => {
+                stored = linked.map(|()| path).map_err(failed);
+                break;
             }
         }
-        let _ = std::fs::remove_file(&temporary);
-        Err(refused("too many files have this name"))
     }
+    let _ = std::fs::remove_file(temporary);
+    stored
+}
+
+/// Whether a file that comes from another site can be played from one end to the other.
+pub fn is_sound(file: &Path) -> bool {
+    guarded(|| read_tags(file)).is_ok() && guarded(|| analyse(file)).is_ok_and(|found| found.loudness.duration_ms > 0)
 }
 
 fn find(media: &Path, except: &[PathBuf]) -> Result<Vec<FoundFile>> {
@@ -486,6 +502,12 @@ pub async fn sort(ids: Vec<i64>, category: Category) -> laravel::Result<Vec<Stri
     let mut names = BTreeSet::new();
     db::transaction(async |_| {
         for ids in ids.chunks(1000) {
+            if category == Category::Podcast {
+                // The days and the hours of an ad mean nothing there.
+                db::query!("UPDATE tracks SET periods = '[]' WHERE id IN ({...ids}) AND category = 'ad'")
+                    .update()
+                    .await?;
+            }
             db::query!("UPDATE tracks SET category = {category} WHERE id IN ({...ids})").update().await?;
             let left = db::query!(
                 "SELECT DISTINCT name FROM playlists JOIN playlist_tracks ON playlist_id = playlists.id

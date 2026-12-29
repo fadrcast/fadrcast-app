@@ -150,7 +150,7 @@ pub async fn add_tracks(
     show(playlist).await
 }
 
-async fn track_ids(playlist_id: i64) -> laravel::Result<Vec<i64>> {
+pub async fn track_ids(playlist_id: i64) -> laravel::Result<Vec<i64>> {
     let tracks = PlaylistTrack::query()
         .filter(PlaylistTrack::playlist_id.eq(playlist_id))
         .order_by(PlaylistTrack::position.asc())
@@ -165,7 +165,7 @@ struct Last {
     track_id: i64,
 }
 
-async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()> {
+pub async fn write_tracks(playlist: &Playlist, ids: Vec<i64>) -> laravel::Result<()> {
     if ids.len() > MAX_TRACKS {
         invalid!(track_ids => format!("A playlist holds up to {MAX_TRACKS} tracks."));
     }

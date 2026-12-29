@@ -19,7 +19,7 @@ pub enum State {
     Playable,
     Missing,
     Error,
-    /// Ads, by the dates of their periods.
+    /// Ads and podcasts, by the dates of their periods.
     Upcoming,
     Current,
     Over,
@@ -163,17 +163,21 @@ impl From<PeriodInput> for Period {
     }
 }
 
-/// Say when an ad may go on air.
+/// Say when an ad or a podcast may go on air. A podcast has a first and a last day, and nothing else.
 pub async fn set_periods(
     channels: Inject<Channels>,
     station: Station,
     mut track: Track,
     Valid(input): Valid<Periods>,
 ) -> laravel::Result<Json<Track>> {
-    if track.category != Category::Ad {
-        invalid!(periods => "Only ads have periods.");
+    if !track.category.has_periods() {
+        invalid!(periods => "Only ads and podcasts have periods.");
     }
     let periods: Vec<Period> = input.periods.into_iter().map(Period::from).collect();
+    let has_dates_alone = |period: &Period| period.days.is_empty() && period.hours.is_empty();
+    if track.category == Category::Podcast && !(periods.len() < 2 && periods.iter().all(has_dates_alone)) {
+        invalid!(periods => "A podcast has one period, with a first and a last day.");
+    }
     if !periods.iter().all(Period::is_valid) {
         invalid!(periods => "One of the periods ends before it starts, or has a day that does not exist.");
     }

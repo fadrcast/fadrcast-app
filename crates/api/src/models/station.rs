@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use crate::models::{ApiKey, Clock, Directory, Dj, Interruption, Playlist, Slot, Track};
+use crate::models::{ApiKey, Clock, Directory, Dj, Interruption, Playlist, Podcast, RemoteFile, Slot, Track};
 use laravel::db;
 use laravel::model::{HasMany, model};
 use laravel::prelude::*;
@@ -84,6 +84,12 @@ pub struct Station {
     #[has_many]
     #[cfg_attr(test, ts(skip))]
     pub djs: HasMany<Dj>,
+    #[has_many]
+    #[cfg_attr(test, ts(skip))]
+    pub podcasts: HasMany<Podcast>,
+    #[has_many]
+    #[cfg_attr(test, ts(skip))]
+    pub remote_files: HasMany<RemoteFile>,
 }
 
 /// One list of countries, read one way or the other: never both.

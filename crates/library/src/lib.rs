@@ -3,10 +3,12 @@
 
 mod analysis;
 mod cover;
+mod feed;
 mod tags;
 
 pub use analysis::{Analysis, BLOCKS, LONGEST_MIX_MS, Loudness, Points, analyse, excerpt};
 pub use cover::{Cover, read_cover, render_cover};
+pub use feed::{Episode, Feed, read_feed};
 pub use tags::{Tags, is_mp3, read_tags, title_from_path};
 
 use fadrcast_core::{Error, Result};

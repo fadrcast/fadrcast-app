@@ -19,10 +19,12 @@ tower.workspace = true
 fastrand.workspace = true
 laravel-rust.workspace = true
 lettre.workspace = true
+reqwest = { workspace = true, features = ["rustls", "stream"] }
+rustix = { workspace = true, features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-tokio = { workspace = true, features = ["signal"] }
+tokio = { workspace = true, features = ["fs", "signal"] }
 tracing.workspace = true
 
 # Laravel Rust only discovers commands, settings and services in a library of this name.

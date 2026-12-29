@@ -11,6 +11,8 @@ pub mod channels;
 mod config;
 mod console;
 mod covers;
+mod feeds;
+mod fetch;
 mod geo;
 mod guard;
 mod http;
@@ -20,7 +22,9 @@ mod listening;
 mod mail;
 mod mcp;
 mod models;
+mod podcasts;
 mod radio;
+mod remote_files;
 mod routes;
 mod stations;
 mod statistics;
@@ -68,6 +72,7 @@ fn configure(inner: mcp::InProcess) -> ApplicationBuilder {
             app.singleton_as(channels::launcher);
             app.singleton(channels::service);
             app.singleton(audience::service);
+            app.singleton(feeds::service);
             app.mail().extend("smtp", async |app, _| mail::SmtpTransport::new(app.config().section::<mail::Smtp>()));
         })
         .with_routing(|routing, _| {
@@ -81,7 +86,7 @@ fn configure(inner: mcp::InProcess) -> ApplicationBuilder {
             auth.session::<laravel::model::Users<models::User>>();
         })
         .with_ticks(|ticks, _| {
-            // The first four run for as long as the server does; the interval is the pause after a failure.
+            // The first five run for as long as the server does; the interval is the pause after a failure.
             ticks.every(3.seconds(), radio::run_stations).name("stations").immediately().when(|host| host.is_server());
             ticks.every(10.seconds(), radio::open_live_door).name("live").immediately().when(|host| host.is_server());
             ticks
@@ -94,6 +99,7 @@ fn configure(inner: mcp::InProcess) -> ApplicationBuilder {
                 .name("audience")
                 .immediately()
                 .when(|host| host.is_server());
+            ticks.every(10.seconds(), feeds::follow).name("feeds").immediately().when(|host| host.is_server());
             ticks.every(1.hour(), backup::daily).name("backup").immediately().when(|host| host.is_server());
             ticks.every(1.hour(), covers::sweep).name("covers").immediately().when(|host| host.is_server());
             ticks.every(1.hour(), waveforms::sweep).name("waveforms").when(|host| host.is_server());

@@ -225,8 +225,10 @@ impl Channels {
 /// What the engine plays by itself while Fadrcast does not answer.
 async fn backup(station_id: i64, media: &std::path::Path) -> laravel::Result<Vec<PathBuf>> {
     let tracks = Track::query().filter(Track::station_id.eq(station_id) & Track::is_playable()).get().await?;
+    let station = Station::find_or_fail(station_id).await?;
+    let local = station.local(crate::audience::now());
     // A station of talks has no music. Jingles and ads alone are not a program.
-    let of = |category| tracks.iter().filter(move |track| track.category == category);
+    let of = |category| tracks.iter().filter(move |track| track.category == category && track.is_open(local));
     let category = if of(Category::Music).next().is_some() { Category::Music } else { Category::Podcast };
     Ok(of(category).map(|track| media.join(&track.path)).collect())
 }

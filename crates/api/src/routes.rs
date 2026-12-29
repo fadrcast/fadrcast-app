@@ -5,7 +5,8 @@ use crate::http::public as public_api;
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
     clocks, covers, directory, djs, engine, events, geo, history, interface, interruptions, invitations, keys, library,
-    now, playlists, points, registration, server, slots, stations, statistics, teams, tracks, upcoming, users,
+    now, playlists, podcasts, points, registration, remote_files, server, slots, stations, statistics, teams, tracks,
+    upcoming, users,
 };
 use crate::mcp::{self, ApiKeys};
 use crate::models::Role;
@@ -107,6 +108,8 @@ fn team_owners(route: &mut Router) {
 }
 
 fn editors(route: &mut Router) {
+    // Each one makes the server open an address.
+    let outside = Throttle::per_minute(30).bucket("outside");
     route.get("/stations/{station}", stations::show);
     route.get("/stations/{station}/now", now::show);
     route.get("/stations/{station}/events", events::follow);
@@ -156,6 +159,21 @@ fn editors(route: &mut Router) {
     route.delete("/stations/{station}/playlists/{playlist}", playlists::destroy);
     route.put("/stations/{station}/playlists/{playlist}/tracks", playlists::replace_tracks);
     route.post("/stations/{station}/playlists/{playlist}/tracks", playlists::add_tracks);
+
+    route.get("/stations/{station}/podcasts", podcasts::index);
+    route.post("/stations/{station}/podcasts", podcasts::store).middleware(outside.clone());
+    route.post("/stations/{station}/podcasts/preview", podcasts::preview).middleware(outside.clone());
+    route.get("/stations/{station}/podcasts/{podcast}", podcasts::show);
+    route.put("/stations/{station}/podcasts/{podcast}", podcasts::update);
+    route.post("/stations/{station}/podcasts/{podcast}/check", podcasts::check);
+    route.post("/stations/{station}/podcasts/{podcast}/playlist", podcasts::restore_playlist);
+    route.delete("/stations/{station}/podcasts/{podcast}", podcasts::destroy);
+
+    route.get("/stations/{station}/remote-files", remote_files::index);
+    route.post("/stations/{station}/remote-files", remote_files::store).middleware(outside);
+    route.put("/stations/{station}/remote-files/{remote_file}", remote_files::update);
+    route.post("/stations/{station}/remote-files/{remote_file}/check", remote_files::check);
+    route.delete("/stations/{station}/remote-files/{remote_file}", remote_files::destroy);
 
     route.get("/stations/{station}/slots", slots::index);
     route.post("/stations/{station}/slots", slots::store);

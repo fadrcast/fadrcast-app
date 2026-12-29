@@ -110,6 +110,20 @@ silent: boolean,
  */
 restarts: number, };
 
+export type EpisodeLine = { id: number, title: string, published_at: number, 
+/**
+ * Nothing before its file arrives.
+ */
+track: Track | null, 
+/**
+ * Someone deleted its file: it does not come back.
+ */
+is_deleted: boolean, 
+/**
+ * Why its file could not be read the last time.
+ */
+error: string | null, };
+
 export type Geo = { 
 /**
  * The server has a country database: without one, everyone may listen.
@@ -433,7 +447,7 @@ export type Outlook = {
  */
 times: number, 
 /**
- * How many of those have no file to play: gone, or ads out of their periods.
+ * How many of those have no file to play: gone, or out of their periods.
  */
 empty: number, 
 /**
@@ -502,6 +516,156 @@ export type Playlist = { id: number, station_id: number, name: string,
 category: Category, created_at: string | null, updated_at: string | null, };
 
 /**
+ * A podcast whose episodes come into the library by themselves.
+ */
+export type Podcast = { id: number, 
+/**
+ * Where its episodes go. Nothing once someone deleted it.
+ */
+playlist_id: number | null, 
+/**
+ * Address of its feed.
+ */
+url: string, title: string, 
+/**
+ * Name of its image.
+ */
+cover: string | null, 
+/**
+ * How many episodes stay. Nothing: all of them.
+ */
+keep: number | null, 
+/**
+ * Days an episode may go on air once it is out. Nothing: always.
+ */
+days: number | null, 
+/**
+ * Unix time.
+ */
+checked_at: number | null, 
+/**
+ * Why the feed could not be read the last time.
+ */
+error: string | null, created_at: string | null, };
+
+export type PodcastDetails = { 
+/**
+ * The last one first.
+ */
+episodes: Array<EpisodeLine>, 
+/**
+ * Name of its playlist.
+ */
+playlist: string | null, 
+/**
+ * Episodes in the library.
+ */
+received: number, 
+/**
+ * Those that are still to come.
+ */
+expected: number, 
+/**
+ * When the last one in the library came out.
+ */
+last_at: number | null, 
+/**
+ * Whether it is being read now.
+ */
+is_busy: boolean, id: number, 
+/**
+ * Where its episodes go. Nothing once someone deleted it.
+ */
+playlist_id: number | null, 
+/**
+ * Address of its feed.
+ */
+url: string, title: string, 
+/**
+ * Name of its image.
+ */
+cover: string | null, 
+/**
+ * How many episodes stay. Nothing: all of them.
+ */
+keep: number | null, 
+/**
+ * Days an episode may go on air once it is out. Nothing: always.
+ */
+days: number | null, 
+/**
+ * Unix time.
+ */
+checked_at: number | null, 
+/**
+ * Why the feed could not be read the last time.
+ */
+error: string | null, created_at: string | null, };
+
+/**
+ * What a feed says, before anyone follows it.
+ */
+export type PodcastPreview = { url: string, title: string, image: string | null, 
+/**
+ * How many episodes the feed has.
+ */
+episodes: number, 
+/**
+ * The first ones of the feed.
+ */
+last: Array<PreviewEpisode>, };
+
+export type PodcastSummary = { 
+/**
+ * Name of its playlist.
+ */
+playlist: string | null, 
+/**
+ * Episodes in the library.
+ */
+received: number, 
+/**
+ * Those that are still to come.
+ */
+expected: number, 
+/**
+ * When the last one in the library came out.
+ */
+last_at: number | null, 
+/**
+ * Whether it is being read now.
+ */
+is_busy: boolean, id: number, 
+/**
+ * Where its episodes go. Nothing once someone deleted it.
+ */
+playlist_id: number | null, 
+/**
+ * Address of its feed.
+ */
+url: string, title: string, 
+/**
+ * Name of its image.
+ */
+cover: string | null, 
+/**
+ * How many episodes stay. Nothing: all of them.
+ */
+keep: number | null, 
+/**
+ * Days an episode may go on air once it is out. Nothing: always.
+ */
+days: number | null, 
+/**
+ * Unix time.
+ */
+checked_at: number | null, 
+/**
+ * Why the feed could not be read the last time.
+ */
+error: string | null, created_at: string | null, };
+
+/**
  * One of the points of a track.
  */
 export type Point = "start" | "intro" | "next" | "end";
@@ -522,6 +686,8 @@ intro: number | null,
  * The next track starts there, over the end of this one.
  */
 next: number | null, end: number | null, };
+
+export type PreviewEpisode = { title: string, published_at: number | null, };
 
 /**
  * A playlist, or a slot of the schedule.
@@ -560,6 +726,65 @@ export type Purpose = "account" | "password";
  * Who may create an account, besides the administrators of the server.
  */
 export type Registration = "closed" | "invitation" | "open";
+
+/**
+ * A file of the library that comes from an address, and may follow what changes there.
+ */
+export type RemoteFile = { id: number, 
+/**
+ * Nothing before it arrives.
+ */
+track_id: number | null, url: string, 
+/**
+ * What to call it, when someone said so.
+ */
+title: string | null, 
+/**
+ * Minutes between two looks at the address. Nothing: it was read once.
+ */
+every: number | null, 
+/**
+ * Unix time.
+ */
+checked_at: number | null, 
+/**
+ * When the file last changed there.
+ */
+changed_at: number | null, 
+/**
+ * Why it could not be read the last time.
+ */
+error: string | null, };
+
+export type RemoteLine = { 
+/**
+ * Whether it is being read now.
+ */
+is_busy: boolean, id: number, 
+/**
+ * Nothing before it arrives.
+ */
+track_id: number | null, url: string, 
+/**
+ * What to call it, when someone said so.
+ */
+title: string | null, 
+/**
+ * Minutes between two looks at the address. Nothing: it was read once.
+ */
+every: number | null, 
+/**
+ * Unix time.
+ */
+checked_at: number | null, 
+/**
+ * When the file last changed there.
+ */
+changed_at: number | null, 
+/**
+ * Why it could not be read the last time.
+ */
+error: string | null, };
 
 export type Report = { from: string, to: string, unit: Unit, timezone: string, current: Numbers, 
 /**
@@ -749,7 +974,7 @@ playlist: string, category: Category, count: number, mode: StepMode,
  */
 average_ms: number | null, };
 
-export type StepMode = "shuffle" | "sequential";
+export type StepMode = "shuffle" | "sequential" | "latest";
 
 export type Summary = { tracks_count: number, 
 /**
@@ -776,7 +1001,7 @@ export type Track = { id: number,
  */
 path: string, category: Category, 
 /**
- * When an ad may go on air. Empty: always.
+ * When an ad or a podcast may go on air. Empty: always.
  */
 periods: Array<Period>, title: string, artist: string | null, album: string | null, genre: string | null, duration_ms: number, 
 /**

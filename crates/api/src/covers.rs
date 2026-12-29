@@ -64,7 +64,8 @@ pub async fn sweep(app: Section<App>) -> laravel::Result<()> {
         return Ok(());
     }
     let used = db::query!(
-        "SELECT cover FROM tracks WHERE cover IS NOT NULL UNION SELECT cover FROM stations WHERE cover IS NOT NULL"
+        "SELECT cover FROM tracks WHERE cover IS NOT NULL UNION SELECT cover FROM stations WHERE cover IS NOT NULL
+         UNION SELECT cover FROM podcasts WHERE cover IS NOT NULL"
     )
     .select_as::<Row>()
     .await?;

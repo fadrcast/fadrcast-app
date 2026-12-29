@@ -23,7 +23,7 @@ pub struct Track {
     pub path: String,
     #[default]
     pub category: Category,
-    /// When an ad may go on air. Empty: always.
+    /// When an ad or a podcast may go on air. Empty: always.
     #[default]
     #[cfg_attr(test, ts(as = "Vec<Period>"))]
     pub periods: Json<Vec<Period>>,
@@ -167,6 +167,11 @@ pub enum Category {
 
 impl Category {
     pub const ALL: [Self; 5] = [Self::Music, Self::Jingle, Self::Podcast, Self::Ad, Self::Filler];
+
+    /// Whether its files have a time to go on air.
+    pub fn has_periods(self) -> bool {
+        matches!(self, Self::Ad | Self::Podcast)
+    }
 
     /// Subfolder of the music folder where new files belong to this category.
     pub fn folder(self) -> &'static str {
