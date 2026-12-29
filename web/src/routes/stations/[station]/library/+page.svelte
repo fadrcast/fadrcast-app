@@ -376,7 +376,6 @@
 							{:else}
 								{@render column('artist', 'Artiste', 'wide')}
 							{/if}
-							<th class="wide">Fichier</th>
 							{@render column('duration', 'Durée', 'number')}
 							<th><span class="sr-only">Actions</span></th>
 						</tr>
@@ -411,7 +410,6 @@
 								{:else}
 									<td class="wide">{track.artist ?? '–'}</td>
 								{/if}
-								<td class="wide path muted" title={track.path}>{track.path}</td>
 								<td class="number">{playable(track) ? clock(track.duration_ms / 1000) : '–'}</td>
 								<td>
 									<div class="icons">
@@ -599,12 +597,6 @@
 		display: flex;
 		align-items: center;
 		gap: 0.7rem;
-	}
-	.path {
-		max-width: 18rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.details {
 		overflow-wrap: anywhere;
