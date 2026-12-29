@@ -505,6 +505,29 @@ pub async fn sort(ids: Vec<i64>, category: Category) -> laravel::Result<Vec<Stri
     Ok(names.into_iter().collect())
 }
 
+/// Delete files from the music folder, then forget their tracks. Returns those the server could not delete.
+pub async fn delete(media: PathBuf, tracks: Vec<Track>) -> laravel::Result<Vec<String>> {
+    let files: Vec<_> = tracks.into_iter().map(|track| (track.id, track.path)).collect();
+    let (gone, kept) = laravel::task::spawn_blocking(move || {
+        let (mut gone, mut kept) = (Vec::new(), Vec::new());
+        for (id, path) in files {
+            match std::fs::remove_file(media.join(&path)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    tracing::warn!(%error, path, "cannot delete a file");
+                    kept.push(path);
+                }
+                _ => gone.push(id),
+            }
+        }
+        (gone, kept)
+    })
+    .await?;
+    for ids in gone.chunks(1000) {
+        db::query!("DELETE FROM tracks WHERE id IN ({...ids})").delete().await?;
+    }
+    Ok(kept)
+}
+
 async fn set_missing(ids: Vec<i64>, missing: bool) -> laravel::Result<()> {
     for ids in ids.chunks(1000) {
         db::query!("UPDATE tracks SET missing = {missing} WHERE id IN ({...ids})").update().await?;

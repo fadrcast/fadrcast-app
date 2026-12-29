@@ -33,8 +33,8 @@ const exact: Record<string, string> = {
 	'Nobody else manages this server: choose another administrator first.':
 		'Personne d’autre n’administre ce serveur : désigne un autre administrateur avant.',
 	'there is no music to play yet': 'Il n’y a pas encore de musique à diffuser.',
-	'The file is still in the music folder: remove it there first.':
-		'Le fichier est encore dans le dossier de musique : retire-le d’abord de là.',
+	'The server is not allowed to delete some of these files.':
+		'Le serveur n’a pas le droit de supprimer certains de ces fichiers.',
 	'One of the periods ends before it starts, or has a day that does not exist.':
 		'Une des périodes se termine avant de commencer.',
 	'Only ads have periods.': 'Seules les publicités ont des périodes de diffusion.',

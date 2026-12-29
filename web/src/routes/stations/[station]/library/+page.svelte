@@ -5,12 +5,14 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Play from '@lucide/svelte/icons/play';
 	import Search from '@lucide/svelte/icons/search';
+	import Trash from '@lucide/svelte/icons/trash-2';
 	import FolderSync from '@lucide/svelte/icons/folder-sync';
 	import Upload from '@lucide/svelte/icons/upload';
 	import X from '@lucide/svelte/icons/x';
 	import { page as here } from '$app/state';
-	import type { Category, Counts, Moved, ScanStatus, Summary, Track } from '#lib/api.ts';
+	import type { Category, Counts, Moved, ScanStatus, Summary, Track, Usage } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
+	import Confirm from '#lib/components/Confirm.svelte';
 	import Cover from '#lib/components/Cover.svelte';
 	import CoverEditor from '#lib/components/CoverEditor.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
@@ -42,6 +44,7 @@
 	let edited = $state<Track | null>(null);
 	let form = $state({ title: '', artist: '', album: '', genre: '' });
 	let timed = $state<Track | null>(null);
+	let doomed = $state<{ ids: number[]; name?: string; usage: Usage } | null>(null);
 	let sending = $state(false);
 	let picker = $state<HTMLInputElement>();
 	let request = 0;
@@ -140,12 +143,26 @@
 		await load();
 	}
 
-	const forget = (track: Track) =>
+	/** Ask before deleting, and tell what would lose the files. */
+	const ask = (ids: number[], name?: string) =>
 		attempt(async () => {
-			await call('DELETE', own(`/tracks/${track.id}`));
+			const usage = await call<Usage>('POST', own('/library/usage'), { track_ids: ids });
 			edited = null;
-			await load();
-		}, 'Fichier oublié.');
+			doomed = { ids: [...ids], name, usage };
+		});
+
+	async function destroy() {
+		const { ids } = doomed!;
+		const done = ids.length > 1 ? `${count(ids.length, 'fichier')} supprimés.` : 'Fichier supprimé.';
+		await attempt(() => call('DELETE', own('/library/files'), { track_ids: ids }), done);
+		doomed = null;
+		selected = selected.filter((id) => !ids.includes(id));
+		await load();
+		// The last page may be gone.
+		if (page && view.number > page.last_page) view.number = Math.max(page.last_page, 1);
+	}
+
+	const quoted = (names: string[]) => names.map((name) => `« ${name} »`).join(', ');
 
 	async function addTo(event: Event & { currentTarget: HTMLSelectElement }) {
 		const id = event.currentTarget.value;
@@ -316,14 +333,24 @@
 					<option value={name}>{CATEGORIES[name].name}</option>
 				{/each}
 			</select>
-			<button
-				class="button button--quiet button--icon"
-				onclick={() => (selected = [])}
-				aria-label="Désélectionner"
-				title="Désélectionner"
-			>
-				<X aria-hidden="true" />
-			</button>
+			<div class="acts">
+				<button
+					class="button button--quiet button--icon"
+					onclick={() => ask(selected)}
+					aria-label="Supprimer la sélection"
+					title="Supprimer"
+				>
+					<Trash aria-hidden="true" />
+				</button>
+				<button
+					class="button button--quiet button--icon"
+					onclick={() => (selected = [])}
+					aria-label="Désélectionner"
+					title="Désélectionner"
+				>
+					<X aria-hidden="true" />
+				</button>
+			</div>
 		</div>
 	{:else}
 		<div class="tools">
@@ -494,14 +521,38 @@
 				{#if playable(track)}
 					<a class="button" href={own(`/library/${track.id}`)}>Points de mixage</a>
 				{/if}
-				{#if track.missing}
-					<button class="button button--danger" type="button" onclick={() => forget(track)}>
-						Oublier ce fichier
-					</button>
-				{/if}
+				<button class="button button--danger" type="button" onclick={() => ask([track.id], track.title)}>
+					Supprimer
+				</button>
 			{/snippet}
 		</Form>
 	</Dialog>
+{/if}
+
+{#if doomed}
+	{const { ids, name, usage } = $derived(doomed!)}
+	{const many = $derived(ids.length > 1)}
+	<Confirm
+		title={name ? `Supprimer « ${name} » ?` : `Supprimer ${count(ids.length, 'fichier')} ?`}
+		label="Supprimer"
+		onconfirm={destroy}
+		onclose={() => (doomed = null)}
+	>
+		<p>
+			{many ? 'Les fichiers sont effacés' : 'Le fichier est effacé'} du serveur. Cette suppression est définitive.
+		</p>
+		{#if usage.playlists.length}
+			<p>{many ? 'Ils seront retirés' : 'Il sera retiré'} de : {quoted(usage.playlists)}.</p>
+		{/if}
+		{#if usage.interruptions.length}
+			<p>
+				{usage.interruptions.length > 1 ? 'Les interruptions' : 'L’interruption'}
+				{quoted(usage.interruptions)}
+				{usage.interruptions.length > 1 ? 'perdront' : 'perdra'}
+				{many ? 'ces fichiers' : 'ce fichier'}.
+			</p>
+		{/if}
+	</Confirm>
 {/if}
 
 {#if timed}
@@ -565,6 +616,12 @@
 		padding: 0.35rem calc(var(--inside) - (var(--control) - 1.15rem) / 2) 0.35rem var(--inside);
 		border-radius: 12px;
 		background: var(--accent-wash);
+	}
+	/* At the end of the line, whatever comes before. */
+	.acts {
+		grid-column: -2;
+		justify-self: end;
+		display: flex;
 	}
 	.many {
 		font-weight: 550;

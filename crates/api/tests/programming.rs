@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-use app::testing::{admin, create, editor};
+use app::testing::{admin, create, editor, music_folder};
 use laravel::db::{self, values};
 use laravel::http::client::Attachment;
 use laravel::testing::prelude::*;
@@ -40,10 +40,44 @@ async fn tracks_are_listed_searched_and_corrected(app: Application) -> laravel::
         .await
         .assert_unprocessable()
         .assert_invalid(&["title"]);
-    app.delete("/api/stations/1/tracks/1").acting_as(&admin).await.assert_status(409);
-    db::table("tracks").update(values! { missing: true }).await?;
     app.delete("/api/stations/1/tracks/1").acting_as(&admin).await.assert_status(204);
     app.get("/api/stations/1/tracks/1").acting_as(&admin).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn files_are_deleted_from_the_folder(app: Application) -> laravel::Result<()> {
+    let editor = editor().await?;
+    // Names of this test alone: the music folder is a real one.
+    let names = ["delete-a", "delete-b", "delete-c"];
+    tracks(&names).await?;
+    let media = music_folder().await?;
+    std::fs::create_dir_all(&media)?;
+    let file = |name: &str| media.join(format!("{name}.mp3"));
+    // The last one is already gone.
+    for name in &names[..2] {
+        std::fs::write(file(name), b"sound")?;
+    }
+    app.post("/api/stations/1/playlists").acting_as(&editor).json(json!({ "name": "Night" })).await.assert_status(201);
+    let fill = json!({ "track_ids": [1, 2] });
+    app.put("/api/stations/1/playlists/1/tracks").acting_as(&editor).json(fill).await.assert_ok();
+
+    let all = json!({ "track_ids": [2, 3] });
+    app.post("/api/stations/1/library/usage")
+        .acting_as(&editor)
+        .json(all.clone())
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({ "playlists": ["Night"], "interruptions": [] }));
+    let outside = json!({ "track_ids": [9] });
+    app.delete("/api/stations/1/library/files").acting_as(&editor).json(outside).await.assert_unprocessable();
+    app.delete("/api/stations/1/library/files").acting_as(&editor).json(all).await.assert_status(204);
+    assert!(file("delete-a").is_file() && !file("delete-b").exists());
+    app.get("/api/stations/1/tracks").acting_as(&editor).await.assert_json_count_at("data", 1);
+    app.get("/api/stations/1/playlists/1").acting_as(&editor).await.assert_json_count_at("tracks", 1);
+
+    app.delete("/api/stations/1/tracks/1").acting_as(&editor).await.assert_status(204);
+    assert!(!file("delete-a").exists());
     Ok(())
 }
 

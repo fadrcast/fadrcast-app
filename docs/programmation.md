@@ -16,6 +16,10 @@ Chaque fichier a une seule catégorie, et la bibliothèque un onglet pour chacun
 - Un fichier copié sur le serveur prend la catégorie du sous-dossier où il se trouve, à la racine du dossier de musique de la station. Partout ailleurs, il est rangé dans Musique.
 - Pour changer des fichiers de catégorie, cochez-les, puis choisissez **Déplacer dans…**. Ils restent au même endroit sur le disque, et sortent des playlists de leur ancienne catégorie.
 
+## Supprimer un fichier
+
+**Modifier** > **Supprimer**, ou cochez plusieurs fichiers puis cliquez sur la corbeille. Le fichier est **effacé du serveur, sans retour possible**. La confirmation nomme les playlists et les interruptions qui s'en servent. Un assistant IA ne peut rien supprimer.
+
 ## Écouter un fichier
 
 Le bouton de lecture, devant chaque titre, joue le fichier dans la barre du bas, sans rien changer à l'antenne. **Revenir à la radio** reprend le flux.

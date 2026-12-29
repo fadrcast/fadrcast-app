@@ -4,10 +4,12 @@
 pub use crate::models::{Role, Station, User};
 
 use crate::accounts::{self, NewAccount};
+use crate::config::Radio;
 use crate::models::Member;
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::model::create;
+use std::path::PathBuf;
 
 /// The smallest image there is, as GIF.
 pub const PIXEL: &[u8] =
@@ -61,6 +63,12 @@ pub async fn station() -> laravel::Result<Station> {
     }
     account("ada", true).await?;
     Station::query().first_or_fail().await
+}
+
+/// Where the files of the first station are.
+pub async fn music_folder() -> laravel::Result<PathBuf> {
+    let station = station().await?;
+    Ok(laravel::config().section::<Radio>().media.join(station.folder))
 }
 
 /// Someone who owns the team of the first station and manages the server, for `acting_as`.

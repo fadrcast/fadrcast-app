@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+use super::library;
 use crate::channels::Channels;
 use crate::models::{Category, Station, Track};
 use fadrcast_schedule::{Hours, Period};
@@ -181,11 +182,7 @@ pub async fn set_periods(
     Ok(Json(track))
 }
 
-/// Forget a track whose file is gone. Files are never deleted.
-pub async fn destroy(track: Track) -> laravel::Result<NoContent> {
-    if !track.missing {
-        return Err(laravel::abort_with(409, "The file is still in the music folder: remove it there first."));
-    }
-    track.delete().await?;
-    Ok(NoContent)
+/// Delete the file of a track from the music folder. There is no way back.
+pub async fn destroy(channels: Inject<Channels>, station: Station, track: Track) -> laravel::Result<NoContent> {
+    library::remove(&channels, &station, vec![track]).await
 }

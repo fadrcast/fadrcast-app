@@ -5,10 +5,12 @@ use crate::library::{self, ScanStatus};
 use crate::models::{Category, Station, Track};
 use laravel::db;
 use laravel::http::Created;
+use laravel::http::NoContent;
 use laravel::http::UploadedFile;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -44,6 +46,23 @@ pub struct Move {
 pub struct Moved {
     /// Names of the playlists the files had to leave: they are of another category.
     playlists: Vec<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Selection {
+    #[validate(required, max_items(20_000), each(exists(Track::id, filter = Track::station_id.eq(route::<Station>()))))]
+    track_ids: Vec<i64>,
+}
+
+/// What would lose files if they were deleted.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
+pub struct Usage {
+    /// Names.
+    playlists: Vec<String>,
+    /// Names of those that play one of the files, as content, intro, outro or bed.
+    interruptions: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -118,6 +137,50 @@ pub async fn categories(station: Station) -> laravel::Result<Json<Counts>> {
         }
     }
     Ok(Json(counts))
+}
+
+pub async fn usage(_station: Station, Valid(input): Valid<Selection>) -> laravel::Result<Json<Usage>> {
+    #[derive(db::FromRow)]
+    struct Row {
+        name: String,
+    }
+    let (mut playlists, mut interruptions) = (BTreeSet::new(), BTreeSet::new());
+    for ids in input.track_ids.chunks(1000) {
+        let rows = db::query!(
+            "SELECT DISTINCT name FROM playlists JOIN playlist_tracks ON playlist_id = playlists.id
+             WHERE track_id IN ({...ids})"
+        );
+        playlists.extend(rows.select_as::<Row>().await?.into_iter().map(|row| row.name));
+        let rows = db::query!(
+            "SELECT name FROM interruptions WHERE track_id IN ({...ids}) OR intro_id IN ({...ids})
+             OR outro_id IN ({...ids}) OR bed_id IN ({...ids})"
+        );
+        interruptions.extend(rows.select_as::<Row>().await?.into_iter().map(|row| row.name));
+    }
+    Ok(Json(Usage { playlists: playlists.into_iter().collect(), interruptions: interruptions.into_iter().collect() }))
+}
+
+/// Delete files from the music folder. There is no way back.
+pub async fn delete(
+    channels: Inject<Channels>,
+    station: Station,
+    Valid(input): Valid<Selection>,
+) -> laravel::Result<NoContent> {
+    let mut tracks = Vec::new();
+    for ids in input.track_ids.chunks(1000) {
+        tracks.extend(Track::query().filter(Track::id.is_in(ids.to_vec())).get().await?);
+    }
+    remove(&channels, &station, tracks).await
+}
+
+pub async fn remove(channels: &Channels, station: &Station, tracks: Vec<Track>) -> laravel::Result<NoContent> {
+    let channel = channels.of(station);
+    let kept = library::delete(channel.library.media.clone(), tracks).await?;
+    channel.refresh();
+    if !kept.is_empty() {
+        return Err(laravel::abort_with(409, "The server is not allowed to delete some of these files."));
+    }
+    Ok(NoContent)
 }
 
 /// Move files to a category. They stay where they are on the disk.

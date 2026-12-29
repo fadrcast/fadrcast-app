@@ -821,6 +821,19 @@ expected: number, verdict: Verdict, };
 export type Unit = "day" | "week" | "month";
 
 /**
+ * What would lose files if they were deleted.
+ */
+export type Usage = { 
+/**
+ * Names.
+ */
+playlists: Array<string>, 
+/**
+ * Names of those that play one of the files, as content, intro, outro or bed.
+ */
+interruptions: Array<string>, };
+
+/**
  * Someone who signs in to the interface.
  */
 export type User = { id: number, name: string, email: string, 
