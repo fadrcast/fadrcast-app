@@ -14,6 +14,8 @@
 	let { track, onclose, onsaved }: { track: Track; onclose: () => void; onsaved: (track: Track) => void } =
 		$props();
 
+	/** A podcast only has a first and a last day. */
+	const dates = $derived(track.category === 'podcast');
 	const empty = () => ({
 		starts_on: '',
 		ends_on: '',
@@ -49,61 +51,73 @@
 	}
 </script>
 
-<Dialog title="Périodes de « {track.title} »" {onclose}>
+<Dialog title="{dates ? 'Dates' : 'Périodes'} de « {track.title} »" {onclose}>
 	<p class="muted">
-		La publicité peut commencer pendant l’une de ces périodes, à l’heure de la radio. Ce qui reste vide ne
-		limite rien.
+		{#if dates}
+			Le fichier passe à l’antenne du premier au dernier jour compris. En dehors, il reste dans la
+			bibliothèque. Ce qui reste vide ne limite rien.
+		{:else}
+			La publicité peut commencer pendant l’une de ces périodes, à l’heure de la radio. Ce qui reste vide ne
+			limite rien.
+		{/if}
 	</p>
 	<Form submit={save} label="Enregistrer">
 		{#snippet children({ errors })}
-			{#each periods as period, index (period)}
-				<section>
-					<div class="two">
-						<Field label="À partir du" type="date" bind:value={period.starts_on} />
-						<Field label="Jusqu’au" type="date" bind:value={period.ends_on} />
-					</div>
-					<Days label={period.days.length ? 'Jours' : 'Jours (tous)'} bind:value={period.days} />
-					<fieldset>
-						<legend>{period.hours.length ? 'Heures' : 'Heures (toute la journée)'}</legend>
-						{#each period.hours as range, place (range)}
-							<div class="row">
-								<input class="input" type="time" aria-label="De" bind:value={range.starts} required />
-								<span>à</span>
-								<input class="input" type="time" aria-label="À" bind:value={range.ends} required />
-								<button
-									class="button button--quiet button--icon"
-									type="button"
-									aria-label="Retirer cette plage"
-									title="Retirer cette plage"
-									onclick={() => period.hours.splice(place, 1)}
-								>
-									<X aria-hidden="true" />
-								</button>
-								{#if minutes(range.ends) <= minutes(range.starts)}<small class="muted">
-										le lendemain
-									</small>{/if}
-							</div>
-						{/each}
-						<button
-							class="button"
-							type="button"
-							onclick={() => period.hours.push({ starts: '07:00', ends: '09:00' })}
-						>
-							<Plus aria-hidden="true" /> Ajouter une plage horaire
-						</button>
-					</fieldset>
-					{#if periods.length > 1}
-						<button class="button button--danger" type="button" onclick={() => periods.splice(index, 1)}>
-							Supprimer cette période
-						</button>
-					{/if}
-				</section>
-			{/each}
-			<div class="row">
-				<button class="button" type="button" onclick={() => periods.push(empty())}>
-					<Plus aria-hidden="true" /> Ajouter une période
-				</button>
-			</div>
+			{#if dates}
+				<div class="two">
+					<Field label="À partir du" type="date" bind:value={periods[0]!.starts_on} />
+					<Field label="Jusqu’au" type="date" bind:value={periods[0]!.ends_on} />
+				</div>
+			{:else}
+				{#each periods as period, index (period)}
+					<section>
+						<div class="two">
+							<Field label="À partir du" type="date" bind:value={period.starts_on} />
+							<Field label="Jusqu’au" type="date" bind:value={period.ends_on} />
+						</div>
+						<Days label={period.days.length ? 'Jours' : 'Jours (tous)'} bind:value={period.days} />
+						<fieldset>
+							<legend>{period.hours.length ? 'Heures' : 'Heures (toute la journée)'}</legend>
+							{#each period.hours as range, place (range)}
+								<div class="row">
+									<input class="input" type="time" aria-label="De" bind:value={range.starts} required />
+									<span>à</span>
+									<input class="input" type="time" aria-label="À" bind:value={range.ends} required />
+									<button
+										class="button button--quiet button--icon"
+										type="button"
+										aria-label="Retirer cette plage"
+										title="Retirer cette plage"
+										onclick={() => period.hours.splice(place, 1)}
+									>
+										<X aria-hidden="true" />
+									</button>
+									{#if minutes(range.ends) <= minutes(range.starts)}<small class="muted">
+											le lendemain
+										</small>{/if}
+								</div>
+							{/each}
+							<button
+								class="button"
+								type="button"
+								onclick={() => period.hours.push({ starts: '07:00', ends: '09:00' })}
+							>
+								<Plus aria-hidden="true" /> Ajouter une plage horaire
+							</button>
+						</fieldset>
+						{#if periods.length > 1}
+							<button class="button button--danger" type="button" onclick={() => periods.splice(index, 1)}>
+								Supprimer cette période
+							</button>
+						{/if}
+					</section>
+				{/each}
+				<div class="row">
+					<button class="button" type="button" onclick={() => periods.push(empty())}>
+						<Plus aria-hidden="true" /> Ajouter une période
+					</button>
+				</div>
+			{/if}
 			{#if errors.periods}<p class="error" role="alert">{errors.periods}</p>{/if}
 		{/snippet}
 	</Form>

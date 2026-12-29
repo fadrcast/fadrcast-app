@@ -50,7 +50,7 @@ export function next(unix: number, now: number, timezone: string): string {
 /** intro → 3 × Publicités (dans l’ordre) → extro, sur fond de « Tapis » */
 export function what(interruption: InterruptionDetails): string {
 	const { intro, outro, bed, source, playlist_id, count, mode, ads, max_seconds } = interruption;
-	const order = mode === 'sequential' ? ', dans l’ordre' : '';
+	const order = { shuffle: '', sequential: ', dans l’ordre', latest: ', le plus récent' }[mode];
 	const main = ads
 		? `Publicités du moment (${clock(max_seconds ?? 0)} au plus)`
 		: source === null

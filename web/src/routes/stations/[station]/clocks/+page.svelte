@@ -82,7 +82,9 @@
 					<ol>
 						{#each clock.steps.slice(0, FIRST) as step, index (index)}
 							<li class={{ empty: step.average_ms === null }}>
-								{stepName(step)}{#if step.mode === 'sequential'}<span class="muted">, dans l’ordre</span>{/if}
+								{stepName(step)}{#if step.mode !== 'shuffle'}<span class="muted">
+										, {step.mode === 'latest' ? 'le plus récent' : 'dans l’ordre'}
+									</span>{/if}
 								{#if step.average_ms === null}<span class="muted">(rien à diffuser)</span>{/if}
 							</li>
 						{/each}

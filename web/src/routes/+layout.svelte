@@ -10,6 +10,7 @@
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import ListMusic from '@lucide/svelte/icons/list-music';
 	import Music from '@lucide/svelte/icons/music';
+	import Podcast from '@lucide/svelte/icons/podcast';
 	import RadioTower from '@lucide/svelte/icons/radio-tower';
 	import Server from '@lucide/svelte/icons/server';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -32,6 +33,7 @@
 	const pages = [
 		{ href: '', name: 'Antenne', Icon: RadioTower, main: true },
 		{ href: '/library', name: 'Bibliothèque', Icon: Music, main: true },
+		{ href: '/podcasts', name: 'Podcasts', Icon: Podcast },
 		{ href: '/playlists', name: 'Playlists', Icon: ListMusic },
 		{ href: '/clocks', name: 'Clocks', Icon: Clock },
 		{ href: '/schedule', name: 'Planning', Icon: CalendarDays, main: true },

@@ -37,6 +37,15 @@ export function at(unix: number, timezone: string, options: Intl.DateTimeFormatO
 	}).format(unix * 1000);
 }
 
+/** 29 déc. 2026 */
+export const date = (unix: number, timezone: string) =>
+	new Intl.DateTimeFormat('fr-FR', {
+		timeZone: timezone,
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric'
+	}).format(unix * 1000);
+
 /** Day, from 0 (Monday), and minute at the station, not in the browser. */
 export function localTime(unix: number, timezone: string): { day: number; minute: number } {
 	const parts = new Intl.DateTimeFormat('en-GB', {

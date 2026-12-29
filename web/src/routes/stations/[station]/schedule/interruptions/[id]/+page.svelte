@@ -314,6 +314,7 @@
 								<select class="input" bind:value={form.mode}>
 									<option value="shuffle">Au hasard</option>
 									<option value="sequential">Dans l’ordre</option>
+									<option value="latest">Le plus récent</option>
 								</select>
 							</label>
 						{/if}

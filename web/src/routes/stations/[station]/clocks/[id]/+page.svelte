@@ -275,6 +275,7 @@
 									<select class="input mode" aria-label="Ordre de l’étape {index + 1}" bind:value={step.mode}>
 										<option value="shuffle">Au hasard</option>
 										<option value="sequential">Dans l’ordre</option>
+										<option value="latest">Le plus récent</option>
 									</select>
 									<span class="start muted" title={silent ? undefined : 'Début dans le tour, en moyenne'}>
 										{silent ? 'vide' : duration(starts[index]! / 1000)}

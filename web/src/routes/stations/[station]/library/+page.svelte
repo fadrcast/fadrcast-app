@@ -1,17 +1,20 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+	import Link from '@lucide/svelte/icons/link';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Play from '@lucide/svelte/icons/play';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Search from '@lucide/svelte/icons/search';
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import FolderSync from '@lucide/svelte/icons/folder-sync';
 	import Upload from '@lucide/svelte/icons/upload';
 	import X from '@lucide/svelte/icons/x';
 	import { page as here } from '$app/state';
-	import type { Category, Counts, Moved, ScanStatus, Summary, Track, Usage } from '#lib/api.ts';
+	import type { Category, Counts, Moved, RemoteLine, ScanStatus, Summary, Track, Usage } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
+	import Air from '#lib/components/Air.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
 	import Cover from '#lib/components/Cover.svelte';
 	import CoverEditor from '#lib/components/CoverEditor.svelte';
@@ -20,10 +23,13 @@
 	import Form from '#lib/components/Form.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import Periods from '#lib/components/Periods.svelte';
+	import RemoteFile from '#lib/components/RemoteFile.svelte';
 	import { today } from '#lib/dates.ts';
-	import { ALL_CATEGORIES, CATEGORIES, clock, count, playable } from '#lib/format.ts';
-	import { adState, describe } from '#lib/periods.ts';
+	import { ALL_CATEGORIES, at, CATEGORIES, clock, count, playable } from '#lib/format.ts';
+	import { describe } from '#lib/periods.ts';
+	import { rhythm, RHYTHMS } from '#lib/remote.ts';
 	import { listening } from '#lib/listening.svelte.ts';
+	import { french } from '#lib/messages.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { attempt, toast } from '#lib/toast.svelte.ts';
@@ -46,6 +52,10 @@
 	let timed = $state<Track | null>(null);
 	let doomed = $state<{ ids: number[]; name?: string; usage: Usage } | null>(null);
 	let sending = $state(false);
+	/** The files that come from an address. */
+	let remotes = $state<RemoteLine[]>([]);
+	let linking = $state(false);
+	let source = $state({ url: '', every: null as number | null });
 	let picker = $state<HTMLInputElement>();
 	let request = 0;
 
@@ -82,6 +92,38 @@
 		selected = [];
 		page = undefined;
 	});
+
+	const loadRemotes = async () => (remotes = await get<RemoteLine[]>(own('/remote-files')));
+	attempt(loadRemotes);
+	$effect(() => {
+		if (!remotes.some((remote) => remote.is_busy)) return;
+		const timer = setTimeout(
+			() =>
+				attempt(async () => {
+					await loadRemotes();
+					if (!remotes.some((remote) => remote.is_busy)) await load();
+				}),
+			2000
+		);
+		return () => clearTimeout(timer);
+	});
+	const remoteOf = (track: Track) => remotes.find((remote) => remote.track_id === track.id);
+	const expected = $derived(remotes.filter((remote) => !remote.track_id));
+
+	const look = (remote: RemoteLine) =>
+		attempt(async () => {
+			await call('POST', own(`/remote-files/${remote.id}/check`));
+			await loadRemotes();
+		}, 'Vérification lancée.');
+
+	const unlink = (remote: RemoteLine) =>
+		attempt(
+			async () => {
+				await call('DELETE', own(`/remote-files/${remote.id}`));
+				await loadRemotes();
+			},
+			remote.track_id ? 'L’adresse n’est plus suivie. Le fichier reste.' : 'Adresse retirée.'
+		);
 
 	const loadPlaylists = async () => (playlists = await get<Summary[]>(own('/playlists')));
 	attempt(loadPlaylists);
@@ -135,9 +177,17 @@
 			album: track.album ?? '',
 			genre: track.genre ?? ''
 		};
+		const remote = remoteOf(track);
+		if (remote) source = { url: remote.url, every: remote.every };
 	}
 
 	async function save() {
+		const remote = remoteOf(edited!);
+		// First: an address may be refused.
+		if (remote && (remote.url !== source.url || remote.every !== source.every)) {
+			await call('PUT', own(`/remote-files/${remote.id}`), source);
+			await loadRemotes();
+		}
 		await call('PATCH', own(`/tracks/${edited!.id}`), form);
 		edited = null;
 		await load();
@@ -199,9 +249,11 @@
 		view.number = 1;
 	}
 
-	const STATES = { current: 'En cours', upcoming: 'À venir', over: 'Terminée' };
-	const day = $derived(today(live.now?.station.timezone ?? 'UTC'));
+	const timezone = $derived(live.now?.station.timezone ?? 'UTC');
+	const day = $derived(today(timezone));
 	const shown = $derived(page?.data ?? []);
+	/** Whether its files have a time to go on air. */
+	const timely = $derived(category === 'ad' || category === 'podcast');
 	const allShown = $derived(shown.length > 0 && shown.every((track) => selected.includes(track.id)));
 	function toggleAll() {
 		const ids = shown.map((track) => track.id);
@@ -210,22 +262,7 @@
 </script>
 
 {#snippet air(track: Track)}
-	{const state = $derived(adState(track.periods, day))}
-	<button
-		class="air"
-		onclick={() => (timed = track)}
-		aria-label="Périodes de diffusion de {track.title}"
-		title="Régler les périodes de diffusion"
-	>
-		{#if track.periods.length}
-			<span class={['tag', `tag--${state}`]}>{STATES[state]}</span>
-		{:else}
-			<span class="tag">Sans limite</span>
-		{/if}
-		{#each track.periods as period, index (index)}
-			<span class="muted">{describe(period, day)}</span>
-		{/each}
-	</button>
+	<Air {track} {day} onclick={() => (timed = track)} />
 {/snippet}
 
 {#snippet column(key: string, name: string, kind = '')}
@@ -267,6 +304,11 @@
 				<FolderSync aria-hidden="true" />
 				{scan?.running ? 'Analyse en cours…' : 'Analyser le dossier'}
 			</button>
+			{#if category === 'podcast'}
+				<button class="button" onclick={() => (linking = true)}>
+					<Link aria-hidden="true" /> Depuis une adresse
+				</button>
+			{/if}
 			<button class="button button--primary" onclick={() => picker?.click()} disabled={sending}>
 				<Upload aria-hidden="true" />
 				{sending ? 'Envoi en cours…' : 'Ajouter des fichiers'}
@@ -308,6 +350,42 @@
 			et qu’aucun titre ne tient dans ce temps. Il s’arrête en fondu juste avant. Choisis des instrumentaux de
 			2 à 3 minutes.
 		</p>
+	{/if}
+
+	{#if category === 'podcast' && expected.length}
+		<section class="card">
+			<h2>Fichiers attendus</h2>
+			<ul class="lines">
+				{#each expected as remote (remote.id)}
+					<li>
+						<span class="grow">
+							{remote.title ?? remote.url}
+							{#if remote.is_busy}<span class="muted">Téléchargement…</span>
+							{:else if remote.error}<span class="problem">{french(remote.error)}</span>{/if}
+						</span>
+						<span class="icons">
+							<button
+								class="button button--quiet button--icon"
+								disabled={remote.is_busy}
+								onclick={() => look(remote)}
+								aria-label="Réessayer {remote.title ?? remote.url}"
+								title="Réessayer"
+							>
+								<RefreshCw aria-hidden="true" />
+							</button>
+							<button
+								class="button button--quiet button--icon"
+								onclick={() => unlink(remote)}
+								aria-label="Retirer {remote.title ?? remote.url}"
+								title="Retirer"
+							>
+								<X aria-hidden="true" />
+							</button>
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
 
 	<!-- The same height, so that the list does not move when files are ticked. -->
@@ -374,7 +452,7 @@
 				<option value="">Tous les fichiers</option>
 				<option value="missing">Fichiers absents</option>
 				<option value="error">Fichiers illisibles</option>
-				{#if category === 'ad'}
+				{#if timely}
 					<option value="current">En cours</option>
 					<option value="upcoming">À venir</option>
 					<option value="over">Terminées</option>
@@ -398,11 +476,8 @@
 								/>
 							</th>
 							{@render column('title', 'Titre')}
-							{#if category === 'ad'}
-								<th class="wide">Diffusion</th>
-							{:else}
-								{@render column('artist', 'Artiste', 'wide')}
-							{/if}
+							{#if category !== 'ad'}{@render column('artist', 'Artiste', 'wide')}{/if}
+							{#if timely}<th class="wide">Diffusion</th>{/if}
 							{@render column('duration', 'Durée', 'number')}
 							<th><span class="sr-only">Actions</span></th>
 						</tr>
@@ -426,26 +501,27 @@
 											{track.title}
 											{#if track.missing}<span class="tag tag--bad">Absent</span>{/if}
 											{#if track.error}<span class="tag tag--bad" title={track.error}>Illisible</span>{/if}
-											{#if category === 'ad'}<span class="under">{@render air(track)}</span>{/if}
+											{const remote = $derived(remoteOf(track))}
+											{#if remote?.error}
+												<span class="tag tag--bad" title={french(remote.error)}>Adresse en panne</span>
+											{:else if remote}
+												<span class="tag" title="{remote.url} · {rhythm(remote.every)}">Adresse</span>
+											{/if}
+											{#if timely}<span class="under">{@render air(track)}</span>{/if}
 										</span>
 									</div>
 								</td>
-								{#if category === 'ad'}
-									<td class="wide">
-										{@render air(track)}
-									</td>
-								{:else}
-									<td class="wide">{track.artist ?? '–'}</td>
-								{/if}
+								{#if category !== 'ad'}<td class="wide">{track.artist ?? '–'}</td>{/if}
+								{#if timely}<td class="wide air">{@render air(track)}</td>{/if}
 								<td class="number">{playable(track) ? clock(track.duration_ms / 1000) : '–'}</td>
 								<td>
 									<div class="icons">
-										{#if category === 'ad'}
+										{#if timely}
 											<button
 												class="button button--quiet button--icon wide"
 												onclick={() => (timed = track)}
-												aria-label="Régler les périodes de diffusion de {track.title}"
-												title="Périodes de diffusion"
+												aria-label="Régler la diffusion de {track.title}"
+												title={category === 'ad' ? 'Périodes de diffusion' : 'Dates de diffusion'}
 											>
 												<CalendarClock aria-hidden="true" />
 											</button>
@@ -481,6 +557,7 @@
 
 {#if edited}
 	{const track = $derived(edited!)}
+	{const remote = $derived(remoteOf(track))}
 	<Dialog title="Modifier la fiche" onclose={() => (edited = null)}>
 		<Form submit={save} label="Enregistrer">
 			{#snippet children({ errors })}
@@ -493,17 +570,51 @@
 				<Field label="Artiste" bind:value={form.artist} error={errors.artist} />
 				<Field label="Album" bind:value={form.album} error={errors.album} />
 				<Field label="Genre" bind:value={form.genre} error={errors.genre} />
-				{#if track.category === 'ad'}
+				{#if remote}
+					<Field
+						label="Adresse d’origine"
+						type="url"
+						bind:value={source.url}
+						error={errors.url ?? (remote.error ? french(remote.error) : undefined)}
+					/>
+					<label class="field">
+						<span>Vérifier si le fichier a changé</span>
+						<select class="input" bind:value={source.every}>
+							{#each RHYTHMS as { every, name } (every)}<option value={every}>{name}</option>{/each}
+						</select>
+						{#if remote.checked_at}
+							<small>
+								Vérifié le {at(remote.checked_at, timezone, {
+									day: 'numeric',
+									month: 'long'
+								})}{#if remote.changed_at}, dernière version reçue le {at(remote.changed_at, timezone, {
+										day: 'numeric',
+										month: 'long'
+									})}{/if}.
+							</small>
+						{/if}
+					</label>
+					<div class="row">
+						<button class="button" type="button" disabled={remote.is_busy} onclick={() => look(remote)}>
+							<RefreshCw aria-hidden="true" /> Vérifier maintenant
+						</button>
+						<button class="button" type="button" onclick={() => unlink(remote)}>Ne plus suivre</button>
+					</div>
+				{/if}
+				{#if track.category === 'ad' || track.category === 'podcast'}
+					{const ad = $derived(track.category === 'ad')}
 					<div class="field periods" role="group" aria-labelledby="periods">
-						<span id="periods">Périodes de diffusion</span>
+						<span id="periods">{ad ? 'Périodes' : 'Dates'} de diffusion</span>
 						{#each track.periods as period, index (index)}
 							<p>{describe(period, day)}</p>
 						{:else}
-							<p class="muted">Sans limite : cette publicité peut passer à tout moment.</p>
+							<p class="muted">
+								Sans limite : cette {ad ? 'publicité' : 'chronique'} peut passer à tout moment.
+							</p>
 						{/each}
 						<div class="row">
 							<button class="button" type="button" onclick={() => (timed = track)}>
-								<CalendarClock aria-hidden="true" /> Régler les périodes
+								<CalendarClock aria-hidden="true" /> Régler les {ad ? 'périodes' : 'dates'}
 							</button>
 						</div>
 					</div>
@@ -555,6 +666,16 @@
 	</Confirm>
 {/if}
 
+{#if linking}
+	<RemoteFile
+		onclose={() => (linking = false)}
+		onsaved={() => {
+			linking = false;
+			attempt(loadRemotes);
+		}}
+	/>
+{/if}
+
 {#if timed}
 	<Periods
 		track={timed}
@@ -562,7 +683,7 @@
 		onsaved={(track) => {
 			timed = null;
 			if (edited?.id === track.id) edited.periods = track.periods;
-			toast('Périodes enregistrées.');
+			toast(track.category === 'ad' ? 'Périodes enregistrées.' : 'Dates enregistrées.');
 			load();
 		}}
 	/>
@@ -580,24 +701,8 @@
 	.sort:hover {
 		color: var(--ink);
 	}
-	.air {
-		display: grid;
-		justify-items: start;
-		gap: 0.15rem;
+	td.air {
 		width: 15rem;
-		padding: 0;
-		border: 0;
-		background: none;
-		font: inherit;
-		font-size: 0.87rem;
-		text-align: left;
-		cursor: pointer;
-	}
-	.air:hover .muted {
-		text-decoration: underline;
-	}
-	.tag--current {
-		color: var(--good);
 	}
 	progress {
 		width: 100%;
@@ -643,6 +748,11 @@
 	.under {
 		display: none;
 	}
+	.problem {
+		display: block;
+		font-size: 0.87rem;
+		color: var(--critical);
+	}
 	.periods .button {
 		margin-top: 0.2rem;
 	}
@@ -661,15 +771,11 @@
 	}
 	@media (max-width: 48rem) {
 		.wide,
-		.cover,
-		.air .muted {
+		.cover {
 			display: none;
 		}
 		.under {
 			display: block;
-		}
-		.air {
-			width: auto;
 		}
 		.tools {
 			grid-template-columns: minmax(0, 1fr) 9rem;

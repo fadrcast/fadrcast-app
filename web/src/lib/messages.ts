@@ -37,7 +37,31 @@ const exact: Record<string, string> = {
 		'Le serveur n’a pas le droit de supprimer certains de ces fichiers.',
 	'One of the periods ends before it starts, or has a day that does not exist.':
 		'Une des périodes se termine avant de commencer.',
-	'Only ads have periods.': 'Seules les publicités ont des périodes de diffusion.',
+	'Only ads and podcasts have periods.':
+		'Seules les publicités et les chroniques ont des périodes de diffusion.',
+	'A podcast has one period, with a first and a last day.':
+		'Une chronique a un premier et un dernier jour, sans autre réglage.',
+	'The last day comes before the first one.': 'Le dernier jour est avant le premier.',
+	'Expected an address that starts with https://.': 'Il faut une adresse qui commence par https://.',
+	'This address leads inside the network of the server.':
+		'Cette adresse mène à l’intérieur du réseau du serveur : elle est refusée.',
+	'This address does not give the feed of a podcast.': 'Cette adresse ne donne pas le flux RSS d’un podcast.',
+	'This feed has no episode to listen to.': 'Ce flux ne contient aucun épisode à écouter.',
+	'This station already follows this podcast.': 'Cette station suit déjà ce podcast.',
+	'This station follows all the podcasts it can: delete one first.':
+		'Cette station suit déjà le maximum de podcasts : supprimes-en un avant.',
+	'This station follows all the addresses it can: delete one first.':
+		'Cette station suit déjà le maximum d’adresses : supprimes-en une avant.',
+	'There is no audio file at this address.': 'Il n’y a pas de fichier audio à cette adresse.',
+	'This file is too large.': 'Ce fichier est trop lourd : 500 Mo au plus.',
+	'There is not enough room left on the server.': 'Il ne reste pas assez de place sur le serveur.',
+	'The server cannot write in its music folder.':
+		'Le serveur ne peut pas écrire dans son dossier de musique.',
+	'This site does not answer.': 'Ce site ne répond pas.',
+	'This site stopped answering.': 'Ce site a cessé de répondre.',
+	'This site cannot be reached.': 'Ce site est injoignable.',
+	'This address leads from one page to another without end.':
+		'Cette adresse renvoie sans fin d’une page à l’autre.',
 	'Choose a file, a playlist or the ads of the moment.': 'Choisis un fichier.',
 	'Say how long the ads may last.': 'Indique une durée maximale.',
 	'A repetition needs both an interval and a last time.': 'Indique l’intervalle et la dernière heure.',
@@ -58,6 +82,7 @@ const exact: Record<string, string> = {
 };
 
 const patterns: [RegExp, (...parts: string[]) => string][] = [
+	[/^This site answers with the error (\d+)\.$/, (n) => `Ce site répond par l’erreur ${n}.`],
 	[/^The .+ field is required\.$/, () => 'Ce champ est obligatoire.'],
 	[/^The .+ has already been taken\.$/, () => 'Déjà utilisé : choisis autre chose.'],
 	[/valid email/, () => 'Cette adresse e-mail n’est pas valable.'],
