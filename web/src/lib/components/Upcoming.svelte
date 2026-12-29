@@ -101,8 +101,10 @@
 	li {
 		flex-wrap: nowrap;
 	}
+	/* After each one, never before: a tag that wraps starts right under the title. */
+	.title,
 	.tag {
-		margin-left: 0.3rem;
+		margin-right: 0.3rem;
 	}
 	time {
 		flex: none;
