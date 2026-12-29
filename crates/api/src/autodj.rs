@@ -596,7 +596,8 @@ impl Planner {
                 }
             }
             clock = end;
-            if titles == AHEAD || upcoming.len() >= MOST_AHEAD {
+            // What cuts the last one is worth a line.
+            if titles == AHEAD && blocks.is_empty() || upcoming.len() >= MOST_AHEAD {
                 break;
             }
             let at = (!live).then_some(clock);
@@ -1719,6 +1720,11 @@ mod tests {
         let list = planner.list(ten - 100).await?;
         assert_eq!(list, [line("song", 20), line("song!", 80), line("News", 100), line("song", 190)]);
         assert!(planner.look_ahead(ten - 100, false).await?[2].on_time);
+        // What cuts the last one is there too.
+        planner.from(ten - 140).await?;
+        let list = planner.list(ten - 160).await?;
+        assert_eq!(list, [line("song", 20), line("song", 80), line("song!", 140), line("News", 160)]);
+        planner.from(ten - 80).await?;
 
         // It waits for the end of the track.
         db::query!("UPDATE interruptions SET on_time = 0").update().await?;

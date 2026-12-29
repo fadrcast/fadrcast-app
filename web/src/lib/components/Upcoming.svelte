@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Replace from '@lucide/svelte/icons/replace';
+	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import X from '@lucide/svelte/icons/x';
 	import type { Upcoming } from '#lib/api.ts';
@@ -36,7 +36,7 @@
 		{/if}
 	</div>
 	{#if upcoming.length}
-		<p class="muted">
+		<p class="muted note">
 			{live
 				? 'Après le direct. Les interruptions prévues pendant le direct ne passent pas.'
 				: 'Heures estimées : elles bougent si tu passes un titre ou si un direct commence.'}
@@ -62,7 +62,7 @@
 								aria-label="Remplacer {item.title}"
 								title="Remplacer"
 							>
-								<Replace aria-hidden="true" />
+								<ArrowLeftRight aria-hidden="true" />
 							</button>
 							<button
 								class="button button--quiet button--icon"
@@ -95,8 +95,14 @@
 {/if}
 
 <style>
+	.note {
+		margin-bottom: 0.7rem;
+	}
 	li {
 		flex-wrap: nowrap;
+	}
+	.tag {
+		margin-left: 0.3rem;
 	}
 	time {
 		flex: none;
