@@ -27,6 +27,6 @@ Après avoir ajouté la base, récrivez la configuration d'Icecast et redémarre
 
 ## Ce qui change dans Icecast
 
-Avec une base de pays, Icecast demande à Fadrcast, pour chaque nouvel auditeur, s'il peut écouter. Il le joint sur un port privé (`LISTENER_CHECK_PORT`), à ne pas publier. Si Fadrcast ne répond pas, personne ne peut se connecter. Icecast sert alors ses propres fichiers depuis `data/icecast/web`, où sont les messages : ses pages d'état (`/status.xsl`) ne sont plus disponibles.
+Avec une base de pays, Icecast demande à Fadrcast, pour chaque nouvel auditeur, s'il peut écouter. Il le joint sur un port privé (`LISTENER_CHECK_PORT`), à ne pas publier. Si Fadrcast ne répond pas, personne ne peut se connecter ; ceux qui écoutent déjà restent, avec le [son de secours](exploitation.md#son-de-secours). Icecast sert alors ses propres fichiers depuis `data/icecast/web`, où sont les messages : ses pages d'état (`/status.xsl`) ne sont plus disponibles.
 
 Les messages ne sont pas dans la sauvegarde de la base : gardez l'original.

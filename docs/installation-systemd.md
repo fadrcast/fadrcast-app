@@ -89,11 +89,32 @@ RestartSec=2
 WantedBy=multi-user.target
 ```
 
-Le programme s'appelle `icecast2` dans certaines distributions. Si un service Icecast est déjà installé avec le paquet, arrêtez-le : il occupe le même port.
+`/etc/systemd/system/fadrcast-standby.service`, qui garde les auditeurs connectés pendant une coupure ([son de secours](exploitation.md#son-de-secours)) :
+
+```ini
+[Unit]
+Description=Son de secours de Fadrcast
+After=fadrcast.service fadrcast-icecast.service
+
+[Service]
+User=fadrcast
+WorkingDirectory=/var/lib/fadrcast
+Environment=APP_BASE_PATH=/var/lib/fadrcast
+ExecStart=/usr/local/bin/fadrcast standby
+Restart=always
+RestartSec=2
+# Il attend le retour de la radio avant de s'arrêter.
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Le programme Icecast s'appelle `icecast2` dans certaines distributions. Si un service Icecast est déjà installé avec le paquet, arrêtez-le : il occupe le même port.
 
 ```sh
 sudo systemctl daemon-reload
-sudo systemctl enable --now fadrcast fadrcast-icecast
+sudo systemctl enable --now fadrcast fadrcast-icecast fadrcast-standby
 ```
 
 ## 4. Créer votre compte
