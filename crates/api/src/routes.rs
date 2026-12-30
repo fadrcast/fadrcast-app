@@ -126,6 +126,7 @@ fn editors(route: &mut Router) {
     route.delete("/stations/{station}/library/files", library::delete);
     route.post("/stations/{station}/library/usage", library::usage);
     route.get("/stations/{station}/library/categories", library::categories);
+    route.get("/stations/{station}/library/variety", library::variety);
     route.put("/stations/{station}/library/categories", library::sort);
     route.get("/stations/{station}/tracks", tracks::index);
     route.get("/stations/{station}/tracks/{track}", tracks::show);

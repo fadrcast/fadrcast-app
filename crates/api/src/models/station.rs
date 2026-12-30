@@ -31,6 +31,12 @@ pub struct Station {
     /// How far under the voices of its new interruptions a bed plays, in decibels.
     #[default]
     pub bed_below: i64,
+    /// Minutes before music by the same artist may start again. 0: never twice in a row, and that is all.
+    #[default]
+    pub artist_gap: i64,
+    /// Minutes before the same title may start again. 0: once most of the others have played.
+    #[default]
+    pub title_gap: i64,
     /// Name of the image shown for tracks without one.
     pub cover: Option<String>,
     /// Which countries may listen.

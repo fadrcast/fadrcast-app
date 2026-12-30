@@ -310,6 +310,10 @@ async fn a_clock_is_made_of_steps(app: Application) -> laravel::Result<()> {
         let path = format!("/api/stations/1/playlists/{}/tracks", if name == "Songs" { 1 } else { 2 });
         app.put(path).acting_as(&editor).json(json!({ "track_ids": tracks })).await.assert_ok();
     }
+    app.get("/api/stations/1/library/variety").acting_as(&editor).await.assert_ok().assert_json(json!([
+        { "playlist_id": null, "titles": 2, "artists": 2, "average_ms": 40_000 },
+        { "playlist_id": 1, "titles": 2, "artists": 2, "average_ms": 40_000 },
+    ]));
     let step = |playlist, count| json!({ "playlist_id": playlist, "count": count });
     let day = json!({ "name": "Day", "color": 2, "steps": [step(1, 3), step(2, 1)] });
     app.post("/api/stations/1/clocks").acting_as(&editor).json(day.clone()).await.assert_status(201).assert_json(
@@ -446,6 +450,14 @@ async fn an_interruption_plays_a_file_or_a_playlist(app: Application) -> laravel
         .assert_ok()
         .assert_json(json!({ "active": false, "next_at": null, "intro": null }));
     app.get("/api/stations/1/interruptions/1").acting_as(&admin).await.assert_ok().assert_json_path("name", "News");
+
+    app.patch("/api/stations/1")
+        .acting_as(&admin)
+        .json(json!({ "artist_gap": 1441, "title_gap": -1 }))
+        .await
+        .assert_invalid(&["artist_gap", "title_gap"]);
+    let gaps = json!({ "artist_gap": 60, "title_gap": 180 });
+    app.patch("/api/stations/1").acting_as(&admin).json(gaps.clone()).await.assert_ok().assert_json(gaps);
 
     // The usual volume of a bed is for the new ones, unless the others are to follow.
     let volumes = async || {

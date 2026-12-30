@@ -41,6 +41,10 @@ pub struct Settings {
     normalize: Sometimes<bool>,
     #[validate(between(6, 40))]
     bed_below: Sometimes<i64>,
+    #[validate(between(0, 1440))]
+    artist_gap: Sometimes<i64>,
+    #[validate(between(0, 10_080))]
+    title_gap: Sometimes<i64>,
     #[fill(skip)]
     #[validate(max_length(255))]
     website: Sometimes<Option<String>>,

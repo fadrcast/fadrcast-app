@@ -2,7 +2,8 @@
 use super::api_error;
 use crate::channels::Channels;
 use crate::library::{self, ScanStatus};
-use crate::models::{Category, Station, Track};
+use crate::models::{Category, Station, Track, played_ms};
+use fadrcast_library::Points;
 use laravel::db;
 use laravel::http::Created;
 use laravel::http::NoContent;
@@ -10,7 +11,7 @@ use laravel::http::UploadedFile;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -65,6 +66,19 @@ pub struct Usage {
     interruptions: Vec<String>,
 }
 
+/// What there is to choose from in a playlist of music, or in all the music of the station.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "api.ts"))]
+pub struct Variety {
+    /// Nothing: all the music.
+    playlist_id: Option<i64>,
+    /// Different ones, among the files that can play.
+    titles: usize,
+    /// Each file without an artist counts for one.
+    artists: usize,
+    average_ms: i64,
+}
+
 #[derive(Serialize)]
 pub struct Received {
     /// Paths in the music folder.
@@ -73,6 +87,40 @@ pub struct Received {
 
 pub async fn status(channels: Inject<Channels>, station: Station) -> Json<ScanStatus> {
     Json(channels.of(&station).library.status())
+}
+
+/// Whether the station has enough music for the gaps it asks for. What has none to play is not there.
+pub async fn variety(station: Station) -> laravel::Result<Json<Vec<Variety>>> {
+    #[derive(db::FromRow)]
+    struct Row {
+        playlist_id: Option<i64>,
+        title: String,
+        artist: Option<String>,
+        duration_ms: i64,
+        points: db::Json<Points>,
+    }
+    let (id, music) = (station.id, Category::Music);
+    let rows = db::query!(
+        "SELECT NULL AS playlist_id, title, artist, duration_ms, points FROM tracks
+         WHERE station_id = {id} AND category = {music} AND NOT missing AND error IS NULL
+         UNION ALL
+         SELECT playlist_id, title, artist, duration_ms, points FROM tracks
+         JOIN playlist_tracks ON track_id = tracks.id
+         WHERE station_id = {id} AND category = {music} AND NOT missing AND error IS NULL"
+    )
+    .select_as::<Row>()
+    .await?;
+    let mut lists: BTreeMap<Option<i64>, Vec<Row>> = BTreeMap::new();
+    for row in rows {
+        lists.entry(row.playlist_id).or_default().push(row);
+    }
+    let count = |(playlist_id, rows): (Option<i64>, Vec<Row>)| {
+        let (titles, artists) =
+            fadrcast_schedule::variety(rows.iter().map(|row| (row.title.as_str(), row.artist.as_deref())));
+        let duration: i64 = rows.iter().map(|row| played_ms(&row.points, row.duration_ms)).sum();
+        Variety { playlist_id, titles, artists, average_ms: duration / rows.len() as i64 }
+    };
+    Ok(Json(lists.into_iter().map(count).collect()))
 }
 
 pub async fn scan(channels: Inject<Channels>, station: Station) -> laravel::Result<Json<ScanStatus>> {

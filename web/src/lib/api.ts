@@ -919,6 +919,14 @@ normalize: boolean,
  */
 bed_below: number, 
 /**
+ * Minutes before music by the same artist may start again. 0: never twice in a row, and that is all.
+ */
+artist_gap: number, 
+/**
+ * Minutes before the same title may start again. 0: once most of the others have played.
+ */
+title_gap: number, 
+/**
  * Name of the image shown for tracks without one.
  */
 cover: string | null, created_at: string | null, updated_at: string | null, };
@@ -971,6 +979,14 @@ normalize: boolean,
  * How far under the voices of its new interruptions a bed plays, in decibels.
  */
 bed_below: number, 
+/**
+ * Minutes before music by the same artist may start again. 0: never twice in a row, and that is all.
+ */
+artist_gap: number, 
+/**
+ * Minutes before the same title may start again. 0: once most of the others have played.
+ */
+title_gap: number, 
 /**
  * Name of the image shown for tracks without one.
  */
@@ -1117,5 +1133,22 @@ export type User = { id: number, name: string, email: string,
  * Manages the accounts of the server. The teams say who does what in a station.
  */
 is_admin: boolean, created_at: string | null, updated_at: string | null, };
+
+/**
+ * What there is to choose from in a playlist of music, or in all the music of the station.
+ */
+export type Variety = { 
+/**
+ * Nothing: all the music.
+ */
+playlist_id: number | null, 
+/**
+ * Different ones, among the files that can play.
+ */
+titles: number, 
+/**
+ * Each file without an artist counts for one.
+ */
+artists: number, average_ms: number, };
 
 export type Verdict = "not_enough_data" | "usual" | "loses" | "keeps";

@@ -10,7 +10,7 @@ use crate::models::{
 };
 use fadrcast_engine::{Bed, Item, Kind, Mix, Program};
 use fadrcast_library::Points;
-use fadrcast_schedule::{Candidate, Period, fill, is_open, shuffle};
+use fadrcast_schedule::{Candidate, Heard, Period, Spacing, fill, is_open, shuffle};
 use laravel::db;
 use laravel::model::update;
 use serde::{Deserialize, Serialize};
@@ -452,6 +452,8 @@ pub struct Planner {
     passed_over: HashMap<i64, i64>,
     /// Tracks the engine could not open, and until when they are left out.
     unreadable: HashMap<i64, i64>,
+    /// How long an artist and a title stayed away when those to come were drawn, in minutes.
+    gaps: Option<(i64, i64)>,
     /// How many items it chose.
     count: u64,
 }
@@ -470,6 +472,7 @@ impl Planner {
             left: None,
             passed_over: HashMap::new(),
             unreadable: HashMap::new(),
+            gaps: None,
             count: 0,
         }
     }
@@ -508,6 +511,7 @@ impl Planner {
         self.next_at = None;
         let starts_at = self.progress.ends_at.max(now);
         let station = Station::find_or_fail(self.station_id).await?;
+        self.follow_gaps(&station);
         if self.progress.round.is_none() {
             self.progress.round = station.round.clone().map(|round| round.0);
         }
@@ -534,6 +538,53 @@ impl Planner {
         };
         self.next_at = Some(from);
         Ok(Some(self.plan(&station, choice, cut)))
+    }
+
+    /// Forget what was drawn at random under other rules. What someone chose stays.
+    fn follow_gaps(&mut self, station: &Station) {
+        let gaps = (station.artist_gap, station.title_gap);
+        if self.gaps.replace(gaps).is_some_and(|before| before != gaps) {
+            self.drawn.retain(|draw| draw.is_by_hand() || !draw.source.is_random());
+        }
+    }
+
+    /// How long music has to stay away for one that starts at this time. Nothing: the station has no such rule, or
+    /// these are something else.
+    async fn spacing(
+        &self,
+        station: &Station,
+        candidates: &[(i64, Candidate)],
+        at: i64,
+        to_come: impl Iterator<Item = &Draw>,
+    ) -> laravel::Result<Option<Spacing>> {
+        let (artist, title) = (station.artist_gap * 60, station.title_gap * 60);
+        if artist.max(title) == 0 || !candidates.iter().any(|(_, candidate)| candidate.is_music) {
+            return Ok(None);
+        }
+        #[derive(db::FromRow)]
+        struct Row {
+            id: i64,
+            title: String,
+            artist: Option<String>,
+            chosen_at: i64,
+        }
+        let (id, since, music) = (station.id, at - artist.max(title), Category::Music);
+        let rows = db::query!(
+            "SELECT id, title, artist, chosen_at FROM tracks
+             WHERE station_id = {id} AND category = {music} AND chosen_at > {since}"
+        );
+        let rows = rows.select_as::<Row>().await?.into_iter();
+        let mut heard: Vec<_> = rows
+            .map(|Row { id, title, artist, chosen_at }| Heard { track_id: id, title, artist, at: chosen_at })
+            .collect();
+        // A few minutes away at most.
+        let guests = self.guests.iter().map(|guest| guest.track_id);
+        for id in to_come.filter_map(|draw| draw.track_id).chain(guests) {
+            if let Some(track) = Track::find(id).await?.filter(|track| track.category == Category::Music) {
+                heard.push(Heard { track_id: id, title: track.title, artist: track.artist, at });
+            }
+        }
+        Ok(Some(Spacing { artist, title, at, heard }))
     }
 
     /// The program from the end of the item on air.
@@ -572,7 +623,8 @@ impl Planner {
         // Without a clock, or when nothing in it can play.
         if programme.is_none() || filler.is_none() {
             let music = candidates(station, Pool::Category(Category::Music), at).await?;
-            if let Some((draw, track)) = self.draw(course, Source::Library, 0, music, room).await? {
+            let spacing = self.spacing(station, &music, at, course.placed.iter().chain(&course.waiting)).await?;
+            if let Some((draw, track)) = self.draw(course, Source::Library, 0, music, room, spacing).await? {
                 return Ok(Some(Choice { track, turn: None, draw: Some(draw), guest: None, room: None, programme }));
             }
         }
@@ -750,9 +802,9 @@ impl Planner {
         let (long, short): (Vec<_>, Vec<_>) =
             fillers.into_iter().partition(|(_, filler)| filler.duration_ms >= room * 1000);
         let last_artist = self.progress.last_artist.as_deref();
-        let track = match self.pick(long, None, last_artist, None).await? {
+        let track = match self.pick(long, None, last_artist, None, None).await? {
             Some(track) => Some(track),
-            None => self.pick(short, None, last_artist, None).await?,
+            None => self.pick(short, None, last_artist, None, None).await?,
         };
         Ok(track.map(|(_, track)| Filler { track, room }))
     }
@@ -827,15 +879,19 @@ impl Planner {
             let in_order = interruption.mode == StepMode::Sequential;
             let is_random = interruption.mode == StepMode::Shuffle;
             let mut last = interruption.cursor.filter(|_| in_order).unwrap_or(-1);
+            let coming = self.drawn.iter();
+            let mut spacing = if is_random { self.spacing(station, &candidates, at, coming).await? } else { None };
             // Never the same file twice in a row of ads.
             while files.len() < interruption.count as usize {
                 let (after, last_artist) = ((!is_random).then_some(last), self.progress.last_artist.as_deref());
-                let Some((position, track)) = self.pick(candidates.clone(), after, last_artist, None).await? else {
-                    break;
-                };
+                let chosen = self.pick(candidates.clone(), after, last_artist, None, spacing.as_ref()).await?;
+                let Some((position, track)) = chosen else { break };
                 last = position;
                 candidates.retain(|(_, candidate)| candidate.track_id != track.id);
                 files.push((track.id, in_order.then_some(last)));
+                if let Some(spacing) = &mut spacing {
+                    spacing.heard.push(Heard { track_id: track.id, title: track.title, artist: track.artist, at });
+                }
             }
         }
         Ok(files)
@@ -956,7 +1012,10 @@ impl Planner {
                 let candidates = candidates(station, Pool::of(playlist_id, mode), at).await?;
                 let is_empty = candidates.is_empty();
                 let source = Source::Step { clock_id, playlist_id, mode };
-                if let Some((draw, track)) = self.draw(course, source, played, candidates, room).await? {
+                let coming = course.placed.iter().chain(&course.waiting);
+                let spacing =
+                    if source.is_random() { self.spacing(station, &candidates, at, coming).await? } else { None };
+                if let Some((draw, track)) = self.draw(course, source, played, candidates, room, spacing).await? {
                     let round = Round { programme: programme.clone(), step, played: played + 1 };
                     return Ok(Some((draw, track, Turn { playlist_id, round })));
                 }
@@ -979,6 +1038,7 @@ impl Planner {
         played: i64,
         mut candidates: Vec<(i64, Candidate)>,
         room: Option<i64>,
+        spacing: Option<Spacing>,
     ) -> laravel::Result<Option<(Draw, Track)>> {
         let fits = |track: &Track| room.is_none_or(|room| track.played_ms() <= room);
         if source.is_random() {
@@ -1002,7 +1062,9 @@ impl Planner {
                 track.chosen_at = track.chosen_at.max(passed_over).max(to_come);
             }
             let last_artist = course.progress.last_artist.as_deref();
-            let Some((_, track)) = self.pick(candidates, None, last_artist, room).await? else { return Ok(None) };
+            let Some((_, track)) = self.pick(candidates, None, last_artist, room, spacing.as_ref()).await? else {
+                return Ok(None);
+            };
             let draw = Draw { id: course.new_id(), source, place: track.id, track_id: Some(track.id) };
             course.placed.push(draw.clone());
             return Ok(Some((draw, track)));
@@ -1019,7 +1081,7 @@ impl Planner {
         let mut waiting = course.waiting.clone();
         let mut placed = Vec::new();
         loop {
-            let Some((position, track)) = self.pick(candidates.clone(), Some(cursor), None, None).await? else {
+            let Some((position, track)) = self.pick(candidates.clone(), Some(cursor), None, None, None).await? else {
                 return Ok(None);
             };
             cursor = position;
@@ -1054,6 +1116,7 @@ impl Planner {
         after: Option<i64>,
         last_artist: Option<&str>,
         room: Option<i64>,
+        spacing: Option<&Spacing>,
     ) -> laravel::Result<Option<(i64, Track)>> {
         candidates.retain(|(_, track)| !self.is_left_out(track.track_id));
         for _ in 0..MAX_MISSING {
@@ -1064,7 +1127,7 @@ impl Planner {
                 }
                 None => {
                     let tracks = candidates.iter().map(|(_, track)| track.clone()).collect();
-                    shuffle(tracks, last_artist, room, fastrand::u64(..))
+                    shuffle(tracks, last_artist, room, spacing, fastrand::u64(..))
                 }
             };
             let Some(id) = id else { return Ok(None) };
@@ -1213,6 +1276,7 @@ pub async fn candidates(station: &Station, pool: Pool, at: i64) -> laravel::Resu
     struct Row {
         id: i64,
         position: i64,
+        title: String,
         artist: Option<String>,
         chosen_at: Option<i64>,
         category: Category,
@@ -1224,7 +1288,7 @@ pub async fn candidates(station: &Station, pool: Pool, at: i64) -> laravel::Resu
     let query = match pool {
         Pool::Playlist(id) => {
             db::query!(
-                "SELECT tracks.id, position, artist, chosen_at, category, periods, duration_ms, points FROM tracks
+                "SELECT tracks.id, position, title, artist, chosen_at, category, periods, duration_ms, points FROM tracks
                  JOIN playlist_tracks ON track_id = tracks.id AND playlist_id = {id}
                  WHERE NOT missing AND error IS NULL ORDER BY position"
             )
@@ -1232,7 +1296,7 @@ pub async fn candidates(station: &Station, pool: Pool, at: i64) -> laravel::Resu
         Pool::Latest(id) => {
             // An episode comes out when its feed says so, and any other file when it arrives here.
             db::query!(
-                "SELECT tracks.id, 0 AS position, artist, chosen_at, category, periods, duration_ms, points FROM tracks
+                "SELECT tracks.id, 0 AS position, tracks.title, artist, chosen_at, category, periods, duration_ms, points FROM tracks
                  JOIN playlist_tracks ON playlist_tracks.track_id = tracks.id AND playlist_id = {id}
                  LEFT JOIN podcast_episodes ON podcast_episodes.track_id = tracks.id
                  WHERE NOT missing AND tracks.error IS NULL
@@ -1242,7 +1306,7 @@ pub async fn candidates(station: &Station, pool: Pool, at: i64) -> laravel::Resu
         Pool::Category(category) => {
             let id = station.id;
             db::query!(
-                "SELECT id, 0 AS position, artist, chosen_at, category, periods, duration_ms, points FROM tracks
+                "SELECT id, 0 AS position, title, artist, chosen_at, category, periods, duration_ms, points FROM tracks
                  WHERE station_id = {id} AND category = {category} AND NOT missing AND error IS NULL"
             )
         }
@@ -1252,7 +1316,9 @@ pub async fn candidates(station: &Station, pool: Pool, at: i64) -> laravel::Resu
     let allowed = rows.into_iter().filter(|row| !row.category.has_periods() || is_open(&row.periods, at));
     let candidate = |row: Row| Candidate {
         track_id: row.id,
+        title: row.title,
         artist: row.artist,
+        is_music: row.category == Category::Music,
         chosen_at: row.chosen_at,
         duration_ms: played_ms(&row.points, row.duration_ms),
     };
@@ -1907,6 +1973,89 @@ mod tests {
             list.insert(0, if on_air == tracks[0] { "a" } else { "b" }.into());
             assert!(list.windows(2).all(|pair| pair[0] != pair[1]), "{list:?}");
         }
+        Ok(())
+    }
+
+    /// Who made these, and how many minutes ago they went on air.
+    async fn heard(tracks: &[i64], artist: Option<&str>, ago: Option<i64>) -> laravel::Result<()> {
+        let chosen_at = ago.map(|minutes| now() - minutes * 60);
+        for id in tracks {
+            db::query!("UPDATE tracks SET artist = {artist}, chosen_at = {chosen_at} WHERE id = {id}").update().await?;
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn an_artist_stays_away_as_long_as_the_station_asks(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("artist-gap");
+        let tracks = music.tracks(&["elsewhere", "x1", "x2", "x3", "y", "z", "none 1", "none 2"]).await?;
+        heard(&tracks[..1], Some("X"), Some(10)).await?;
+        heard(&tracks[1..4], Some("x"), None).await?;
+        heard(&tracks[4..5], Some("Y"), Some(200)).await?;
+        heard(&tracks[5..6], Some("Z"), Some(200)).await?;
+        heard(&tracks[6..], None, Some(200)).await?;
+        let mut station = usual("Songs", &tracks[1..], Shuffle).await?;
+        update!(station { artist_gap: 60 }).await?;
+
+        // Those of X were never heard, but another one was ten minutes ago, out of this playlist.
+        let mut planner = Planner::new(station.id, music.0.clone());
+        let first = planner.go_on().await?.expect("a song").title;
+        let mut names = planner.names().await?;
+        assert_eq!(names[0], first);
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), AHEAD, "{names:?}");
+        assert!(names.iter().all(|name| !name.starts_with('x')), "{names:?}");
+
+        // What was drawn follows the new rule, except what someone chose.
+        let id = planner.id(1).await?;
+        assert_eq!(planner.change(Change::Replace { id, track_id: tracks[0] }, now()), Some(false));
+        update!(station { artist_gap: 0 }).await?;
+        planner.forget_planned();
+        let first = planner.next(None, false).await?.expect("a song").title;
+        assert_eq!(first, "elsewhere", "the others are drawn again after it");
+        assert!(planner.names().await?[1].starts_with('x'), "nobody heard them yet");
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn a_title_stays_away_until_there_is_nothing_else(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("title-gap");
+        let tracks = music.tracks(&["a", "b", "c", "d"]).await?;
+        for (index, minutes) in [70, 50, 40, 20].into_iter().enumerate() {
+            heard(&tracks[index..=index], None, Some(minutes)).await?;
+        }
+        let mut station = usual("Songs", &tracks, Shuffle).await?;
+        update!(station { title_gap: 60 }).await?;
+        let mut planner = Planner::new(station.id, music.0.clone());
+        planner.go_on().await?;
+        assert_eq!(planner.names().await?, ["a", "b", "c"], "then those heard longest ago, without a silence");
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn an_interruption_minds_the_gaps(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("interruption-gap");
+        let tracks = music.tracks(&["x1", "x2", "y", "elsewhere"]).await?;
+        heard(&tracks[..2], Some("X"), None).await?;
+        heard(&tracks[2..3], Some("Y"), Some(200)).await?;
+        heard(&tracks[3..], Some("X"), Some(10)).await?;
+        let mut station = usual("Songs", &tracks[3..], Sequential).await?;
+        update!(station { artist_gap: 60 }).await?;
+        let playlist_id = playlist("Hits", &tracks[..3]).await?;
+        let interruption = create!(Interruption {
+            station_id: station.id,
+            name: "Hits",
+            days: db::Json(vec![0]),
+            starts_at: 600,
+            playlist_id,
+            count: 2,
+        })
+        .await?;
+        let planner = Planner::new(station.id, music.0.clone());
+        let files = planner.files(&station, &interruption, now()).await?;
+        assert_eq!(files[0].0, tracks[2], "nobody heard Y for three hours");
+        assert_eq!(files.len(), 2, "then the gap gives way");
         Ok(())
     }
 
