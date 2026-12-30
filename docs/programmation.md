@@ -79,9 +79,26 @@ Exemple : 1 jingle, 2 titres récents, 1 classique, 1 jingle, 2 titres calmes.
 - Au début de chaque créneau, la clock part de l'étape 1. Après un redémarrage du serveur, elle reprend là où elle en était.
 - **Dans l'ordre** : la clock retient sa place dans la playlist d'un tour à l'autre et d'un jour à l'autre. Deux clocks qui jouent la même playlist avancent chacune de leur côté.
 - **Le plus récent** : l'étape repart à chaque fois du dernier fichier arrivé ; pour un podcast, du dernier épisode publié. Avec 2 titres, elle joue les deux derniers.
-- **Au hasard** : le titre passé il y a le plus longtemps a le plus de chances de sortir.
+- **Au hasard** : le titre est tiré parmi ceux passés il y a le plus longtemps, en respectant les [écarts](#écarts-entre-deux-passages) de la station.
 - Une étape sans fichier à diffuser est sautée. Si aucune n'en a, la musique de la bibliothèque passe au hasard.
 - La durée d'un tour, l'heure de chaque étape et les parts d'antenne sont des moyennes : elles dépendent des titres choisis.
+
+## Écarts entre deux passages
+
+Sans réglage, le hasard écarte les deux tiers de la playlist entendus le plus récemment et ne joue jamais deux fois de suite le même artiste. **Réglages** > **Diffusion** > **Rotation** permet d'imposer plus :
+
+| Réglage | Effet |
+|---|---|
+| Écart entre deux titres du même artiste | au moins tant de minutes, 24 h au plus |
+| Écart entre deux passages du même titre | au moins tant de minutes, 7 jours au plus |
+
+- 0 : pas d'écart imposé. C'est la valeur de départ.
+- L'écart va d'un départ à l'autre, dans toute la station : ce qui est passé dans une autre playlist ou dans une interruption compte, comme les titres déjà dans « À suivre ».
+- Seule la **musique** jouée **au hasard** suit ces écarts, sans clock ou dans une clock ou une interruption. Une playlist dans l'ordre, un jingle ou un titre choisi à la main passent à leur tour.
+- Le même titre du même artiste dans deux fichiers est un seul titre. Les majuscules ne comptent pas.
+- Un fichier sans artiste n'est jamais « le même artiste » qu'un autre.
+- S'il n'y a pas assez de musique, l'écart de l'artiste est raccourci d'abord, quart par quart, et celui du titre en dernier. Il n'y a jamais de silence.
+- Les réglages et la page de chaque clock préviennent quand une playlist est trop courte, avec le nombre de titres ou d'artistes qu'il faudrait. C'est une moyenne, d'après la durée d'un tour.
 
 ## Planning
 
@@ -155,7 +172,7 @@ L'écran **Antenne** montre les trois prochains titres de la clock, avec leur he
 | Retirer | le titre suivant de la même playlist prend la place |
 | Refaire la liste | tire de nouveaux titres au hasard et annule les choix faits à la main |
 
-- La liste suit les mêmes règles que l'antenne. Elle est recalculée à chaque titre et à chaque changement d'une playlist, d'une clock, du planning ou d'une interruption.
+- La liste suit les mêmes règles que l'antenne. Si les écarts de la station changent, les titres tirés au hasard le sont de nouveau, pas ceux choisis à la main. Elle est recalculée à chaque titre et à chaque changement d'une playlist, d'une clock, du planning ou d'une interruption.
 - Les heures bougent si quelqu'un passe un titre ou prend l'antenne. Pendant un direct, elles ne sont pas affichées.
 - Dans une playlist jouée dans l'ordre, un titre retiré ou remplacé revient au tour suivant.
 - Un titre choisi à la main garde sa place si une interruption ou un comblage passe avant lui. Il est oublié si une autre clock prend l'antenne avant son tour, si l'antenne est coupée ou si le serveur redémarre.
