@@ -17,6 +17,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import GeoBlocking from '#lib/components/GeoBlocking.svelte';
+	import StandbySound from '#lib/components/StandbySound.svelte';
 	import { countries } from '#lib/countries.ts';
 	import { at } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -266,6 +267,8 @@
 					{/snippet}
 				</Form>
 			</section>
+
+			<StandbySound />
 
 			<section class="card addresses">
 				<h2>Adresses</h2>

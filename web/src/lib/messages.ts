@@ -71,6 +71,8 @@ const exact: Record<string, string> = {
 	'Add the message that refused listeners will hear first.':
 		'Ajoute d’abord le message que les auditeurs bloqués entendront.',
 	'Expected an MP3 file.': 'Il faut un fichier MP3.',
+	'This sound is longer than 5 minutes.': 'Ce son dure plus de 5 minutes.',
+	'This file is not a sound Fadrcast can read.': 'Ce fichier n’est pas un son lisible.',
 	'Let every country in before removing the message.':
 		'Ouvre la radio à tous les pays avant de retirer le message.',
 	'This track is not to come any more.': 'Ce titre n’est plus dans la liste : elle vient de changer.',
