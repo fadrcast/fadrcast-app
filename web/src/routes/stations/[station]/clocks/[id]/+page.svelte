@@ -343,7 +343,6 @@
 						</ol>
 					{/if}
 					{#if wrong}<p class="error" role="alert">{wrong[1]}</p>{/if}
-					<Shortages list={short} />
 					{#if playlists.length}
 						<button
 							class="button add"
@@ -358,6 +357,7 @@
 							Une étape joue une playlist : <a href={own('/playlists')}>crées-en une</a> d’abord.
 						</p>
 					{/if}
+					<div class="short"><Shortages list={short} /></div>
 				</section>
 			</div>
 
@@ -419,6 +419,9 @@
 	aside {
 		position: sticky;
 		top: calc(var(--menu) + 1.2rem);
+	}
+	.short {
+		margin-top: 1.1rem;
 	}
 	.identity {
 		display: grid;

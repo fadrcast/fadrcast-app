@@ -7,7 +7,7 @@
 <!-- Always there: what appears in it is read aloud. -->
 <div role="status">
 	{#if list.length}
-		<p>Pas assez de musique pour ces écarts. Ils seront raccourcis quand il le faudra, sans silence.</p>
+		<p>Pas assez de musique pour les écarts de rotation : ils seront raccourcis si besoin, sans silence.</p>
 		<ul class="muted">
 			{#each list as line, index (index)}<li>{line}</li>{/each}
 		</ul>
@@ -24,7 +24,8 @@
 	}
 	ul {
 		margin: 0.4rem 0 0;
-		padding-left: 1.1rem;
+		padding: 0;
+		list-style: none;
 	}
 	li + li {
 		margin-top: 0.2rem;
