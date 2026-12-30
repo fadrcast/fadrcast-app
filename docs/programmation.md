@@ -178,8 +178,29 @@ L'écran **Antenne** montre les trois prochains titres de la clock, avec leur he
 - Un titre choisi à la main garde sa place si une interruption ou un comblage passe avant lui. Il est oublié si une autre clock prend l'antenne avant son tour, si l'antenne est coupée ou si le serveur redémarre.
 - Les fichiers d'une interruption sont choisis à son heure. La liste n'en donne que le nom.
 
+## Simulation
+
+**Planning** > **Simulation** déroule les prochaines 24 heures ou les 7 prochains jours : titres, heures, interruptions et comblages. Rien ne change à l'antenne ni dans « À suivre ».
+
+Le déroulé suit les règles de l'antenne et part d'où elle en est : titre en cours, tour de la clock, titres à venir. Les titres tirés au hasard seront souvent d'autres titres à l'antenne ; les heures des interruptions et l'ordre des clocks sont les mêmes.
+
+**À vérifier** signale :
+
+| Alerte | Cause |
+|---|---|
+| Une interruption n'a rien à diffuser | playlist vide, ou publicités et chroniques hors de leurs dates |
+| Une clock saute une étape | aucun fichier de sa playlist ne peut passer |
+| Une playlist est trop courte | écarts de rotation raccourcis, ou même titre deux fois en moins d'une heure |
+| Il manque un comblage | un titre commence moins de 2 minutes avant d'être coupé |
+| Aucun titre à diffuser | ni la clock ni la bibliothèque n'ont de musique |
+
+- **Seulement les titres coupés** montre ceux que l'heure pile interrompt. C'est normal quand il restait 2 minutes ou plus, voir [Comblages](#comblages).
+- Un jour demande quelques secondes, une semaine jusqu'à une minute. Sur un serveur lent, la simulation s'arrête avant la fin et dit où.
+- Une seule simulation tourne à la fois sur le serveur.
+- Elle ne prévoit ni les directs, ni les épisodes de podcast à venir, ni les titres passés à la main.
+
 ## Historique
 
-**Antenne** > **Tout l'historique** liste tout ce qui est passé, avec l'interruption d'origine. Filtrez par type et par dates, puis **Exporter en CSV** : c'est le relevé des passages à remettre à un annonceur.
+**Antenne** > **Tout l'historique** liste tout ce qui est passé, et pourquoi : la clock, l'étape, la playlist, depuis quand le titre n'avait pas été entendu, un écart raccourci faute de musique. Les titres passés avant cette fonction n'ont pas de raison. Filtrez par type et par dates, puis **Exporter en CSV** : c'est le relevé des passages à remettre à un annonceur.
 
 Les interruptions qui n'ont pas pu passer, à cause d'un direct ou faute de fichier, sont listées dessous. Celles manquées pendant un arrêt du serveur n'y sont pas.

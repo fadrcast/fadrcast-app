@@ -79,6 +79,7 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 | `GET /now` | antenne, morceau en cours, titres à venir (`upcoming`), clock, prochaine interruption, nombre d'auditeurs |
 | `GET /events` | la même chose à chaque changement (server-sent events) |
 | `GET /history` | morceaux passés, par pages ; filtres `from`, `to` (jours de la station, inclus), `kind`, `per_page` (500 au plus) |
+| `GET /simulation` | ce qui passerait à partir de maintenant, sans rien changer : `days`, 1 à 7. Éditeurs, 10 requêtes par minute ; 409 si une autre simulation tourne |
 | `GET /engine` | état du flux |
 | `POST /engine/skip` | passer au morceau suivant |
 | `PUT /upcoming/{id}` | remplacer un titre à venir : `{"track_id": 12}` |
@@ -124,6 +125,8 @@ Les adresses suivantes commencent par `/api/stations/{station}` :
 Le champ `cover` d'un fichier, d'une station ou du titre en cours est le nom d'une image : `/covers/{cover}.jpg` (800 pixels au plus) ou `/covers/{cover}-small.jpg` (160). Ces adresses sont publiques, comme `/stations/{station}/cover`, qui renvoie vers la pochette du titre en cours.
 
 Les catégories sont `music`, `jingle`, `podcast`, `ad` et `filler` (comblage, sans playlist). Dans l'historique, `kind` prend les mêmes valeurs, ou `live`.
+
+Le champ `reason` d'un passage dit pourquoi il a été choisi. `rule` vaut `shuffle`, `order`, `latest`, `hand` (choisi à la main), `interruption` ou `filler`. `clock`, `step` et `playlist` disent d'où il vient, `heard_at` son passage précédent, `eased` les écarts de rotation raccourcis (secondes restantes) et `room` les secondes libres avant l'heure pile, quand elles ont compté.
 
 Dans `GET /tracks`, `state` vaut `playable`, `missing` ou `error`, et pour les publicités et les chroniques `upcoming`, `current` ou `over`.
 
