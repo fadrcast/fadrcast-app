@@ -133,7 +133,7 @@
 		gap: 0.8rem;
 		padding: 0.9rem;
 		border: 1px solid var(--line);
-		border-radius: 8px;
+		border-radius: var(--radius);
 		justify-items: start;
 	}
 	.two {
@@ -153,7 +153,7 @@
 	legend {
 		margin-bottom: 0.3rem;
 		padding: 0;
-		font-weight: 550;
+		font-weight: 600;
 		font-size: 0.9rem;
 	}
 	.row .input {

@@ -139,14 +139,16 @@
 		margin: 0;
 		padding: 0.2rem;
 		border: 0;
-		border-radius: 12px;
+		border-radius: var(--radius);
 		background: var(--sunken);
 	}
 	.choice input {
 		position: absolute;
 		opacity: 0;
 	}
+	/* Holds its invisible input, which would otherwise make the page wider. */
 	.choice label {
+		position: relative;
 		flex: none;
 	}
 	.choice span {
@@ -154,14 +156,14 @@
 		align-items: center;
 		min-height: calc(var(--control) - 0.4rem);
 		padding: 0 0.75rem;
-		border-radius: 8px;
+		border-radius: var(--radius);
 		color: var(--ink-2);
 		cursor: pointer;
 	}
 	.choice input:checked + span {
 		background: var(--surface);
 		color: var(--ink);
-		font-weight: 550;
+		font-weight: 600;
 		box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
 	}
 	.choice input:focus-visible + span {

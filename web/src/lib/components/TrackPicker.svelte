@@ -108,7 +108,7 @@
 		gap: 0.5rem;
 		padding: 0.35rem;
 		border: 1px solid var(--line-strong);
-		border-radius: 8px;
+		border-radius: var(--radius);
 	}
 	.name {
 		display: grid;
@@ -122,7 +122,7 @@
 		white-space: nowrap;
 	}
 	strong {
-		font-weight: 550;
+		font-weight: 600;
 	}
 	.name small {
 		font-size: 0.87rem;

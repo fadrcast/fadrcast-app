@@ -175,7 +175,7 @@
 	li:not(.empty) {
 		display: flex;
 		align-items: center;
-		border-radius: 8px;
+		border-radius: var(--radius);
 	}
 	li:not(.empty):hover {
 		background: var(--sunken);
@@ -198,7 +198,7 @@
 		min-height: 3.1rem;
 		padding: 0.3rem 0.6rem 0.3rem 0.3rem;
 		border: 0;
-		border-radius: 8px;
+		border-radius: var(--radius);
 		background: none;
 		color: inherit;
 		font: inherit;

@@ -442,17 +442,17 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 18rem;
 		align-items: start;
-		gap: 1.1rem;
+		gap: var(--gap);
 	}
 	.main,
 	aside {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 1.1rem;
+		gap: var(--gap);
 	}
 	aside {
 		position: sticky;
-		top: 0;
+		top: calc(var(--menu) + 1.2rem);
 	}
 	.two {
 		display: grid;
@@ -489,7 +489,7 @@
 	legend {
 		margin-bottom: 0.3rem;
 		padding: 0;
-		font-weight: 550;
+		font-weight: 600;
 		font-size: 0.9rem;
 	}
 	.volume {
@@ -503,7 +503,7 @@
 	.next,
 	.alarm {
 		padding: 0.6rem 0.8rem;
-		border-radius: 8px;
+		border-radius: var(--radius);
 		overflow-wrap: anywhere;
 	}
 	.next {

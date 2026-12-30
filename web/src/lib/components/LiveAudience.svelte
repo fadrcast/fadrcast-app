@@ -131,7 +131,7 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
 		align-items: start;
-		gap: 1.1rem;
+		gap: var(--gap);
 	}
 	.time {
 		font-variant-numeric: tabular-nums;

@@ -389,18 +389,18 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 18rem;
 		align-items: start;
-		gap: 1.1rem;
+		gap: var(--gap);
 	}
 	.main,
 	aside {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 1.1rem;
+		gap: var(--gap);
 	}
 	/* In view beside a long list. */
 	aside {
 		position: sticky;
-		top: 0;
+		top: calc(var(--menu) + 1.2rem);
 	}
 	.identity {
 		display: grid;
@@ -416,7 +416,7 @@
 	legend {
 		margin-bottom: 0.3rem;
 		padding: 0;
-		font-weight: 550;
+		font-weight: 600;
 		font-size: 0.9rem;
 	}
 	.colours {
@@ -494,7 +494,7 @@
 	h3 {
 		margin: 1rem 0 0.5rem;
 		font-size: 0.9rem;
-		font-weight: 550;
+		font-weight: 600;
 	}
 	.shares {
 		display: grid;

@@ -72,9 +72,8 @@
 		<ul class="list">
 			{#each clocks as clock (clock.id)}
 				{const used = $derived(slotsOf(clock.id))}
-				<li class="card">
+				<li class="card" style:border-color={colour(clock.color)}>
 					<div class="head">
-						<span class="dot" style:background={colour(clock.color)}></span>
 						<h2>{clock.name}</h2>
 						{#if clock.id === usual}<span class="tag">Hors planning</span>{/if}
 						{#if used.length}<span class="tag">Au planning</span>{/if}
@@ -118,7 +117,7 @@
 			{/each}
 		</ul>
 	{:else if clocks}
-		<p class="card none">
+		<p class="empty">
 			Aucune clock. En attendant, toute la musique de la bibliothèque passe à l’antenne au hasard.
 			<br />Exemple : 1 jingle, 2 titres récents, 1 classique, puis on recommence.
 		</p>
@@ -150,18 +149,11 @@
 {/if}
 
 <style>
-	.list {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
-		gap: 0.9rem;
-	}
 	.card {
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
-	}
-	.none {
-		text-align: center;
+		border-top-width: 6px;
 	}
 	h2 {
 		margin: 0;

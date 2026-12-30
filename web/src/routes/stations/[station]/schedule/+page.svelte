@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
-	import type { ClockDetails, Slot, StationDetails } from '#lib/api.ts';
+	import type { ClockDetails, Report, Slot, StationDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import { colour, slotTime } from '#lib/clocks.ts';
 	import Days from '#lib/components/Days.svelte';
@@ -9,12 +9,10 @@
 	import Form from '#lib/components/Form.svelte';
 	import ScheduleTabs from '#lib/components/ScheduleTabs.svelte';
 	import Week from '#lib/components/Week.svelte';
+	import { shift, today } from '#lib/dates.ts';
 	import { DAY, DAYS, hour, minutes } from '#lib/format.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import { own } from '#lib/station.svelte.ts';
-
-	/** Under this many minutes, a slot has room for one line only. */
-	const SHORT = 80;
 
 	let slots = $state<Slot[]>([]);
 	let clocks = $state<ClockDetails[]>([]);
@@ -38,6 +36,22 @@
 		});
 	load();
 
+	/** Average number of people at each hour of each day, over four weeks. */
+	let audience = $state<(number | null)[][]>([]);
+	const timezone = $derived(station?.timezone);
+	$effect(() => {
+		if (!timezone) return;
+		const day = today(timezone);
+		get<Report>(own(`/statistics?from=${shift(day, -28)}&to=${shift(day, -1)}&unit=week`))
+			.then(({ week }) => (audience = week))
+			.catch(() => {});
+	});
+	const most = $derived(Math.max(0, ...audience.flat().map(Number)));
+	const curve = (day: number) =>
+		(audience[day] ?? [])
+			.map((people, index) => `${(index + 0.5) * 60},${98 - (Number(people) / most) * 96}`)
+			.join(' ');
+
 	const clockOf = (id: number | null) => clocks.find((clock) => clock.id === id);
 
 	type Block = { slot: Slot; from: number; to: number; continues: boolean };
@@ -59,7 +73,7 @@
 		// A click from the keyboard has no position.
 		if (event?.detail) {
 			const box = event.currentTarget.getBoundingClientRect();
-			start = Math.floor((((event.clientY - box.top) / box.height) * DAY) / 60) * 60;
+			start = Math.floor((((event.clientX - box.left) / box.width) * DAY) / 60) * 60;
 		}
 		form = {
 			id: null,
@@ -112,6 +126,7 @@
 				<p class="muted">
 					Heure de {station.timezone.replace('_', ' ')}. En dehors des créneaux&nbsp;:
 					{station.clock_id ? `« ${clockOf(station.clock_id)?.name} »` : 'toute la musique, au hasard'}.
+					{#if most}La courbe montre l’audience moyenne à chaque heure.{/if}
 				</p>
 			{/if}
 		</div>
@@ -133,19 +148,20 @@
 					aria-label="Ajouter un créneau le {DAYS[day]?.toLowerCase()}"
 					onclick={(event) => create(day, event)}
 				></button>
+				{@render audienceOf(day, 0, DAY)}
 				{#each week[day]! as { slot, from, to, continues } (`${slot.id}-${continues}`)}
 					{const clock = $derived(clockOf(slot.clock_id))}
 					<button
-						class={['slot', { short: to - from < SHORT }]}
-						style:top="{(from / DAY) * 100}%"
-						style:height="{((to - from) / DAY) * 100}%"
+						class="slot"
+						style:left="{(from / DAY) * 100}%"
+						style:width="{((to - from) / DAY) * 100}%"
 						style:--colour={colour(clock?.color ?? 1)}
 						onclick={() => edit(slot)}
 						title="{clock?.name}, {slotTime(slot)}"
 					>
-						<strong>{clock?.name}</strong>
-						<span>
-							{hour(slot.starts_at)}{#if to - from >= SHORT}&nbsp;– {hour(slot.ends_at % DAY)}{/if}
+						<span class="block">
+							<span class="what"><strong>{clock?.name}</strong> {hour(slot.starts_at)}</span>
+							{@render audienceOf(day, from, to)}
 						</span>
 					</button>
 				{/each}
@@ -153,6 +169,15 @@
 		</Week>
 	{/if}
 </div>
+
+<!-- The part of the curve between two times: over a clock, it is as dark as its name. -->
+{#snippet audienceOf(day: number, from: number, to: number)}
+	{#if most}
+		<svg viewBox="{from} 0 {to - from} 100" preserveAspectRatio="none" aria-hidden="true">
+			<polyline points={curve(day)} />
+		</svg>
+	{/if}
+{/snippet}
 
 {#if form}
 	<Dialog title={form.id ? 'Modifier le créneau' : 'Nouveau créneau'} onclose={() => (form = null)}>
@@ -210,42 +235,66 @@
 		background: none;
 		cursor: copy;
 	}
+	/* The gap between two slots is in them: the curve goes from one to the other without a jump. */
 	.slot {
 		position: absolute;
-		inset-inline: 2px;
-		display: flex;
-		flex-direction: column;
-		min-height: 1.35rem;
-		padding: 0.2rem 0.45rem;
-		border: 1px solid color-mix(in oklab, var(--colour) 65%, var(--surface));
-		border-radius: 6px;
-		background: color-mix(in oklab, var(--colour) 20%, var(--surface));
+		inset-block: 0.4rem;
+		padding: 0 1px;
+		border: 0;
+		background: none;
+		color: var(--clock-ink);
 		text-align: left;
-		font-size: 0.8rem;
-		line-height: 1.25;
-		overflow: hidden;
 		cursor: pointer;
 	}
-	.slot :is(strong, span) {
+	.block {
+		position: relative;
+		display: block;
+		height: 100%;
+		border-radius: var(--radius);
+		background: var(--colour);
+		/* Not `hidden`: the name would no longer follow the scroll. */
+		overflow: clip;
+	}
+	.slot:hover .block {
+		background: color-mix(in oklab, var(--colour) 82%, white);
+	}
+	.what {
+		/* In view for as long as its slot is. */
+		position: sticky;
+		left: calc(var(--names) + 0.5rem);
+		display: inline-block;
+		max-width: calc(100% - 1rem);
+		margin: 0.35rem 0.5rem;
 		overflow: hidden;
+		font-size: 0.87rem;
+		font-stretch: 90%;
+		line-height: 1.3;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
 	}
-	.slot.short {
-		flex-direction: row;
-		align-items: center;
-		gap: 0.4rem;
-		padding-block: 0;
-		line-height: 1;
+	.what strong {
+		margin-right: 0.3rem;
+		font-size: 1rem;
+		font-weight: 650;
 	}
-	.slot.short span {
-		flex: none;
+	svg {
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		width: 100%;
+		height: 2rem;
+		pointer-events: none;
 	}
-	.slot.short strong {
-		flex: 0 1 auto;
+	.free ~ svg {
+		bottom: 0.4rem;
 	}
-	.slot:hover {
-		background: color-mix(in oklab, var(--colour) 32%, var(--surface));
+	polyline {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linejoin: round;
+		vector-effect: non-scaling-stroke;
 	}
 	.times {
 		display: grid;

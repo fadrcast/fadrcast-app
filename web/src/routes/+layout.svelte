@@ -3,54 +3,52 @@
 	import '../app.css';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import CalendarDays from '@lucide/svelte/icons/calendar-days';
-	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import CircleUser from '@lucide/svelte/icons/circle-user';
-	import Clock from '@lucide/svelte/icons/clock-3';
-	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import ListMusic from '@lucide/svelte/icons/list-music';
-	import Music from '@lucide/svelte/icons/music';
-	import Podcast from '@lucide/svelte/icons/podcast';
-	import RadioTower from '@lucide/svelte/icons/radio-tower';
-	import Server from '@lucide/svelte/icons/server';
-	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
-	import Users from '@lucide/svelte/icons/users';
+	import Play from '@lucide/svelte/icons/play';
+	import Square from '@lucide/svelte/icons/square';
 	import type { Session } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
+	import Cover from '#lib/components/Cover.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Player from '#lib/components/Player.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
+	import { listening } from '#lib/listening.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { session, signedIn } from '#lib/session.svelte.ts';
 	import { current, own } from '#lib/station.svelte.ts';
 	import { dismiss, toasts } from '#lib/toast.svelte.ts';
-	import { untrack, type Component } from 'svelte';
+	import { untrack } from 'svelte';
 
 	let { children } = $props();
 	let unreachable = $state('');
 
 	/** `main`: it has its place in the bar at the bottom of a phone. The others are behind « Plus ». */
 	const pages = [
-		{ href: '', name: 'Antenne', Icon: RadioTower, main: true },
-		{ href: '/library', name: 'Bibliothèque', Icon: Music, main: true },
-		{ href: '/podcasts', name: 'Podcasts', Icon: Podcast },
-		{ href: '/playlists', name: 'Playlists', Icon: ListMusic },
-		{ href: '/clocks', name: 'Clocks', Icon: Clock },
-		{ href: '/schedule', name: 'Planning', Icon: CalendarDays, main: true },
-		{ href: '/statistics', name: 'Statistiques', Icon: ChartColumn, main: true },
-		{ href: '/settings', name: 'Réglages', Icon: SlidersHorizontal, managed: true }
+		{ href: '', name: 'Antenne', main: true },
+		{ href: '/schedule', name: 'Planning', main: true },
+		{ href: '/clocks', name: 'Clocks' },
+		{ href: '/playlists', name: 'Playlists' },
+		{ href: '/library', name: 'Bibliothèque', main: true },
+		{ href: '/podcasts', name: 'Podcasts' },
+		{ href: '/statistics', name: 'Statistiques', main: true },
+		{ href: '/settings', name: 'Réglages', managed: true }
 	];
 	const mine = $derived(pages.filter((entry) => current.managed || !entry.managed));
 
 	const everywhere = [
-		{ href: '/teams', name: 'Équipes et stations', Icon: Users },
-		{ href: '/server', name: 'Serveur', Icon: Server, server: true },
-		{ href: '/account', name: 'Mon compte', Icon: CircleUser }
+		{ href: '/teams', name: 'Équipes et stations' },
+		{ href: '/server', name: 'Serveur', server: true },
+		{ href: '/account', name: 'Mon compte' }
 	];
 	const around = $derived(everywhere.filter((entry) => session.user?.is_admin || !entry.server));
 
+	let account = $state<HTMLElement>();
 	let more = $state(false);
-	afterNavigate(() => (more = false));
+	afterNavigate(() => {
+		more = false;
+		account?.hidePopover();
+	});
 
 	async function load() {
 		unreachable = '';
@@ -75,6 +73,9 @@
 	/** The page that is open is behind « Plus ». */
 	const elsewhere = $derived(!mine.some((entry) => entry.main && here(entry.href)));
 
+	const running = $derived(live.now?.engine.state === 'running');
+	const hearing = $derived(listening.playing && !listening.track);
+
 	/** Same page, another station. */
 	const change = (id: string) => goto(`/stations/${id}${section}`);
 </script>
@@ -90,47 +91,94 @@
 	<Welcome />
 {:else if session.user}
 	<a class="skip" href="#content">Aller au contenu</a>
-	<div class="app">
-		<nav class="side" aria-label="Principale">
-			<a class="brand" href="/">
-				<img src="/favicon.svg" alt="" width="28" height="28" /> <span translate="no">Fadrcast</span>
-			</a>
-			{#if current.station}
-				{@render stations()}
-				<ul>
-					{#each mine as { href, name, Icon } (href)}{@render entry(own(href), name, Icon, here(href))}{/each}
-				</ul>
-			{/if}
-			<ul class="around">
-				{#each around as { href, name, Icon } (href)}
-					{@render entry(href, name, Icon, page.url.pathname === href)}
-				{/each}
+	<header class="menu">
+		<a class="brand" href="/" translate="no">Fadrcast</a>
+		{#if current.station}
+			<label class="station">
+				<Cover cover={null} />
+				<select
+					aria-label="Station"
+					value={String(current.station.id)}
+					onchange={(event) => change(event.currentTarget.value)}
+				>
+					{#each session.teams.filter((team) => team.stations.length) as team (team.id)}
+						<optgroup label={team.name}>
+							{#each team.stations as { id, name } (id)}<option value={String(id)}>{name}</option>{/each}
+						</optgroup>
+					{/each}
+				</select>
+				<ChevronDown aria-hidden="true" />
+			</label>
+		{/if}
+		<nav class="pages" aria-label="Principale">
+			<ul>
+				{#if current.station}
+					{#each mine as { href, name } (href)}{@render entry(own(href), name, here(href))}{/each}
+				{:else}
+					{#each around as { href, name } (href)}{@render entry(
+							href,
+							name,
+							page.url.pathname === href
+						)}{/each}
+				{/if}
 			</ul>
 		</nav>
-		{#if current.station}<div class="top">{@render stations()}</div>{/if}
-		<main id="content" tabindex="-1">
-			{#if live.stale}
-				<p class="stale" role="status">
-					Connexion au serveur perdue. Les informations affichées peuvent être périmées.
-				</p>
-			{/if}
-			{@render children()}
-		</main>
-		{#if current.station}<div class="bar"><Player /></div>{/if}
+		{#if current.station}
+			<button
+				class="button listen"
+				disabled={!running && !hearing}
+				onclick={() => (hearing ? listening.stop() : listening.station())}
+			>
+				{#if hearing}<Square aria-hidden="true" /> Arrêter{:else}<Play aria-hidden="true" /> Écouter{/if}
+			</button>
+			<button
+				class="button button--quiet button--icon who"
+				popovertarget="account"
+				aria-label="Compte et stations"
+				title="Compte et stations"
+			>
+				<CircleUser aria-hidden="true" />
+			</button>
+			<div class="account" id="account" popover bind:this={account}>
+				<ul>
+					{#each around as { href, name } (href)}{@render entry(
+							href,
+							name,
+							page.url.pathname === href
+						)}{/each}
+				</ul>
+			</div>
+		{/if}
+	</header>
+	<main id="content" tabindex="-1">
+		{#if live.stale}
+			<p class="stale" role="status">
+				Connexion au serveur perdue. Les informations affichées peuvent être périmées.
+			</p>
+		{/if}
+		{@render children()}
+	</main>
+	<div class="bottom">
+		{#if current.station && (listening.playing || listening.track)}<Player />{/if}
 		<nav class="tabbar" aria-label="Principale">
 			<ul>
 				{#if current.station}
-					{#each mine.filter((entry) => entry.main) as { href, name, Icon } (href)}
-						{@render entry(own(href), name, Icon, here(href))}
+					{#each mine.filter((entry) => entry.main) as { href, name } (href)}
+						{@render entry(own(href), name, here(href))}
 					{/each}
 					<li>
-						<button class={{ on: elsewhere }} aria-haspopup="dialog" onclick={() => (more = true)}>
-							<Ellipsis aria-hidden="true" /><span>Plus</span>
+						<button
+							data-name="Plus"
+							class={{ on: elsewhere }}
+							aria-haspopup="dialog"
+							onclick={() => (more = true)}
+						>
+							Plus
 						</button>
 					</li>
 				{:else}
-					{#each around as { href, name, Icon } (href)}
-						{@render entry(href, name, Icon, page.url.pathname === href)}
+					{#each around as { href, name } (href)}
+						{@render entry(href, name, page.url.pathname === href)}
 					{/each}
 				{/if}
 			</ul>
@@ -139,38 +187,21 @@
 	{#if more}
 		<Dialog title="Plus" onclose={() => (more = false)}>
 			<ul class="more">
-				{#each mine.filter((entry) => !entry.main) as { href, name, Icon } (href)}
-					{@render entry(own(href), name, Icon, here(href))}
+				{#each mine.filter((entry) => !entry.main) as { href, name } (href)}
+					{@render entry(own(href), name, here(href))}
 				{/each}
 			</ul>
 			<ul class="more">
-				{#each around as { href, name, Icon } (href)}
-					{@render entry(href, name, Icon, page.url.pathname === href)}
+				{#each around as { href, name } (href)}
+					{@render entry(href, name, page.url.pathname === href)}
 				{/each}
 			</ul>
 		</Dialog>
 	{/if}
 {/if}
 
-{#snippet entry(href: string, name: string, Icon: Component<{ 'aria-hidden': 'true' }>, open: boolean)}
-	<li>
-		<a {href} aria-current={open ? 'page' : undefined}><Icon aria-hidden="true" /><span>{name}</span></a>
-	</li>
-{/snippet}
-
-{#snippet stations()}
-	<select
-		class="input"
-		aria-label="Station"
-		value={String(current.station?.id)}
-		onchange={(event) => change(event.currentTarget.value)}
-	>
-		{#each session.teams.filter((team) => team.stations.length) as team (team.id)}
-			<optgroup label={team.name}>
-				{#each team.stations as { id, name } (id)}<option value={String(id)}>{name}</option>{/each}
-			</optgroup>
-		{/each}
-	</select>
+{#snippet entry(href: string, name: string, open: boolean)}
+	<li><a {href} data-name={name} aria-current={open ? 'page' : undefined}>{name}</a></li>
 {/snippet}
 
 <div class="toasts" aria-live="polite">
@@ -180,46 +211,75 @@
 </div>
 
 <style>
-	.app {
-		display: grid;
-		grid-template: 1fr auto / 14rem 1fr;
-		height: 100dvh;
-	}
 	.skip {
 		position: absolute;
 		z-index: 20;
 		top: 0.5rem;
 		left: 0.5rem;
 		padding: 0.5rem 0.9rem;
-		border-radius: 8px;
+		border-radius: var(--radius);
 		background: var(--ink);
 		color: var(--page);
 	}
 	.skip:not(:focus) {
 		clip-path: inset(50%);
 	}
-	/* Everything in the column starts at the same distance from the edge: logo, icons, names. */
-	.side {
-		display: flex;
-		flex-direction: column;
-		gap: 1.1rem;
-		padding: 1.1rem 0.75rem 0.75rem;
-		border-right: 1px solid var(--line);
-		overflow-y: auto;
-	}
-	.top,
-	.tabbar {
-		display: none;
-	}
-	.brand {
+	.menu {
+		position: sticky;
+		z-index: 5;
+		top: 0;
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-		padding-inline: 0.45rem;
-		font-size: 1.1rem;
-		font-weight: 650;
-		letter-spacing: -0.01em;
+		gap: 0.6rem 1.4rem;
+		min-height: var(--menu);
+		padding-inline: var(--gutter);
+		background: var(--page);
+	}
+	.brand {
+		font-size: 1.35rem;
+		font-weight: 800;
+		font-stretch: 118%;
+		letter-spacing: -0.02em;
 		text-decoration: none;
+	}
+	/* The whole of it opens the list. */
+	.station {
+		position: relative;
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		height: var(--control);
+		border-radius: var(--radius);
+		background: var(--sunken);
+	}
+	.station > :global(:is(img, span)) {
+		position: absolute;
+		left: 0.3rem;
+		width: calc(var(--control) - 0.6rem);
+		border-radius: 3px;
+		pointer-events: none;
+	}
+	.station > :global(.lucide) {
+		position: absolute;
+		right: 0.55rem;
+		pointer-events: none;
+	}
+	.station select {
+		width: 100%;
+		max-width: 16rem;
+		height: 100%;
+		padding: 0 2.1rem 0 calc(var(--control) + 0.25rem);
+		border: 0;
+		border-radius: inherit;
+		background: none;
+		font-weight: 600;
+		text-overflow: ellipsis;
+		appearance: none;
+		cursor: pointer;
+	}
+	/* The list itself is drawn by the browser, on the colours of the field. */
+	.station :is(option, optgroup) {
+		background: var(--surface);
 	}
 	ul {
 		display: grid;
@@ -228,12 +288,11 @@
 	li :is(a, button) {
 		display: flex;
 		align-items: center;
-		gap: 0.7rem;
 		width: 100%;
 		min-height: var(--control);
 		padding: 0.3rem 0.65rem;
 		border: 0;
-		border-radius: 8px;
+		border-radius: var(--radius);
 		background: none;
 		color: var(--ink-2);
 		line-height: 1.3;
@@ -248,13 +307,72 @@
 	li .on {
 		background: var(--accent-wash);
 		color: var(--ink);
-		font-weight: 600;
+		font-weight: 700;
 	}
-	li :is(a[aria-current], .on) :global(.lucide) {
-		color: var(--accent);
+	.pages {
+		margin-left: auto;
 	}
-	.around {
-		margin-top: auto;
+	.pages ul {
+		display: flex;
+		gap: clamp(0.75rem, 1.5vw, 1.35rem);
+	}
+	.pages a {
+		height: var(--menu);
+		padding: 0;
+		border-radius: 0;
+		font-stretch: 92%;
+		white-space: nowrap;
+	}
+	/* As wide as in bold, so that the others stay where they are. */
+	:is(.pages, .tabbar) :is(a, button) {
+		flex-direction: column;
+		justify-content: center;
+		align-items: stretch;
+		text-align: center;
+	}
+	:is(.pages, .tabbar) :is(a, button)::after {
+		content: attr(data-name) / '';
+		height: 0;
+		overflow: hidden;
+		font-weight: 700;
+		visibility: hidden;
+	}
+	.pages a:hover {
+		background: none;
+	}
+	.pages a[aria-current] {
+		background: none;
+		box-shadow: inset 0 -4px var(--accent);
+	}
+	/* As wide with either word. */
+	.listen {
+		min-width: 7.2rem;
+		border-color: var(--ink);
+	}
+	.listen :global(.lucide) {
+		fill: currentColor;
+	}
+	/* The drawing, not the square around it, is on the edge of the page. */
+	.who {
+		margin-inline: -0.9rem calc((1.15rem - var(--control)) / 2);
+	}
+	.account {
+		position: fixed;
+		inset: calc(var(--menu) - 0.4rem) max(2.5rem, (100vw - 90rem) / 2) auto auto;
+		margin: 0;
+		padding: 0.4rem;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--ink);
+		box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+	}
+	.account ul {
+		min-width: 12rem;
+	}
+	/* The words, not the room around them, are level with the title. */
+	.more {
+		margin-inline: -0.65rem;
 	}
 	.more + .more {
 		margin-top: 0.6rem;
@@ -262,22 +380,23 @@
 		border-top: 1px solid var(--line);
 	}
 	main {
-		overflow-y: auto;
-		padding: 1.5rem clamp(1rem, 3vw, 2.2rem) 2.5rem;
+		min-height: calc(100dvh - var(--menu));
 	}
 	main:focus {
 		outline: none;
 	}
-	.bar {
-		grid-column: 1 / -1;
-		min-width: 0;
-	}
 	.stale {
-		margin-bottom: 1rem;
-		padding: 0.6rem 0.9rem;
-		border-radius: 8px;
+		padding: 0.6rem var(--gutter);
 		background: var(--critical-wash);
 		color: var(--critical);
+	}
+	.bottom {
+		position: sticky;
+		z-index: 5;
+		bottom: 0;
+	}
+	.tabbar {
+		display: none;
 	}
 	.toasts {
 		position: fixed;
@@ -291,7 +410,7 @@
 		max-width: 26rem;
 		padding: 0.6rem 0.95rem;
 		border: 0;
-		border-radius: 8px;
+		border-radius: var(--radius);
 		background: var(--ink);
 		color: var(--page);
 		text-align: left;
@@ -301,48 +420,79 @@
 		background: var(--critical);
 		color: var(--critical-ink);
 	}
+	/* No room for everything on a line: the pages have theirs. */
+	@media (min-width: 48.01rem) and (max-width: 78rem) {
+		:global(:root) {
+			--menu: 6.2rem;
+		}
+		.menu {
+			flex-wrap: wrap;
+			align-content: space-between;
+			padding-top: 0.6rem;
+		}
+		.pages {
+			order: 1;
+			width: 100%;
+			margin: 0;
+		}
+		.pages ul {
+			gap: 1.35rem;
+		}
+		.pages a {
+			height: 2.6rem;
+		}
+		.menu > :is(.listen, .station:last-of-type + .who) {
+			margin-left: auto;
+		}
+		.account {
+			top: 3.2rem;
+		}
+	}
 	@media (max-width: 48rem) {
-		.app {
-			grid-template: auto 1fr auto auto / minmax(0, 1fr);
+		.menu {
+			gap: 0.7rem;
 		}
-		.side {
+		.station {
+			flex: 1;
+		}
+		.station select {
+			max-width: none;
+		}
+		.menu > .station ~ .pages,
+		.brand:has(+ .station),
+		.pages,
+		.who {
 			display: none;
-		}
-		.top {
-			display: block;
-			grid-row: 1;
-			padding: 0.6rem 1rem;
-			border-bottom: 1px solid var(--line);
-		}
-		main {
-			grid-row: 2;
-			padding: 1.1rem 1rem 1.6rem;
-		}
-		.bar {
-			grid-row: 3;
 		}
 		.tabbar {
 			display: block;
-			grid-row: 4;
-			padding: 0.3rem 0.4rem calc(0.3rem + env(safe-area-inset-bottom));
+			padding-bottom: env(safe-area-inset-bottom);
 			border-top: 1px solid var(--line);
-			background: var(--surface);
+			background: var(--page);
 		}
 		.tabbar ul {
-			grid-auto-columns: minmax(0, 1fr);
-			grid-auto-flow: column;
+			display: flex;
+			gap: 0;
+		}
+		/* As much room around each word, whatever its length. */
+		.tabbar li {
+			flex: auto;
 		}
 		.tabbar li :is(a, button) {
-			flex-direction: column;
 			justify-content: center;
-			gap: 0.2rem;
-			min-height: 3rem;
-			padding: 0.3rem 0;
-			font-size: 0.72rem;
-			letter-spacing: -0.01em;
+			min-height: 3.5rem;
+			padding: 0;
+			border-radius: 0;
+			font-size: 0.87rem;
+			font-stretch: 78%;
+			text-align: center;
+		}
+		.tabbar li :is(a[aria-current], .on) {
+			background: none;
+			box-shadow: inset 0 4px var(--accent);
 		}
 		.toasts {
-			inset: auto 1rem calc(9rem + env(safe-area-inset-bottom)) 1rem;
+			inset: auto 1rem calc(8.6rem + env(safe-area-inset-bottom)) 1rem;
 		}
 	}
 </style>

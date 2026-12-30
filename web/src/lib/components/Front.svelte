@@ -8,8 +8,8 @@
 <svelte:head><title>{title} · Fadrcast</title></svelte:head>
 
 <main>
+	<p translate="no">Fadrcast</p>
 	<div class="card">
-		<img src="/favicon.svg" alt="" width="44" height="44" />
 		<h1>{title}</h1>
 		{@render children()}
 	</div>
@@ -18,15 +18,28 @@
 <style>
 	main {
 		display: grid;
-		place-items: center;
+		gap: 1.4rem;
+		align-content: center;
+		justify-content: center;
+		grid-template-columns: min(26rem, 100%);
 		min-height: 100dvh;
 		padding: 1rem;
+		background: var(--air);
+	}
+	p {
+		color: var(--air-ink);
+		font-size: 2.4rem;
+		font-weight: 800;
+		font-stretch: 118%;
+		line-height: 1;
+		letter-spacing: -0.03em;
 	}
 	.card {
 		display: grid;
 		gap: 0.9rem;
-		width: min(26rem, 100%);
 		padding: 1.8rem;
+		border-radius: var(--radius);
+		background: var(--page);
 	}
 	/* The only button of the page is as wide as its fields. */
 	.card :global(.foot > .button) {

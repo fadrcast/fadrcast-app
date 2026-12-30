@@ -124,21 +124,12 @@
 {/if}
 
 <style>
-	.list {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
-		gap: 0.9rem;
-	}
 	a {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: start;
 		gap: 0.9rem;
-		height: 100%;
 		text-decoration: none;
-	}
-	a:hover {
-		border-color: var(--line-strong);
 	}
 	a:hover h2 {
 		text-decoration: underline;
@@ -154,7 +145,7 @@
 	section {
 		padding: 0.9rem;
 		border: 1px solid var(--line);
-		border-radius: 8px;
+		border-radius: var(--radius);
 	}
 	section ul {
 		display: grid;

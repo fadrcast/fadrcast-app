@@ -37,7 +37,7 @@ ssh -L 8080:127.0.0.1:8080 -L 8000:127.0.0.1:8000 vous@votre-serveur
 
 1. Dans **Bibliothèque**, cliquez sur **Ajouter des fichiers**. Vous pouvez aussi copier vos morceaux dans le dossier de la station, créé dans `media` et indiqué dans **Réglages**, onglet **Diffusion**, puis cliquer sur **Analyser le dossier**.
 2. Dans **Antenne**, cliquez sur **Mettre à l'antenne**.
-3. Cliquez sur **Écouter**, en bas de l'écran. Pour un autre lecteur, l'adresse du flux est dans **Réglages**, onglet **Diffusion**.
+3. Cliquez sur **Écouter**, en haut de l'écran. Pour un autre lecteur, l'adresse du flux est dans **Réglages**, onglet **Diffusion**.
 
 Sans clock ni planning, Fadrcast joue toute la musique au hasard. La suite est dans [Programmer l'antenne](programmation.md).
 

@@ -3,14 +3,20 @@
 	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import X from '@lucide/svelte/icons/x';
-	import type { Upcoming } from '#lib/api.ts';
+	import type { Now, Upcoming } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { at, kind, named } from '#lib/format.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import TrackList from './TrackList.svelte';
 
-	let { upcoming, timezone, live }: { upcoming: Upcoming[]; timezone: string; live: boolean } = $props();
+	let { now, running, live }: { now: Now; running: boolean; live: boolean } = $props();
+	const upcoming = $derived(now.upcoming);
+	const timezone = $derived(now.station.timezone);
+	/** The next interruption, when it comes after all of these. */
+	const later = $derived(
+		now.interruption && !upcoming.some((item) => item.kind === 'interruption') ? now.interruption : null
+	);
 
 	let replacing = $state<Upcoming>();
 	let busy = $state(false);
@@ -22,6 +28,7 @@
 		busy = false;
 	}
 
+	const when = (unix: number) => at(unix, timezone, unix - now.time > 43_200 ? { weekday: 'short' } : {});
 	const what = (item: Upcoming) =>
 		item.kind === 'interruption' ? 'Interruption' : item.kind === 'clock' ? 'Clock' : kind(item.kind);
 </script>
@@ -29,13 +36,13 @@
 <section class="card">
 	<div class="page-head">
 		<h2>À suivre</h2>
-		{#if upcoming.some((item) => item.id !== null)}
-			<button class="button" disabled={busy} onclick={() => change('DELETE')}>
+		{#if running && upcoming.some((item) => item.id !== null)}
+			<button class="button button--quiet" disabled={busy} onclick={() => change('DELETE')}>
 				<RefreshCw aria-hidden="true" /> Refaire la liste
 			</button>
 		{/if}
 	</div>
-	{#if upcoming.length}
+	{#if running && upcoming.length}
 		<p class="muted note">
 			{live
 				? 'Après le direct. Les interruptions prévues pendant le direct ne passent pas.'
@@ -77,10 +84,19 @@
 					{/if}
 				</li>
 			{/each}
+			{#if later}
+				<li>
+					<time class="muted">{when(later.at)}</time>
+					<span class="grow">
+						<span class="title">{later.name}</span><span class="tag">Interruption</span>
+					</span>
+				</li>
+			{/if}
 		</ol>
 	{:else}
 		<p class="empty">La suite s’affiche dès qu’un titre est à l’antenne.</p>
 	{/if}
+	<a class="heard" href={own('/history')}>Voir les titres déjà passés</a>
 </section>
 
 {#if replacing}
@@ -119,6 +135,10 @@
 	small {
 		display: block;
 		font-size: 0.87rem;
+	}
+	.heard {
+		display: inline-block;
+		margin-top: 0.9rem;
 	}
 	.empty {
 		padding: 1rem 0;

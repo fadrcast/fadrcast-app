@@ -713,13 +713,14 @@
 		align-items: center;
 		gap: 0.6rem;
 	}
-	/* As wide as the card under it, and what it holds is level with what the card holds. */
+	/* What it holds is level with the list under it. */
 	.selection {
-		--inside: calc(1.2rem + 1px);
+		--inside: 0.7rem;
+		margin-inline: calc(-1 * var(--inside));
 		grid-template-columns: minmax(0, 1fr) 11rem 11rem auto;
 		margin-block: -0.35rem;
 		padding: 0.35rem calc(var(--inside) - (var(--control) - 1.15rem) / 2) 0.35rem var(--inside);
-		border-radius: 12px;
+		border-radius: var(--radius);
 		background: var(--accent-wash);
 	}
 	/* At the end of the line, whatever comes before. */
@@ -729,7 +730,7 @@
 		display: flex;
 	}
 	.many {
-		font-weight: 550;
+		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
 	.tick {
@@ -782,7 +783,6 @@
 		}
 		/* On one line, so that the list stays where it is. */
 		.selection {
-			--inside: calc(1rem + 1px);
 			grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
 			gap: 0.4rem;
 		}

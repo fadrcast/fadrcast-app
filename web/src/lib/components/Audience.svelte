@@ -344,6 +344,10 @@
 	.hint {
 		display: block;
 	}
+	/* What it says is about the figures. */
+	dl + .note {
+		margin-top: -1.4rem;
+	}
 	.note {
 		font-size: 0.87rem;
 	}
@@ -355,7 +359,7 @@
 	.two {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
-		gap: 1.1rem;
+		gap: var(--gap);
 	}
 	.heat {
 		width: 100%;

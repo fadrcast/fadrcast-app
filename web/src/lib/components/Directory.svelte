@@ -92,7 +92,7 @@
 	legend {
 		margin-bottom: 0.3rem;
 		padding: 0;
-		font-weight: 550;
+		font-weight: 600;
 		font-size: 0.9rem;
 	}
 	.note {

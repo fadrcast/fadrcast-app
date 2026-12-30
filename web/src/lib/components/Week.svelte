@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { DAY, DAYS, hour, localTime } from '#lib/format.ts';
+	import { DAY, DAYS, localTime } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 
 	let {
@@ -16,95 +16,106 @@
 	const here = $derived(localTime(live.time, timezone));
 
 	let scroller = $state<HTMLElement>();
-	/** On a phone, the week is wider than the screen: open it on today. */
-	const today = $derived(here.day);
+	/** On a phone, a day is wider than the screen: open it on this hour. */
+	const hour = $derived(Math.floor(here.minute / 60));
 	$effect(() => {
-		if (!scroller) return;
-		const column = scroller.querySelectorAll<HTMLElement>('.day')[today];
-		const hours = scroller.querySelector<HTMLElement>('.hours');
-		if (column && hours) scroller.scrollLeft = column.offsetLeft - hours.offsetLeft - hours.offsetWidth - 8;
+		const lane = scroller?.querySelector<HTMLElement>('.lane');
+		if (scroller && lane) scroller.scrollLeft = (Math.max(0, hour - 1) / 24) * lane.offsetWidth;
 	});
 </script>
 
 <div class="scroll" bind:this={scroller}>
 	<div class="week">
+		<div class="corner"></div>
 		<div class="hours" aria-hidden="true">
-			{#each { length: 8 }, index}<span style:top="{(index / 8) * 100}%">{hour(index * 180)}</span>{/each}
+			{#each { length: 9 }, index}<span style:left="{(index / 8) * 100}%">{index * 3} h</span>{/each}
 		</div>
 		{#each DAYS as name, day (day)}
-			<div class={['day', { today: today === day }]}>
-				<h2>{name}</h2>
-				<div class="lane">
-					{@render content(day)}
-					{#if today === day}<div class="now" style:top="{(here.minute / DAY) * 100}%"></div>{/if}
-				</div>
+			<h2 class={{ today: here.day === day }}>
+				<span class="long">{name}</span><span class="abbreviated" aria-hidden="true">{name.slice(0, 3)}</span>
+			</h2>
+			<div class="lane">
+				{@render content(day)}
+				{#if here.day === day}<div class="now" style:left="{(here.minute / DAY) * 100}%"></div>{/if}
 			</div>
 		{/each}
 	</div>
 </div>
 
 <style>
-	.week {
-		display: grid;
-		grid-template-columns: 3rem repeat(7, minmax(6.5rem, 1fr));
-		gap: 0.35rem;
-		min-width: 52rem;
-	}
 	.scroll {
 		position: relative;
 		overflow-x: auto;
 	}
-	/* They stay in view when the days scroll under them. */
+	.week {
+		display: grid;
+		--names: 6rem;
+		grid-template-columns: var(--names) minmax(0, 1fr);
+		min-width: 56rem;
+	}
 	.hours {
-		position: sticky;
-		left: 0;
-		z-index: 2;
-		height: 44rem;
-		margin-top: 2rem;
-		background: var(--page);
-		color: var(--ink-3);
-		font-size: 0.8rem;
+		position: relative;
+		height: 1.8rem;
+		color: var(--ink-2);
+		font-size: 0.87rem;
 		font-variant-numeric: tabular-nums;
 	}
 	.hours span {
 		position: absolute;
-		right: 0.35rem;
-		line-height: 1;
-		transform: translateY(-50%);
+		white-space: nowrap;
+		translate: -50%;
 	}
-	/* Its middle would be in the names of the days. */
 	.hours span:first-child {
-		transform: translateY(2px);
+		translate: 0;
 	}
-	.day h2 {
-		height: 2rem;
-		padding-left: 0.2rem;
-		font-size: 0.9rem;
-		line-height: 2rem;
-		color: var(--ink-2);
+	.hours span:last-child {
+		translate: -100%;
 	}
-	.today h2 {
-		color: var(--accent);
+	/* They stay in view when the hours scroll under them. */
+	h2,
+	.corner {
+		position: sticky;
+		left: 0;
+		z-index: 2;
+		background: var(--page);
+	}
+	h2 {
+		display: flex;
+		align-items: center;
+		font-size: 1rem;
+		font-weight: 600;
+	}
+	.today {
+		font-weight: 800;
+	}
+	h2,
+	.lane {
+		border-top: 1px solid var(--line);
 	}
 	.lane {
 		position: relative;
-		height: 44rem;
-		border: 1px solid var(--line);
-		border-radius: 8px;
-		background:
-			repeating-linear-gradient(
-				to bottom,
-				transparent 0 calc(12.5% - 1px),
-				var(--line) calc(12.5% - 1px) 12.5%
-			),
-			var(--surface);
-		overflow: hidden;
+		height: 4.6rem;
 	}
 	.now {
 		position: absolute;
-		inset-inline: 0;
-		height: 2px;
-		background: var(--accent);
+		inset-block: 0;
+		border-left: 2.5px solid var(--ink);
+		translate: -50%;
 		pointer-events: none;
+	}
+	.abbreviated {
+		display: none;
+	}
+	@media (max-width: 48rem) {
+		.week {
+			--names: 3rem;
+		}
+		.long {
+			position: absolute;
+			clip-path: inset(50%);
+		}
+		.abbreviated {
+			display: inline;
+		}
 	}
 </style>

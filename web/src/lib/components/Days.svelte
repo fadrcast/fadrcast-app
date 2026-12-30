@@ -32,7 +32,7 @@
 	legend {
 		margin-bottom: 0.3rem;
 		padding: 0;
-		font-weight: 550;
+		font-weight: 600;
 		font-size: 0.9rem;
 	}
 	label {
@@ -47,7 +47,7 @@
 		place-items: center;
 		min-height: var(--control);
 		border: 1px solid var(--line-strong);
-		border-radius: 8px;
+		border-radius: var(--radius);
 	}
 	label:hover input:not(:checked) + span {
 		background: var(--sunken);

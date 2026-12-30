@@ -182,13 +182,13 @@
 	legend {
 		margin-bottom: 0.3rem;
 		padding: 0;
-		font-weight: 550;
+		font-weight: 600;
 		font-size: 0.9rem;
 	}
 	h3 {
 		margin: 0 0 0.2rem;
 		font-size: 0.9rem;
-		font-weight: 550;
+		font-weight: 600;
 	}
 	h3 + p {
 		margin-bottom: 0.6rem;
@@ -211,7 +211,7 @@
 		align-items: center;
 		gap: 0.15rem;
 		padding-left: 0.75rem;
-		border-radius: 99px;
+		border-radius: var(--radius);
 		background: var(--sunken);
 		font-size: 0.9rem;
 	}
@@ -222,7 +222,7 @@
 		height: var(--control);
 		padding: 0;
 		border: 0;
-		border-radius: 99px;
+		border-radius: var(--radius);
 		background: none;
 		color: var(--ink-2);
 		cursor: pointer;

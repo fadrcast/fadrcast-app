@@ -279,7 +279,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		align-items: start;
-		gap: 1.1rem;
+		gap: var(--gap);
 	}
 	.search {
 		margin-bottom: 0.7rem;

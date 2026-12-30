@@ -166,14 +166,14 @@
 	.whole {
 		position: relative;
 		overflow: hidden;
-		border-radius: 8px;
+		border-radius: var(--radius);
 		background: var(--sunken);
 	}
 	canvas {
 		display: block;
 		width: 100%;
 		/* Read by the drawing: played, then skipped. */
-		color: var(--series);
+		color: var(--ink-3);
 		border-color: var(--line-strong);
 		touch-action: none;
 	}
@@ -194,7 +194,7 @@
 		pointer-events: none;
 	}
 	.together {
-		background: color-mix(in oklab, var(--accent) 18%, transparent);
+		background: color-mix(in oklab, var(--live) 45%, transparent);
 	}
 	.cursor {
 		border-left: 1px dashed var(--ink-2);
@@ -204,7 +204,7 @@
 	}
 	.shown {
 		border: 2px solid var(--ink-2);
-		border-radius: 6px;
+		border-radius: var(--radius);
 	}
 	.marker {
 		position: absolute;

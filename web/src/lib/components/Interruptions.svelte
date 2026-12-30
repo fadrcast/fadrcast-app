@@ -86,6 +86,7 @@
 						<svg viewBox="0 0 {DAY} 1" preserveAspectRatio="none">
 							<path class="grid" d={lines(HOURS.slice(1, -1))} />
 							<path class="times" d={lines(times(interruption))} />
+							<path class="now edge" d={lines([minute])} />
 							<path class="now" d={lines([minute])} />
 							{#if aimed?.id === interruption.id}<path class="aimed" d={lines([aimed.time])} />{/if}
 						</svg>
@@ -136,7 +137,7 @@
 		{/each}
 	</ol>
 	<p class="muted legend">
-		Un trait par passage, son heure au survol ou au toucher ; le trait orange marque l’heure actuelle.
+		Un trait par passage, son heure au survol ou au toucher ; le trait jaune marque l’heure actuelle.
 		{#if interruptions.length > 1}
 			À la même heure, les interruptions se suivent dans l’ordre de la liste, celles à l’heure pile d’abord.
 		{/if}
@@ -187,7 +188,7 @@
 		height: 1.6rem;
 		/* A time at midnight is on the edge. */
 		overflow: visible;
-		border-radius: 6px;
+		border-radius: var(--radius);
 		background: var(--sunken);
 	}
 	.day {
@@ -205,7 +206,7 @@
 		z-index: 1;
 		width: calc(2 * var(--half));
 		padding: 0.15rem 0;
-		border-radius: 6px;
+		border-radius: var(--radius);
 		background: var(--ink);
 		color: var(--surface);
 		font-size: 0.87rem;
@@ -238,8 +239,13 @@
 		stroke-width: 7px;
 	}
 	.now {
-		stroke: var(--accent);
-		stroke-width: 2px;
+		stroke: var(--live);
+		stroke-width: 3px;
+	}
+	/* Yellow alone is lost on a light grey. */
+	.edge {
+		stroke: var(--ink);
+		stroke-width: 6px;
 	}
 	.hours {
 		position: relative;

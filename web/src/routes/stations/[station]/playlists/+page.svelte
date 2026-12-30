@@ -82,24 +82,15 @@
 {/if}
 
 <style>
-	.list {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-		gap: 0.9rem;
-	}
 	a {
 		display: grid;
 		grid-template-rows: auto auto 1fr;
 		justify-items: start;
-		height: 100%;
 		text-decoration: none;
 	}
 	a:hover h2 {
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
-	}
-	a:hover {
-		border-color: var(--line-strong);
 	}
 	h2 {
 		margin: 0;

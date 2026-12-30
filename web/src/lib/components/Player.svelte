@@ -100,9 +100,9 @@
 		display: flex;
 		align-items: center;
 		gap: 0.9rem;
-		padding: 0.55rem 1rem 0.55rem 1.1rem;
+		padding: 0.55rem var(--gutter);
 		border-top: 1px solid var(--line);
-		background: var(--surface);
+		background: var(--page);
 	}
 	.play {
 		flex: none;
@@ -111,7 +111,7 @@
 		width: max(2.6rem, var(--control));
 		height: max(2.6rem, var(--control));
 		border: 0;
-		border-radius: 50%;
+		border-radius: var(--radius);
 		background: var(--accent);
 		color: var(--accent-ink);
 		cursor: pointer;

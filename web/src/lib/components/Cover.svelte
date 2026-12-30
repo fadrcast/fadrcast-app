@@ -42,11 +42,11 @@
 	}
 	.small {
 		width: 2.4rem;
-		border-radius: 6px;
+		border-radius: var(--radius);
 	}
 	.large {
 		width: 100%;
-		border-radius: 12px;
+		border-radius: var(--radius);
 	}
 	svg {
 		width: 45%;

@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import SkipForward from '@lucide/svelte/icons/skip-forward';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import type { Play } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
 	import { colour } from '#lib/clocks.ts';
 	import Cover from '#lib/components/Cover.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
+	import Timeline from '#lib/components/Timeline.svelte';
+	import Today from '#lib/components/Today.svelte';
 	import Upcoming from '#lib/components/Upcoming.svelte';
-	import { at, clock, hour, kind, named } from '#lib/format.ts';
+	import { clock, hour, kind } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { current, own } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
@@ -21,10 +22,17 @@
 	const onAir = $derived(now?.on_air ?? null);
 	const elapsed = $derived(onAir ? Math.max(0, live.time - onAir.started_at) : 0);
 	const duration = $derived((onAir?.duration_ms ?? 0) / 1000);
+	/** When something else starts. Nobody knows during a live. */
+	const until = $derived(
+		!onAir || onAir.kind === 'live'
+			? null
+			: (now?.upcoming.find((item) => item.at !== null)?.at ??
+					(duration ? onAir.started_at + duration : null))
+	);
 	const running = $derived(now?.engine.state === 'running');
 	const states = {
 		running: 'À l’antenne',
-		starting: 'Démarrage…',
+		starting: 'La radio démarre',
 		stopped: 'Hors antenne',
 		error: 'Flux coupé'
 	};
@@ -33,7 +41,7 @@
 	$effect(() => {
 		void playId;
 		get<Page<Play>>(own('/history'))
-			.then((page) => (history = page.data.filter((play) => play.ended_at).slice(0, 12)))
+			.then((page) => (history = page.data.filter((play) => play.ended_at)))
 			.catch(() => {});
 	});
 
@@ -47,28 +55,13 @@
 
 <svelte:head><title>Antenne · Fadrcast</title></svelte:head>
 
+{#if now}
+	<Timeline {now} time={live.time} {history} {until} />
+{/if}
+
 <div class="page">
 	{#if now}
-		<header class="page-head">
-			<h1>{now.station.name}</h1>
-			<div class="row">
-				<span class={['state', { on: running, bad: now.engine.state === 'error' }]} role="status">
-					{states[now.engine.state]}
-				</span>
-				{#if current.managed}
-					{#if now.engine.state === 'stopped'}
-						<button class="button button--primary" disabled={busy} onclick={() => engine('start')}>
-							Mettre à l’antenne
-						</button>
-					{:else}
-						<button class="button button--danger" disabled={busy} onclick={() => (confirming = true)}>
-							Couper l’antenne
-						</button>
-					{/if}
-				{/if}
-			</div>
-		</header>
-
+		<p class="sr-only" role="status">{states[now.engine.state]}</p>
 		{#if now.engine.message}
 			<div class="problem" role="alert">
 				<TriangleAlert aria-hidden="true" />
@@ -91,99 +84,58 @@
 			</div>
 		{/if}
 
-		<div class="grid">
-			<section class="card on-air" aria-label="À l’antenne">
+		<div class="halves">
+			<section class="on-air" aria-label="À l’antenne">
 				<div class="cover"><Cover cover={onAir?.cover} size="large" /></div>
 				<div class="what">
+					<h1>{onAir?.title ?? (running ? 'Le premier morceau arrive' : states[now.engine.state])}</h1>
 					{#if onAir}
-						<p class="muted">
-							{kind(onAir.kind)}{#if onAir.interruption ?? onAir.playlist}&nbsp;· {onAir.interruption ??
-									onAir.playlist}{/if}
-						</p>
-						<h2>{onAir.title}</h2>
 						{#if onAir.artist}<p class="artist">{onAir.artist}</p>{/if}
-						{#if duration}
-							<div class="progress" aria-hidden="true">
-								<div style:width="{Math.min(100, (elapsed / duration) * 100)}%"></div>
-							</div>
-							<div class="times muted"><span>{clock(elapsed)}</span><span>{clock(duration)}</span></div>
-						{:else}
-							<p class="muted">Depuis {clock(elapsed)}</p>
-						{/if}
-						<div class="foot">
-							{#if onAir.kind !== 'live'}
-								<button class="button" disabled={busy || !running} onclick={() => engine('skip')}>
-									<SkipForward aria-hidden="true" /> Passer au suivant
-								</button>
-							{/if}
-						</div>
-					{:else}
-						<p class="empty">
-							{running ? 'Le premier morceau arrive.' : 'Rien n’est diffusé pour le moment.'}
+						<p class="soft">
+							{kind(onAir.kind)}{#if onAir.interruption}, interruption {onAir.interruption}{:else if onAir.playlist},
+								playlist {onAir.playlist}{/if}
 						</p>
+					{/if}
+					{#if now.clock}
+						<p class="soft">
+							<span class="dot" style:background={colour(now.clock.color)}></span>
+							Clock {now.clock.name}, {now.clock.ends_at === null
+								? 'hors créneau'
+								: `jusqu’à ${hour(now.clock.ends_at % 1440)}`}
+						</p>
+					{:else}
+						<p class="soft">Aucun créneau en cours, toute la musique passe au hasard.</p>
+					{/if}
+					{#if until !== null}
+						<p class="left"><b>{clock(until - live.time)}</b> avant la suite</p>
+					{:else if onAir}
+						<p class="left">Depuis <b>{clock(elapsed)}</b></p>
+					{/if}
+				</div>
+				<div class="row">
+					{#if onAir && onAir.kind !== 'live'}
+						<button class="button button--primary" disabled={busy || !running} onclick={() => engine('skip')}>
+							Passer au suivant
+						</button>
+					{/if}
+					{#if current.managed}
+						{#if now.engine.state === 'stopped'}
+							<button class="button button--primary" disabled={busy} onclick={() => engine('start')}>
+								Mettre à l’antenne
+							</button>
+						{:else}
+							<button class="button button--danger" disabled={busy} onclick={() => (confirming = true)}>
+								Couper l’antenne
+							</button>
+						{/if}
 					{/if}
 				</div>
 			</section>
 
-			<section class="card figure" aria-label="Auditeurs">
-				<h2>En ce moment</h2>
-				<p class="count">
-					<strong>{now.listeners.toLocaleString('fr-FR')}</strong>
-					{now.listeners < 2 ? 'auditeur connecté' : 'auditeurs connectés'}
-				</p>
-				<dl>
-					<dt>Planning</dt>
-					<dd>
-						{#if now.clock}
-							<span class="dot" style:background={colour(now.clock.color)}></span>
-							{now.clock.name}
-							<span class="muted">
-								{now.clock.ends_at === null ? 'hors créneau' : `jusqu’à ${hour(now.clock.ends_at % 1440)}`}
-							</span>
-						{:else}
-							Aucun créneau en cours, toute la musique passe au hasard.
-						{/if}
-					</dd>
-					{#if now.interruption}
-						<dt>Prochaine interruption</dt>
-						<dd>
-							{now.interruption.name}
-							<span class="muted">
-								{at(
-									now.interruption.at,
-									now.station.timezone,
-									now.interruption.at - live.time > 43_200 ? { weekday: 'long' } : {}
-								)}
-							</span>
-						</dd>
-					{/if}
-				</dl>
-			</section>
+			<Upcoming {now} {running} live={onAir?.kind === 'live'} />
 		</div>
 
-		{#if running}
-			<Upcoming upcoming={now.upcoming} timezone={now.station.timezone} live={onAir?.kind === 'live'} />
-		{/if}
-
-		<section class="card">
-			<div class="page-head">
-				<h2>Déjà passés</h2>
-				<a href={own('/history')}>Tout l’historique</a>
-			</div>
-			{#if history.length}
-				<ol class="history">
-					{#each history as play (play.id)}
-						<li>
-							<time class="muted">{at(play.started_at, now.station.timezone)}</time>
-							<span class="title">{named(play)}</span>
-							{#if play.kind !== 'music'}<span class="tag">{kind(play.kind)}</span>{/if}
-						</li>
-					{/each}
-				</ol>
-			{:else}
-				<p class="empty">L’historique se remplit dès la première diffusion.</p>
-			{/if}
-		</section>
+		<Today timezone={now.station.timezone} time={live.time} listeners={now.listeners} />
 	{:else}
 		<p class="empty">Connexion au serveur…</p>
 	{/if}
@@ -204,35 +156,6 @@
 {/if}
 
 <style>
-	/* A state, not a button: a dot and a word. */
-	.state {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin-right: 0.4rem;
-		color: var(--ink-2);
-		font-weight: 550;
-	}
-	.state::before {
-		content: '';
-		width: 0.6rem;
-		height: 0.6rem;
-		border-radius: 50%;
-		background: var(--ink-3);
-	}
-	.state.on {
-		color: var(--ink);
-	}
-	.state.on::before {
-		background: var(--accent);
-		box-shadow: 0 0 0 4px var(--accent-wash);
-	}
-	.state.bad {
-		color: var(--critical);
-	}
-	.state.bad::before {
-		background: var(--critical);
-	}
 	.problem {
 		display: flex;
 		gap: 0.7rem;
@@ -251,125 +174,71 @@
 		overflow-wrap: anywhere;
 		font-size: 0.87rem;
 	}
-	.grid {
+	.page {
+		padding-top: 2.2rem;
+	}
+	.halves {
 		display: grid;
-		grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
-		gap: 1.1rem;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--gap);
 	}
 	.on-air {
-		display: flex;
-		align-items: center;
-		gap: 1.5rem;
-		padding: 1.5rem;
+		display: grid;
+		grid-template-columns: minmax(6.5rem, 13rem) minmax(0, 1fr);
+		grid-template-rows: auto 1fr;
+		gap: 1rem 1.6rem;
+		align-content: start;
 	}
 	.cover {
-		flex: none;
-		width: clamp(5rem, 16vw, 12rem);
+		grid-row: 1 / 3;
 	}
-	.what {
-		display: grid;
-		flex: 1;
-		gap: 0.35rem;
-		min-width: 0;
-	}
-	.on-air h2 {
-		font-size: clamp(1.5rem, 3.2vw, 2.2rem);
-		line-height: 1.15;
-		letter-spacing: -0.025em;
-		text-wrap: balance;
+	h1 {
+		margin-bottom: 0.45rem;
+		font-size: 2.3rem;
+		line-height: 1.08;
 	}
 	.artist {
-		font-size: 1.1rem;
+		margin-bottom: 0.3rem;
+		font-size: 1.2rem;
+	}
+	.soft {
 		color: var(--ink-2);
 	}
-	.progress {
-		height: 6px;
-		margin-top: 1rem;
-		border-radius: 3px;
-		background: var(--accent-wash);
+	.left {
+		margin-top: 0.7rem;
 	}
-	.progress div {
-		height: 100%;
-		border-radius: 3px;
-		background: var(--accent);
-		transition: width 0.5s linear;
-	}
-	.times {
-		display: flex;
-		justify-content: space-between;
-		font-size: 0.87rem;
+	.left b {
+		font-size: 1.2rem;
+		font-weight: 750;
 		font-variant-numeric: tabular-nums;
 	}
-	.foot {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.7rem;
-		margin-top: 0.8rem;
+	.row {
+		align-self: start;
 	}
-	.count {
-		margin-top: 0.3rem;
-	}
-	.count strong {
-		display: block;
-		font-size: 3.2rem;
-		font-weight: 600;
-		line-height: 1.1;
-		letter-spacing: -0.03em;
-		font-variant-numeric: tabular-nums;
-	}
-	dl {
-		margin: 1rem 0 0;
-	}
-	dt {
-		padding-top: 0.6rem;
-		border-top: 1px solid var(--line);
-		color: var(--ink-3);
-		font-size: 0.87rem;
-	}
-	dd {
-		margin: 0;
-	}
-	dd + dt {
-		margin-top: 0.6rem;
-	}
-	.empty {
-		padding: 1rem 0;
-		text-align: left;
-	}
-	.history li {
-		display: flex;
-		align-items: baseline;
-		gap: 0.9rem;
-		padding: 0.45rem 0;
-		border-top: 1px solid var(--line);
-	}
-	.history li:last-child {
-		padding-bottom: 0;
-	}
-	.history .title {
-		flex: 1;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.history time {
-		font-variant-numeric: tabular-nums;
-	}
-	.end {
-		justify-content: flex-end;
-		margin-top: 1.2rem;
-	}
-	@media (max-width: 40rem) {
-		.on-air {
-			align-items: start;
-			gap: 1rem;
-			padding: 1rem;
+	@media (max-width: 64rem) {
+		.halves {
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
-	@media (max-width: 60rem) {
-		.grid {
-			grid-template-columns: 1fr;
+	@media (max-width: 48rem) {
+		.page {
+			padding-top: 1.3rem;
+		}
+		h1 {
+			font-size: 1.55rem;
+		}
+		.on-air {
+			grid-template-columns: 6.5rem minmax(0, 1fr);
+			gap: 1rem;
+		}
+		.cover {
+			grid-row: 1;
+		}
+		.row {
+			grid-column: 1 / -1;
+		}
+		.row .button {
+			flex: 1;
 		}
 	}
 </style>
