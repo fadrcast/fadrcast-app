@@ -10,7 +10,7 @@ use laravel::db;
 use laravel::model::create;
 use laravel::time::civil::DateTime;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Seconds after which an interruption that nobody could play is given up: the server was down, or off the air.
 const LATE: i64 = 180;
@@ -27,6 +27,11 @@ pub struct Watch {
 }
 
 impl Watch {
+    /// What was due before this time is no concern of this one.
+    pub fn since(now: i64) -> Self {
+        Self { settled: now - 1, cut_at: 0 }
+    }
+
     /// Called every second. A cut is prepared ahead: it falls on time.
     pub async fn tick(
         &mut self,
@@ -116,6 +121,21 @@ impl<'a> Agenda<'a> {
         let minute = self.station.local_minute(at);
         let is_due = |each: &&Interruption| each.done_at < at && each.times().is_at(minute);
         self.interruptions.iter().filter(is_due).collect()
+    }
+
+    /// The minutes when an interruption is due, or when a slot starts or ends: nothing depends on the others.
+    pub fn moments(&self, from: i64, until: i64) -> HashSet<i64> {
+        let mut before = None;
+        let mut moments = HashSet::new();
+        for minute in from / 60..=until / 60 {
+            let local = self.station.local_minute(minute * 60);
+            let slot = self.slots.iter().find(|slot| slot.hours().covers(local)).map(|slot| slot.id);
+            let is_due = self.interruptions.iter().any(|each| each.times().is_at(local));
+            if before.replace(slot) != Some(slot) || is_due {
+                moments.insert(minute);
+            }
+        }
+        moments
     }
 
     /// Whether a slot starts at this minute whatever plays.

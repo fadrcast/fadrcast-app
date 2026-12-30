@@ -59,8 +59,14 @@ pub async fn service(container: laravel::container::Container) -> laravel::Resul
     })
 }
 
+tokio::task_local! {
+    /// The time it is in a simulation.
+    pub static IMAGINED: std::cell::Cell<i64>;
+}
+
+/// Unix time.
 pub fn now() -> i64 {
-    laravel::now().timestamp().as_second()
+    IMAGINED.try_with(std::cell::Cell::get).unwrap_or_else(|_| laravel::now().timestamp().as_second())
 }
 
 impl Audience {

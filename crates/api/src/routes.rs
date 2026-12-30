@@ -5,13 +5,14 @@ use crate::http::public as public_api;
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
     clocks, covers, directory, djs, engine, events, geo, history, interface, interruptions, invitations, keys, library,
-    now, playlists, podcasts, points, registration, remote_files, server, slots, standby, stations, statistics, teams,
-    tracks, upcoming, users,
+    now, playlists, podcasts, points, registration, remote_files, server, simulation, slots, standby, stations,
+    statistics, teams, tracks, upcoming, users,
 };
 use crate::mcp::{self, ApiKeys};
 use crate::models::Role;
+use crate::simulation::PATIENCE;
 use laravel::auth::Authenticate;
-use laravel::http::middleware::{LimitUploads, Throttle};
+use laravel::http::middleware::{LimitUploads, Throttle, Timeout};
 use laravel::prelude::*;
 use serde_json::json;
 
@@ -114,6 +115,9 @@ fn editors(route: &mut Router) {
     route.get("/stations/{station}/now", now::show);
     route.get("/stations/{station}/events", events::follow);
     route.get("/stations/{station}/history", history::index);
+    route
+        .get("/stations/{station}/simulation", simulation::show)
+        .middleware((Throttle::per_minute(10).bucket("simulation"), Timeout::after(PATIENCE * 2)));
     route.get("/stations/{station}/engine", engine::status);
     route.post("/stations/{station}/engine/skip", engine::skip);
     route.delete("/stations/{station}/upcoming", upcoming::redraw);

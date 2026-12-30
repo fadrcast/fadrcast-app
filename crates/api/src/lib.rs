@@ -26,6 +26,7 @@ mod podcasts;
 mod radio;
 mod remote_files;
 mod routes;
+mod simulation;
 mod stations;
 mod statistics;
 pub mod testing;

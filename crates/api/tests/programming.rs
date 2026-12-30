@@ -595,3 +595,15 @@ async fn statistics_answer_even_without_a_listener(app: Application) -> laravel:
         .assert_json_count_at("tracks", 0);
     Ok(())
 }
+
+#[laravel::test(app = create)]
+async fn a_day_is_simulated(app: Application) -> laravel::Result<()> {
+    let editor = editor().await?;
+    app.get("/api/stations/1/simulation")
+        .acting_as(&editor)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "plays": [], "cuts": [] }))
+        .assert_json_count_at("silences", 1);
+    Ok(())
+}

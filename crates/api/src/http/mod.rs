@@ -21,6 +21,7 @@ pub mod public;
 pub mod registration;
 pub mod remote_files;
 pub mod server;
+pub mod simulation;
 pub mod slots;
 pub mod standby;
 pub mod stations;
