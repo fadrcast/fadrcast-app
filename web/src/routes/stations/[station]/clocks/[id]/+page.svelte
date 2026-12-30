@@ -10,10 +10,11 @@
 	import { tick } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { ClockDetails, Slot, StationDetails, StepMode, Summary } from '#lib/api.ts';
+	import type { ClockDetails, Slot, StationDetails, StepMode, Summary, Variety } from '#lib/api.ts';
 	import { ApiError, call, get } from '#lib/client.ts';
-	import { COLOURS, colour, slotTime } from '#lib/clocks.ts';
+	import { COLOURS, colour, shortages, slotTime } from '#lib/clocks.ts';
 	import Field from '#lib/components/Field.svelte';
+	import Shortages from '#lib/components/Shortages.svelte';
 	import { ALL_CATEGORIES, CATEGORIES, clock as duration, count, length } from '#lib/format.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { attempt, toast } from '#lib/toast.svelte.ts';
@@ -36,6 +37,8 @@
 	let playlists = $state<Summary[]>([]);
 	let slots = $state<Slot[]>([]);
 	let usual = $state(false);
+	let gaps = $state({ artist_gap: 0, title_gap: 0 });
+	let varieties = $state<Variety[]>([]);
 	let form = $state<{ name: string; color: number; steps: Row[] }>({ name: '', color: 1, steps: [] });
 	let saved = $state('');
 	let errors = $state<Record<string, string>>({});
@@ -67,16 +70,19 @@
 		if (asked === shown) return;
 		ready = false;
 		attempt(async () => {
-			const [clock, lists, week, station] = await Promise.all([
+			const [clock, lists, week, station, music] = await Promise.all([
 				asked ? get<ClockDetails>(own(`/clocks/${asked}`)) : null,
 				get<Summary[]>(own('/playlists')),
 				get<Slot[]>(own('/slots')),
-				get<StationDetails>(own(''))
+				get<StationDetails>(own('')),
+				get<Variety[]>(own('/library/variety'))
 			]);
 			if (asked !== id) return;
 			playlists = lists;
 			slots = week.filter((slot) => slot.clock_id === asked);
 			usual = !!asked && station.clock_id === asked;
+			gaps = station;
+			varieties = music;
 			take(clock);
 			shown = asked;
 			ready = true;
@@ -142,6 +148,17 @@
 		});
 	});
 	const round = $derived(form.steps.reduce((sum, step) => sum + lasts(step), 0));
+	const short = $derived(
+		round
+			? shortages(
+					gaps,
+					varieties,
+					form.steps,
+					round,
+					(id) => playlists.find((list) => list.id === id)?.name ?? ''
+				)
+			: []
+	);
 	const titles = $derived(
 		form.steps.reduce((sum, step) => sum + (averages.get(step.playlist_id) ? step.count || 0 : 0), 0)
 	);
@@ -326,6 +343,7 @@
 						</ol>
 					{/if}
 					{#if wrong}<p class="error" role="alert">{wrong[1]}</p>{/if}
+					<Shortages list={short} />
 					{#if playlists.length}
 						<button
 							class="button add"

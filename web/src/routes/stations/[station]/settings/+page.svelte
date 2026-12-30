@@ -5,8 +5,9 @@
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { ClockDetails, Dj, InterruptionDetails, StationDetails } from '#lib/api.ts';
+	import type { ClockDetails, Dj, InterruptionDetails, StationDetails, Variety } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
+	import { shortages } from '#lib/clocks.ts';
 	import AccessKeys from '#lib/components/AccessKeys.svelte';
 	import BedVolume from '#lib/components/BedVolume.svelte';
 	import Confirm from '#lib/components/Confirm.svelte';
@@ -17,9 +18,10 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import GeoBlocking from '#lib/components/GeoBlocking.svelte';
+	import Shortages from '#lib/components/Shortages.svelte';
 	import StandbySound from '#lib/components/StandbySound.svelte';
 	import { countries } from '#lib/countries.ts';
-	import { at } from '#lib/format.ts';
+	import { at, length } from '#lib/format.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { current, own, reload } from '#lib/station.svelte.ts';
 	import { attempt, toast } from '#lib/toast.svelte.ts';
@@ -44,6 +46,23 @@
 	const api = $derived(`${location.origin}/api/v1/stations/${station?.id}`);
 	let clocks = $state<ClockDetails[]>([]);
 	let interruptions = $state<InterruptionDetails[]>([]);
+	let varieties = $state<Variety[]>([]);
+	/** What has too little music for the gaps, as they are being typed. */
+	const short = $derived.by(() => {
+		if (!station) return [];
+		const gaps = station;
+		const all = clocks.flatMap(({ name, steps, duration_ms }) => {
+			const playlist = (id: number) => steps.find((step) => step.playlist_id === id)?.playlist ?? '';
+			// An empty clock plays the library: it is counted once, below.
+			const list = duration_ms ? shortages(gaps, varieties, steps, duration_ms, playlist) : [];
+			return list.map((line) => `Clock ${name}, ${line}`);
+		});
+		return gaps.clock_id ? all : [...shortages(gaps, varieties), ...all];
+	});
+	const lasting = (gap: number | null) =>
+		gap
+			? (gap < 60 ? '' : `Soit ${length(gap * 60_000)}. `) + '0 = pas d’écart imposé.'
+			: 'Pas d’écart imposé.';
 	/** Those whose bed plays at another volume. */
 	const others = $derived(
 		interruptions.filter(({ bed_id, bed_below }) => bed_id && bed_below !== station?.bed_below)
@@ -58,10 +77,11 @@
 	const loadDjs = async () => (djs = await get<Dj[]>(own('/djs')));
 	attempt(async () => {
 		if (!current.managed) return;
-		[station, clocks, interruptions] = await Promise.all([
+		[station, clocks, interruptions, varieties] = await Promise.all([
 			get<StationDetails>(own('')),
 			get<ClockDetails[]>(own('/clocks')),
 			get<InterruptionDetails[]>(own('/interruptions')),
+			get<Variety[]>(own('/library/variety')),
 			loadDjs()
 		]);
 	});
@@ -82,9 +102,10 @@
 	}
 
 	async function saveBroadcast() {
-		const { mount, clock_id, crossfade, normalize, bed_below } = station!;
+		const { mount, clock_id, crossfade, normalize, bed_below, artist_gap, title_gap } = station!;
 		const apply_bed = applied && others.length > 0;
-		const body = { mount, clock_id, crossfade, normalize, bed_below, apply_bed };
+		const gaps = { artist_gap: artist_gap || 0, title_gap: title_gap || 0 };
+		const body = { mount, clock_id, crossfade, normalize, bed_below, apply_bed, ...gaps };
 		const saved = await call<StationDetails>('PATCH', own(''), body);
 		applied = false;
 		if (apply_bed) interruptions = await get<InterruptionDetails[]>(own('/interruptions'));
@@ -230,6 +251,32 @@
 									</select>
 								</label>
 							</div>
+							<h2>Rotation</h2>
+							<div class="two">
+								<Field
+									label="Écart entre deux titres du même artiste, en minutes"
+									type="number"
+									min="0"
+									max="1440"
+									bind:value={station.artist_gap}
+									error={errors.artist_gap}
+									hint={lasting(station.artist_gap)}
+								/>
+								<Field
+									label="Écart entre deux passages du même titre, en minutes"
+									type="number"
+									min="0"
+									max="10080"
+									bind:value={station.title_gap}
+									error={errors.title_gap}
+									hint={lasting(station.title_gap)}
+								/>
+							</div>
+							<p class="muted rule">
+								Pour la musique jouée au hasard, quelle que soit la playlist. Un fichier sans artiste ne
+								compte pas comme un même artiste.
+							</p>
+							<Shortages list={short} />
 							<h2>Son</h2>
 							<label class="field narrow">
 								<span>
@@ -449,6 +496,9 @@
 	}
 	.muted + .row {
 		margin-top: 0.8rem;
+	}
+	.rule {
+		margin: 0;
 	}
 	.when {
 		font-size: 0.87rem;
