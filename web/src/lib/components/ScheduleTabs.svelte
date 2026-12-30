@@ -5,7 +5,8 @@
 
 	const tabs = $derived([
 		{ href: own('/schedule'), name: 'Programmes' },
-		{ href: own('/schedule/interruptions'), name: 'Interruptions' }
+		{ href: own('/schedule/interruptions'), name: 'Interruptions' },
+		{ href: own('/schedule/simulation'), name: 'Simulation' }
 	]);
 </script>
 

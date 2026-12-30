@@ -4,10 +4,12 @@
 	import type { MissedInterruption, Play } from '#lib/api.ts';
 	import { get, type Page } from '#lib/client.ts';
 	import { download } from '#lib/csv.ts';
-	import { ALL_CATEGORIES, CATEGORIES, at, clock, count, kind, named } from '#lib/format.ts';
+	import { ALL_CATEGORIES, CATEGORIES, at, count, kind } from '#lib/format.ts';
 	import { MISSED } from '#lib/interruptions.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import Pager from '#lib/components/Pager.svelte';
+	import Plays from '#lib/components/Plays.svelte';
+	import { why } from '#lib/reasons.ts';
 	import { own } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 
@@ -50,13 +52,14 @@
 				}
 				download(
 					'historique.csv',
-					['Date et heure', 'Type', 'Titre', 'Artiste', 'Interruption', 'Durée (s)'],
+					['Date et heure', 'Type', 'Titre', 'Artiste', 'Interruption', 'Pourquoi', 'Durée (s)'],
 					all.map((play) => [
 						day(play.started_at),
 						kind(play.kind),
 						play.title,
 						play.artist,
 						play.interruption,
+						why(play),
 						length(play)
 					])
 				);
@@ -72,7 +75,7 @@
 	<header class="page-head">
 		<div>
 			<h1>Historique</h1>
-			<p class="muted">Tout ce qui est passé à l’antenne.</p>
+			<p class="muted">Tout ce qui est passé à l’antenne, et pourquoi.</p>
 		</div>
 		<button class="button" disabled={exporting || !plays?.total} onclick={save}>
 			<Download aria-hidden="true" />
@@ -101,31 +104,7 @@
 	</div>
 	{#if plays?.data.length}
 		<section class="card">
-			<div class="table-wrap">
-				<table class="table">
-					<thead>
-						<tr>
-							<th>Heure</th><th>Titre</th><th class="wide">Type</th><th class="wide">Interruption</th><th
-								class="number"
-							>
-								Durée
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each plays.data as play (play.id)}
-							{const seconds = $derived(length(play))}
-							<tr>
-								<td class="time">{day(play.started_at)}</td>
-								<td>{named(play)}</td>
-								<td class="wide">{kind(play.kind)}</td>
-								<td class="wide">{play.interruption ?? ''}</td>
-								<td class="number">{seconds === null ? 'en cours' : clock(seconds)}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
+			<Plays plays={plays.data} when={day} />
 			<Pager total={count(plays.total, 'passage')} last={plays.last_page} bind:number />
 		</section>
 	{:else if plays}
@@ -155,14 +134,6 @@
 		padding: 0.25rem 0;
 	}
 	@media (max-width: 40rem) {
-		.wide {
-			display: none;
-		}
-		td.time {
-			width: 6.5rem;
-			color: var(--ink-3);
-			white-space: normal;
-		}
 		.filters .field {
 			flex: 1 1 8rem;
 		}

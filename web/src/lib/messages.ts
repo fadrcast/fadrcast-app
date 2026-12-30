@@ -47,6 +47,8 @@ const exact: Record<string, string> = {
 		'Cette adresse mène à l’intérieur du réseau du serveur : elle est refusée.',
 	'This address does not give the feed of a podcast.': 'Cette adresse ne donne pas le flux RSS d’un podcast.',
 	'This feed has no episode to listen to.': 'Ce flux ne contient aucun épisode à écouter.',
+	'Another simulation is under way: try again in a moment.':
+		'Une autre simulation est en cours : réessaie dans un instant.',
 	'This station already follows this podcast.': 'Cette station suit déjà ce podcast.',
 	'This station follows all the podcasts it can: delete one first.':
 		'Cette station suit déjà le maximum de podcasts : supprimes-en un avant.',

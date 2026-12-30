@@ -58,6 +58,16 @@ export type CurrentClock = { name: string, color: number,
  */
 ends_at: number | null, };
 
+export type Cut = { play_id: number, 
+/**
+ * Seconds nobody hears.
+ */
+left: number, 
+/**
+ * It had just started: a filler would have taken its place.
+ */
+needs_filler: boolean, };
+
 export type Details = { tracks: Array<Track>, id: number, station_id: number, name: string, 
 /**
  * Of every file it holds.
@@ -93,6 +103,15 @@ public_url: string | null, };
  * Someone who may take the air live.
  */
 export type Dj = { id: number, station_id: number, name: string, username: string, enabled: boolean, last_live_at: number | null, created_at: string | null, updated_at: string | null, };
+
+/**
+ * What is left of the gaps of a [`Spacing`] that shrank for lack of music, in seconds. Nothing: it was kept.
+ */
+export type Eased = { artist: number | null, title: number | null, };
+
+export type EmptyInterruption = { name: string, times: Array<number>, };
+
+export type EmptyStep = { clock_id: number, clock: string, playlist: string, };
 
 export type EngineState = "stopped" | "starting" | "running" | "error";
 
@@ -440,7 +459,11 @@ kind: Category | "live",
 /**
  * Name of the interruption that asked for it.
  */
-interruption: string | null, title: string, artist: string | null, started_at: number, ended_at: number | null, };
+interruption: string | null, 
+/**
+ * Unknown for a live, and for what went on air before Fadrcast kept it.
+ */
+reason: Reason | null, title: string, artist: string | null, started_at: number, ended_at: number | null, };
 
 /**
  * The seven days to come.
@@ -511,7 +534,11 @@ kind: Category | "live",
 /**
  * Name of the interruption that asked for it.
  */
-interruption: string | null, title: string, artist: string | null, started_at: number, ended_at: number | null, };
+interruption: string | null, 
+/**
+ * Unknown for a live, and for what went on air before Fadrcast kept it.
+ */
+reason: Reason | null, title: string, artist: string | null, started_at: number, ended_at: number | null, };
 
 export type Playlist = { id: number, station_id: number, name: string, 
 /**
@@ -727,6 +754,31 @@ export type Programming = { tracks: Array<TrackNumbers>, playlists: Array<Progra
 export type Purpose = "account" | "password";
 
 /**
+ * Why something went on air at that time.
+ */
+export type Reason = { rule: Rule, 
+/**
+ * Name of the clock on air. Nothing: the station plays all its music.
+ */
+clock: string | null, 
+/**
+ * Which one of its steps, from 1. Nothing: none of them had anything to play.
+ */
+step: number | null, playlist: string | null, 
+/**
+ * When the same file last went on air. Nothing: never, or it did not matter.
+ */
+heard_at: number | null, 
+/**
+ * There was not enough music to keep the gaps of the station.
+ */
+eased: Eased | null, 
+/**
+ * Seconds before something that starts on time: it had to be short.
+ */
+room: number | null, };
+
+/**
  * Who may create an account, besides the administrators of the server.
  */
 export type Registration = "closed" | "invitation" | "open";
@@ -823,6 +875,8 @@ shares: [number | null, number | null, number | null, number | null, number | nu
  */
 export type Role = "owner" | "admin" | "editor";
 
+export type Rule = "shuffle" | "order" | "latest" | "hand" | "interruption" | "filler";
+
 /**
  * What a scan did so far.
  */
@@ -862,6 +916,53 @@ registration: Registration,
  * Whether the server sends e-mails.
  */
 mail: boolean, };
+
+/**
+ * Not enough music.
+ */
+export type ShortPlaylist = { 
+/**
+ * Nothing: all the music of the station.
+ */
+playlist: string | null, 
+/**
+ * How many times the gaps of the station had to shrink.
+ */
+eased: number, 
+/**
+ * How many times the same file came back in less than an hour.
+ */
+repeats: number, };
+
+/**
+ * Nothing at all to play: the engine takes any file.
+ */
+export type Silence = { at: number, ends_at: number, };
+
+/**
+ * The hours to come.
+ */
+export type Simulation = { starts_at: number, 
+/**
+ * Sooner than asked when it took too long.
+ */
+ends_at: number, 
+/**
+ * In order. The first one is on air right now, if the station is.
+ */
+plays: Array<Play>, 
+/**
+ * Those cut by what starts on time, except the fillers: that is what they are for.
+ */
+cuts: Array<Cut>, short_playlists: Array<ShortPlaylist>, 
+/**
+ * Interruptions without any file to play.
+ */
+empty_interruptions: Array<EmptyInterruption>, 
+/**
+ * Steps of the clocks of these hours that never play anything.
+ */
+empty_steps: Array<EmptyStep>, silences: Array<Silence>, };
 
 /**
  * A clock at a time of the week.
