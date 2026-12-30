@@ -37,8 +37,8 @@
 		</p>
 		{#if standby.ready === false}
 			<p class="error" role="status">
-				Le service de secours ne tourne pas : pendant une coupure, les auditeurs seraient déconnectés. Voir «
-				Exploiter la station » dans la documentation.
+				Le service de secours ne tourne pas : pendant une coupure, les auditeurs seraient déconnectés. Voir
+				« Exploiter la station » dans la documentation.
 			</p>
 		{/if}
 		<div class="row">
@@ -72,9 +72,11 @@
 
 <style>
 	.note {
+		margin-top: 0.5rem;
 		font-size: 0.87rem;
 	}
 	.error {
+		margin-bottom: 0.7rem;
 		color: var(--critical);
 		font-size: 0.9rem;
 	}
