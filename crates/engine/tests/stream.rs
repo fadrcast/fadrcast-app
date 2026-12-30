@@ -5,6 +5,7 @@
 use async_trait::async_trait;
 use fadrcast_engine::files::audio_files;
 use fadrcast_engine::icecast::{FeedEvent, MountState};
+use fadrcast_engine::standby::{Shelter, encode, mount_of, stand_by};
 use fadrcast_engine::{
     Bed, Engine, EngineEvent, EngineState, IcecastClient, IcecastConfig, Item, Kind, LEAD, LiquidsoapConfig, Mix,
 };
@@ -174,6 +175,7 @@ impl Lab {
                 max_listeners: 10,
                 max_sources: 10,
                 listener_check: None,
+                sheltered: Vec::new(),
             },
             live: None,
             max_silence: None,
@@ -321,6 +323,79 @@ async fn recovers_when_liquidsoap_dies() {
     println!("back on air {:?} after the crash", killed.elapsed());
     assert_eq!(engine.status().borrow().restarts, 1);
     engine.stop().await.unwrap();
+}
+
+/// The only listener of this mount point.
+async fn alone_on(icecast: &IcecastClient, mount: &str) -> u64 {
+    for _ in 0..80 {
+        if let [listener] = &icecast.listeners(mount).await.unwrap()[..] {
+            return listener.id;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    panic!("nobody on {mount}");
+}
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn listeners_wait_while_the_station_is_down() {
+    // Icecast knows the station from its configuration, or not: it was created later.
+    for (name, port, known) in [("standby", 18111, true), ("standby-new", 18112, false)] {
+        let mut lab = Lab::new(name, port);
+        if known {
+            lab.config.icecast.sheltered = vec!["/live".into()];
+        }
+        lab.start_icecast();
+        let icecast = IcecastClient::new(&lab.config.icecast);
+        let standby = mount_of("/live");
+
+        let tone = lab.folder.join("standby.wav");
+        sh(&format!("ffmpeg -v error -f lavfi -i sine=880 -t 3 -ac 1 -ar 48000 {}", tone.display()));
+        let shelter = Shelter { folder: lab.folder.join("standby") };
+        let (command, wav) = (&lab.config.command, std::fs::read(tone).unwrap());
+        let sound = encode(command, &lab.folder.join("work"), &lab.config.media, &wav).await.unwrap();
+        // 38 frames a second.
+        assert!((110..125).contains(&(sound.len() / 417)), "{} bytes", sound.len());
+        shelter.set_sound(1, &sound).unwrap();
+        shelter.open(1, "/live").unwrap();
+        let (leave, asked) = tokio::sync::oneshot::channel::<()>();
+        let mut service = tokio::spawn(stand_by(lab.config.icecast.clone(), shelter.clone(), async {
+            let _ = asked.await;
+        }));
+
+        let engine = LiquidsoapEngine::new(lab.config.clone(), Arc::new(NoProgram));
+        engine.start(lab.stream()).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert!(icecast.is_fed(&standby).await.unwrap());
+        let mut player = lab.listen(120, "player", "203.0.113.9");
+        let listener = alone_on(&icecast, "/live").await;
+
+        for last in [false, true] {
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            engine.stop().await.unwrap();
+            assert_eq!(alone_on(&icecast, &standby).await, listener);
+            assert_eq!(icecast.mount("/live").await.unwrap(), MountState::Missing, "nothing streams there");
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            if last {
+                break;
+            }
+            engine.start(lab.stream()).await.unwrap();
+            assert_eq!(alone_on(&icecast, "/live").await, listener);
+        }
+        // Updated as well: it does not leave before the station is back.
+        leave.send(()).unwrap();
+        assert!(tokio::time::timeout(Duration::from_secs(3), &mut service).await.is_err(), "it left them alone");
+        engine.start(lab.stream()).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(15), service).await.expect("it stays for nothing").unwrap();
+        assert_eq!(alone_on(&icecast, "/live").await, listener);
+        assert!(player.try_wait().unwrap().is_none(), "the player was cut");
+        player.kill().unwrap();
+        player.wait().unwrap();
+        let heard = lab.level("player", 880).iter().filter(|level| **level > -40.).count();
+        println!("{name}: the standby sound was heard for {} s", heard as f64 / 2.);
+        assert!(heard >= 12, "{heard}");
+        engine.stop().await.unwrap();
+    }
 }
 
 #[tokio::test]

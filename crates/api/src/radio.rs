@@ -51,6 +51,9 @@ pub async fn run_stations(channels: Inject<Channels>) -> laravel::Result<()> {
         tracing::warn!(code = setup_code(), "no account yet: open the interface and enter this code");
     }
     for station in Station::query().get().await? {
+        if !station.on_air {
+            channels.let_go(station.id);
+        }
         channels.of(&station);
     }
     let mut opened = channels.opened();

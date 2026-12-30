@@ -10,6 +10,7 @@ mod liquidsoap;
 pub mod live;
 pub mod program;
 pub mod script;
+pub mod standby;
 
 use async_trait::async_trait;
 use fadrcast_core::Result;
@@ -22,6 +23,7 @@ pub use icecast::{IcecastClient, IcecastConfig, ListenerCheck};
 pub use liquidsoap::{LiquidsoapConfig, LiquidsoapEngine};
 pub use live::LiveDoor;
 pub use program::{Bed, Item, Kind, LONGEST_WAIT, Mix, Program};
+pub use standby::Shelter;
 
 /// Anything able to play a playlist continuously to a stream.
 /// Seconds the engine needs to prepare a cut on time, on top of those where the next track may play over the

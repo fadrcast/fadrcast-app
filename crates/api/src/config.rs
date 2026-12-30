@@ -2,7 +2,8 @@
 //! Settings of the radio, read from the environment.
 
 use fadrcast_core::Error;
-use fadrcast_engine::{IcecastConfig, LiquidsoapConfig, ListenerCheck, LiveDoor};
+use fadrcast_engine::standby::station_mount;
+use fadrcast_engine::{IcecastConfig, LiquidsoapConfig, ListenerCheck, LiveDoor, Shelter};
 use laravel::config::Section;
 use laravel::config::app::App;
 use laravel::time::ExactDuration;
@@ -123,8 +124,10 @@ impl Radio {
             trusted_proxies,
             max_listeners: self.icecast_max_listeners,
             // Room for a station that comes back before Icecast noticed that it left.
-            max_sources: u32::try_from(self.stations_on_air).unwrap_or(u32::MAX).saturating_add(5),
+            // Each one also has a stream for listeners who wait.
+            max_sources: u32::try_from(self.stations_on_air).unwrap_or(u32::MAX).saturating_mul(2).saturating_add(5),
             listener_check: None,
+            sheltered: Vec::new(),
         })
     }
 
@@ -141,6 +144,11 @@ impl Radio {
         Ok(icecast)
     }
 
+    /// What the program that keeps listeners connected needs to know: see [`fadrcast_engine::standby`].
+    pub fn shelter(&self, app: &App) -> Shelter {
+        Shelter { folder: self.data(app).join("standby") }
+    }
+
     /// Folder of the files Icecast serves itself.
     pub fn icecast_files(&self, app: &App) -> PathBuf {
         absolute(app, &self.data).join("icecast/web")
@@ -154,16 +162,20 @@ impl Radio {
         }
     }
 
-    /// Every engine starts from this, with folders of its own.
-    pub fn liquidsoap(&self, app: &App, live: Option<Arc<LiveDoor>>) -> fadrcast_core::Result<LiquidsoapConfig> {
+    pub fn liquidsoap_program(&self, app: &App) -> fadrcast_core::Result<Vec<String>> {
         let mut command: Vec<String> = self.liquidsoap_command.split_whitespace().map(str::to_owned).collect();
         let program = command.first_mut().ok_or_else(|| Error::Config("LIQUIDSOAP_COMMAND is empty".into()))?;
         // `bin/liquidsoap-docker` is relative to the application; `liquidsoap` is looked up in the PATH.
         if program.contains('/') {
             *program = absolute(app, Path::new(program)).to_string_lossy().into_owned();
         }
+        Ok(command)
+    }
+
+    /// Every engine starts from this, with folders of its own.
+    pub fn liquidsoap(&self, app: &App, live: Option<Arc<LiveDoor>>) -> fadrcast_core::Result<LiquidsoapConfig> {
         Ok(LiquidsoapConfig {
-            command,
+            command: self.liquidsoap_program(app)?,
             data: self.data(app),
             media: self.media(app),
             icecast: self.icecast()?,
@@ -222,6 +234,8 @@ pub fn is_mount(mount: &str) -> bool {
         && !mount.ends_with('/')
         && !mount.contains("//")
         && !mount.contains("..")
+        // Taken: it is where the listeners of the others wait.
+        && station_mount(mount) == mount
         && mount.chars().all(simple)
 }
 
@@ -255,7 +269,7 @@ mod tests {
         radio.stream_url = None;
         assert_eq!(radio.public_stream_url("/a"), None);
         assert!(is_mount("/stream/rock.mp3"));
-        for wrong in ["", "/", "live", "/a b", "/a?b", "/a/", "/../a", "/É"] {
+        for wrong in ["", "/", "live", "/a b", "/a?b", "/a/", "/../a", "/É", "/standby/a"] {
             assert!(!is_mount(wrong), "{wrong}");
         }
         Ok(())

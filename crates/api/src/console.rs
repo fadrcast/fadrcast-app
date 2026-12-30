@@ -2,19 +2,36 @@
 use crate::accounts::{self, NewAccount};
 use crate::config::Radio;
 use crate::models::User;
+use crate::radio::stopping;
+use fadrcast_engine::standby::stand_by;
 use laravel::config::Section;
 use laravel::config::app::App;
 use laravel::console::{Console, command};
+use laravel::db;
 use laravel::model::update;
 
 /// Write the configuration file of Icecast.
 #[command("icecast:config")]
 pub async fn icecast_config(radio: Section<Radio>, app: Section<App>, console: &mut Console) -> laravel::Result<()> {
     let file = radio.icecast_file(&app);
-    radio.icecast_server(&app)?.write_xml(&file)?;
+    let mut icecast = radio.icecast_server(&app)?;
+    // Before the first start, there is no database yet. Only this column: the others may come with this version.
+    let mounts = db::query!("SELECT mount FROM stations ORDER BY id").select_as::<(String,)>().await;
+    icecast.sheltered = mounts.unwrap_or_default().into_iter().map(|(mount,)| mount).collect();
+    icecast.write_xml(&file)?;
     // Icecast refuses to start without the folder of its files.
     std::fs::create_dir_all(radio.icecast_files(&app))?;
     console.success(format!("{} written. Restart Icecast to apply it.", file.display()));
+    Ok(())
+}
+
+/// Keep listeners connected while the server is stopped or updated. Runs next to it, for as long as it does.
+#[command("standby")]
+pub async fn standby(radio: Section<Radio>, app: Section<App>) -> laravel::Result<()> {
+    let stopping = async {
+        let _ = stopping().await;
+    };
+    stand_by(radio.icecast()?, radio.shelter(&app), stopping).await;
     Ok(())
 }
 

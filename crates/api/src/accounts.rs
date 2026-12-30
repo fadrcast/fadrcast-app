@@ -86,12 +86,16 @@ pub async fn delete_station(station: Station, channels: &Channels) -> laravel::R
     }
     laravel::task::spawn_blocking(move || folders.iter().try_for_each(|folder| remove(folder))).await??;
     let message = crate::geo::message(station.id);
+    let station_id = station.id;
     station.delete().await?;
     // Another station may get its number.
     if let Err(error) = std::fs::remove_file(&message)
         && error.kind() != std::io::ErrorKind::NotFound
     {
         tracing::warn!(%error, "the message of a deleted station stays");
+    }
+    if let Err(error) = channels.shelter().clear_sound(station_id) {
+        tracing::warn!(%error, "the standby sound of a deleted station stays");
     }
     Ok(())
 }

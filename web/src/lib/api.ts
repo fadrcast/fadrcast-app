@@ -876,6 +876,16 @@ starts_at: number, ends_at: number,
  */
 on_time: boolean, created_at: string | null, updated_at: string | null, };
 
+export type Standby = { 
+/**
+ * The station has a sound of its own: without one, its listeners hear nothing.
+ */
+sound: boolean, 
+/**
+ * Its listeners are kept if the stream stops now. Nothing is known off air, or while Icecast does not answer.
+ */
+ready: boolean | null, };
+
 /**
  * A radio station: one stream.
  */

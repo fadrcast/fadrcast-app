@@ -5,7 +5,8 @@ use crate::channels::Channels;
 use crate::config::{Radio, absolute};
 use crate::models::{ListenerSession, Station};
 use fadrcast_engine::IcecastClient;
-use fadrcast_engine::icecast::FeedEvent;
+use fadrcast_engine::icecast::{FeedEvent, Listener};
+use fadrcast_engine::standby::mount_of;
 use fadrcast_stats::country::Countries;
 use fadrcast_stats::identity::{IpHasher, is_bot};
 use fadrcast_stats::sessions::{OpenSession, compare};
@@ -20,6 +21,8 @@ use std::time::Duration;
 const CONFIRM_EVERY: Duration = Duration::from_secs(15);
 /// Many people often leave together: the list of listeners is asked for once.
 const GATHER: Duration = Duration::from_secs(1);
+/// More than Icecast needs to move someone from one mount point to another.
+const MOVE: Duration = Duration::from_millis(500);
 /// Without news of a listener for this long, the listening is over.
 const LOST_AFTER: i64 = 60;
 
@@ -70,10 +73,12 @@ impl Audience {
 
     /// Cut off those who may no longer listen. When they come back, they are told why.
     pub async fn turn_away(&self, station: &Station) -> fadrcast_core::Result<()> {
-        for listener in self.icecast.listeners(&station.mount).await? {
-            let country = listener.ip.and_then(|ip| self.country(ip));
-            if !station.lets_in(country.as_deref()) {
-                self.icecast.disconnect(&station.mount, listener.id).await?;
+        for mount in [&station.mount, &mount_of(&station.mount)] {
+            for listener in self.icecast.listeners(mount).await? {
+                let country = listener.ip.and_then(|ip| self.country(ip));
+                if !station.lets_in(country.as_deref()) {
+                    self.icecast.disconnect(mount, listener.id).await?;
+                }
             }
         }
         Ok(())
@@ -99,7 +104,7 @@ impl Audience {
             tokio::select! {
                 event = feed.next() => match event? {
                     Some(FeedEvent::ListenerAttached { mount, id, ip, user_agent, connected_at }) => {
-                        if let Some(station) = streaming_on(&mount).await? {
+                        if let Some(station) = Station::listened_at(&mount).await? {
                             self.open(station.id, self.visitor(id, connected_at, ip, user_agent)).await?;
                         }
                     }
@@ -115,7 +120,7 @@ impl Audience {
                 {
                     look_at = None;
                     for mount in changed.drain() {
-                        if let Some(station) = streaming_on(&mount).await? {
+                        if let Some(station) = Station::listened_at(&mount).await? {
                             self.synchronize(&station, false).await?;
                         }
                     }
@@ -181,14 +186,35 @@ impl Audience {
         Ok(())
     }
 
+    /// Those of its stream, and those who wait for it to come back.
+    async fn listeners(&self, station: &Station) -> fadrcast_core::Result<Vec<Listener>> {
+        let mut listeners = self.icecast.listeners(&station.mount).await?;
+        for waiting in self.icecast.listeners(&mount_of(&station.mount)).await? {
+            // Moved between both questions.
+            if listeners.iter().all(|listener| listener.id != waiting.id) {
+                listeners.push(waiting);
+            }
+        }
+        Ok(listeners)
+    }
+
     /// Make the open sessions match the listeners Icecast has right now.
     async fn synchronize(&self, station: &Station, after_a_gap: bool) -> laravel::Result<()> {
         let station_id = station.id;
-        let listeners = self.icecast.listeners(&station.mount).await?;
-        let now = now();
         let open = open_sessions(station_id, None).await?;
-        let connected: Vec<_> = listeners.iter().map(|listener| (listener.id, now - listener.connected)).collect();
-        let differences = compare(&open, &connected);
+        let mut listeners = self.listeners(station).await?;
+        let mut now = now();
+        let since = |listener: &Listener, now: i64| (listener.id, now - listener.connected);
+        let mut connected: Vec<_> = listeners.iter().map(|listener| since(listener, now)).collect();
+        let mut differences = compare(&open, &connected);
+        if !differences.gone.is_empty() {
+            // For a moment, someone who goes from one stream of the station to the other is on neither.
+            tokio::time::sleep(MOVE).await;
+            listeners = self.listeners(station).await?;
+            now = self::now();
+            connected = listeners.iter().map(|listener| since(listener, now)).collect();
+            differences = compare(&open, &connected);
+        }
 
         if !differences.gone.is_empty() {
             let gone = &differences.gone;
@@ -214,10 +240,6 @@ impl Audience {
         }
         Ok(())
     }
-}
-
-async fn streaming_on(mount: &str) -> laravel::Result<Option<Station>> {
-    Station::query().filter(Station::mount.eq(mount)).first().await
 }
 
 /// Everyone listening, or only this client of Icecast.

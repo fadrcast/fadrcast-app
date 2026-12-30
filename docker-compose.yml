@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Icecast for local development. Liquidsoap is started by Fadrcast itself (see LIQUIDSOAP_COMMAND).
+# To keep listeners connected when Fadrcast restarts: cargo run -- standby
 # Before the first start, and after any change of the ICECAST_* variables:
 #   cargo run -- icecast:config && docker compose up -d --force-recreate
 services:

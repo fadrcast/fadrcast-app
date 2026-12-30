@@ -2,7 +2,10 @@
 //! Icecast: its configuration file, and what it knows about the stream and its listeners.
 
 use crate::files::write_atomic;
+use crate::standby::mount_of;
 use fadrcast_core::{Error, Result};
+use reqwest::Method;
+use reqwest::header::CONNECTION;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -26,6 +29,8 @@ pub struct IcecastConfig {
     pub max_sources: u32,
     /// Without it, everyone may listen.
     pub listener_check: Option<ListenerCheck>,
+    /// Mount points whose listeners wait elsewhere while nothing streams there: see [`crate::standby`].
+    pub sheltered: Vec<String>,
 }
 
 /// Icecast asks Fadrcast about each listener: see [`crate::gate`].
@@ -51,6 +56,7 @@ impl IcecastConfig {
             max_listeners: 100,
             max_sources: 10,
             listener_check: None,
+            sheltered: Vec::new(),
         }
     }
 
@@ -83,6 +89,23 @@ impl IcecastConfig {
                 source = xml_text(&self.source_password),
                 url = xml_text(&url),
             );
+        }
+        // Those of the stations created later are only in the memory of Icecast: whoever arrives during a cut is told
+        // that there is no stream, until Icecast starts again.
+        for station in &self.sheltered {
+            let (station, standby) = (xml_text(station), xml_text(&mount_of(station)));
+            mount.push_str(&format!(
+                r#"
+  <mount type="normal">
+    <mount-name>{station}</mount-name>
+    <fallback-mount>{standby}</fallback-mount>
+    <fallback-override>all</fallback-override>
+  </mount>
+  <mount type="normal">
+    <mount-name>{standby}</mount-name>
+    <hidden>1</hidden>
+  </mount>"#
+            ));
         }
         format!(
             r#"<?xml version="1.0"?>
@@ -128,7 +151,7 @@ impl IcecastConfig {
 </icecast>
 "#,
             // Fadrcast itself and the sources count as clients.
-            clients = self.max_listeners.saturating_add(20),
+            clients = self.max_listeners.saturating_add(self.max_sources).saturating_add(20),
             sources = self.max_sources,
             source = xml_text(&self.source_password),
             admin = xml_text(&self.admin_password),
@@ -203,15 +226,35 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 impl IcecastClient {
     pub fn new(config: &IcecastConfig) -> Self {
         Self {
-            // The proxy variables of the environment must not capture local calls.
-            http: reqwest::Client::builder().no_proxy().connect_timeout(REQUEST_TIMEOUT).build().unwrap_or_default(),
+            // The proxy variables of the environment must not capture local calls. Icecast promises to keep its
+            // connections open, then closes them: the next request on one of them would fail.
+            http: reqwest::Client::builder()
+                .no_proxy()
+                .connect_timeout(REQUEST_TIMEOUT)
+                .pool_max_idle_per_host(0)
+                .build()
+                .unwrap_or_default(),
             base: format!("http://{}:{}", config.host, config.port),
             password: config.admin_password.clone(),
         }
     }
 
     async fn get(&self, path: &str, mount: Option<&str>, timeout: Option<Duration>) -> Result<reqwest::Response> {
-        let mut request = self.http.get(format!("{}{path}", self.base)).basic_auth("admin", Some(&self.password));
+        self.send(Method::GET, path, mount, timeout).await
+    }
+
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        mount: Option<&str>,
+        timeout: Option<Duration>,
+    ) -> Result<reqwest::Response> {
+        let mut request = self
+            .http
+            .request(method, format!("{}{path}", self.base))
+            .basic_auth("admin", Some(&self.password))
+            .header(CONNECTION, "close");
         if let Some(mount) = mount {
             request = request.query(&[("mount", mount)]);
         }
@@ -282,6 +325,25 @@ impl IcecastClient {
                 })
             })
             .collect()
+    }
+
+    /// Whether something is sent to this mount point, even a hidden one.
+    pub async fn is_fed(&self, mount: &str) -> Result<bool> {
+        Ok(self.source("/admin/listclients.json", mount).await?.is_some())
+    }
+
+    /// Send the listeners of `mount` to `standby` when it stops, and those already there back to it.
+    pub(crate) async fn shelter(&self, mount: &str, standby: &str) -> Result<()> {
+        for (path, from) in [
+            (format!("/admin/fallbacks?fallback={standby}"), mount),
+            (format!("/admin/moveclients?destination={mount}"), standby),
+        ] {
+            let status = self.send(Method::POST, &path, Some(from), Some(REQUEST_TIMEOUT)).await?.status();
+            if !status.is_success() {
+                return Err(Error::Engine(format!("Icecast answered {status} to {path}")));
+            }
+        }
+        Ok(())
     }
 
     /// Cut off a listener. Their player may connect again.
@@ -382,6 +444,13 @@ mod tests {
         assert!(xml.contains("<password>source-secret</password>"));
         let token = crate::gate::token("admin-secret");
         assert!(xml.contains(&format!("value=\"http://fadrcast:8001/{token}\"")), "{xml}");
+    }
+
+    #[test]
+    fn listeners_wait_on_a_hidden_mount() {
+        let xml = IcecastConfig { sheltered: vec!["/stream/rock".into()], ..IcecastConfig::for_tests() }.to_xml();
+        assert!(xml.contains("<fallback-mount>/standby/stream/rock</fallback-mount>"), "{xml}");
+        assert!(xml.contains("<mount-name>/standby/stream/rock</mount-name>\n    <hidden>1</hidden>"), "{xml}");
     }
 
     #[test]

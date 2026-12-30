@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use crate::models::{ApiKey, Clock, Directory, Dj, Interruption, Playlist, Podcast, RemoteFile, Slot, Track};
+use fadrcast_engine::standby::station_mount;
 use laravel::db;
 use laravel::model::{HasMany, model};
 use laravel::prelude::*;
@@ -122,6 +123,11 @@ pub struct Round {
 }
 
 impl Station {
+    /// The station someone listens to at this mount point, even while they wait for it.
+    pub async fn listened_at(mount: &str) -> laravel::Result<Option<Self>> {
+        Self::query().filter(Self::mount.eq(station_mount(mount))).first().await
+    }
+
     pub fn description(&self) -> Directory {
         self.directory.as_ref().map(|directory| directory.0.clone()).unwrap_or_default()
     }

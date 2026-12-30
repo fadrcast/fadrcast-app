@@ -71,7 +71,7 @@ pub async fn check_listeners(audience: Inject<Audience>) -> laravel::Result<()> 
 }
 
 async fn instead(audience: &Audience, mount: &str, ip: IpAddr) -> laravel::Result<Option<String>> {
-    let Some(station) = Station::query().filter(Station::mount.eq(mount)).first().await? else { return Ok(None) };
+    let Some(station) = Station::listened_at(mount).await? else { return Ok(None) };
     let refused = !station.lets_in(audience.country(ip).as_deref());
     Ok(refused.then(|| format!("/{FOLDER}/{}.mp3", station.id)))
 }

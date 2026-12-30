@@ -917,6 +917,7 @@ name = "fadrcast-engine"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64",
  "fadrcast-core",
  "reqwest",
  "rustix",

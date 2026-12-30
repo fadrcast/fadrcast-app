@@ -10,7 +10,7 @@ use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
 /// Loudness every track is brought to, in LUFS: usual for web radio, and it leaves room for peaks.
-const LOUDNESS: f64 = -16.;
+pub const LOUDNESS: f64 = -16.;
 
 /// A file of the music folder.
 #[model]

@@ -5,8 +5,8 @@ use crate::http::public as public_api;
 use crate::http::teams::{station_member, team_member};
 use crate::http::{
     clocks, covers, directory, djs, engine, events, geo, history, interface, interruptions, invitations, keys, library,
-    now, playlists, podcasts, points, registration, remote_files, server, slots, stations, statistics, teams, tracks,
-    upcoming, users,
+    now, playlists, podcasts, points, registration, remote_files, server, slots, standby, stations, statistics, teams,
+    tracks, upcoming, users,
 };
 use crate::mcp::{self, ApiKeys};
 use crate::models::Role;
@@ -199,6 +199,10 @@ fn admins(route: &mut Router) {
     route.put("/stations/{station}/geo", geo::update);
     route.post("/stations/{station}/geo/message", geo::set_message).middleware(LimitUploads::megabytes(11));
     route.delete("/stations/{station}/geo/message", geo::clear_message);
+
+    route.get("/stations/{station}/standby", standby::show);
+    route.post("/stations/{station}/standby/sound", standby::set_sound).middleware(LimitUploads::megabytes(51));
+    route.delete("/stations/{station}/standby/sound", standby::clear_sound);
 
     route.get("/stations/{station}/keys", keys::index);
     route.post("/stations/{station}/keys", keys::store);

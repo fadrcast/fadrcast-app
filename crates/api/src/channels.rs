@@ -8,7 +8,7 @@ use crate::models::{Category, Station, Track};
 use crate::radio::Pulse;
 use fadrcast_core::Error;
 use fadrcast_engine::{
-    Engine, EngineState, EngineStatus, LiquidsoapConfig, LiquidsoapEngine, LiveDoor, Program, Stream,
+    Engine, EngineState, EngineStatus, LiquidsoapConfig, LiquidsoapEngine, LiveDoor, Program, Shelter, Stream,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -60,6 +60,7 @@ pub struct Channels {
     launcher: Arc<dyn Launcher>,
     data: PathBuf,
     media: PathBuf,
+    shelter: Shelter,
     has_live: bool,
     most_on_air: usize,
     open: Mutex<HashMap<i64, Arc<Channel>>>,
@@ -99,6 +100,7 @@ pub async fn service(container: laravel::container::Container) -> laravel::Resul
         launcher: container.resolve::<dyn Launcher>().await?,
         data: radio.data(&config.app).join("stations"),
         media: radio.media(&config.app),
+        shelter: radio.shelter(&config.app),
         has_live: radio.live_port.is_some(),
         most_on_air: radio.stations_on_air,
         open: Mutex::default(),
@@ -191,20 +193,38 @@ impl Channels {
                     .then(|| format!("{}/stations/{}/logo.jpg", url.trim_end_matches('/'), station.id));
                 directory.0.describe(&mut stream, public_url, logo);
             }
+            // First: it may fall as soon as it streams. Better on air without a net than not at all.
+            if let Err(error) = self.shelter.open(station.id, &station.mount) {
+                tracing::error!(station = station.id, %error, "its listeners are not kept if it falls");
+            }
             channel.engine.start(stream).await
         }
         .await;
         // Once launched, the engine keeps trying: it keeps its place.
         if channel.status().state == EngineState::Stopped {
             locked(&self.on_air).remove(&station.id);
+            self.let_go(station.id);
         }
         started
     }
 
     pub async fn stop(&self, station: &Station) -> fadrcast_core::Result<()> {
         self.of(station).engine.stop().await?;
+        self.let_go(station.id);
         locked(&self.on_air).remove(&station.id);
         Ok(())
+    }
+
+    /// Nobody waits for a station that left the air on purpose.
+    pub fn let_go(&self, station_id: i64) {
+        if let Err(error) = self.shelter.close(station_id) {
+            tracing::error!(station = station_id, %error, "its listeners are kept waiting for nothing");
+        }
+    }
+
+    /// What its listeners hear while it is down.
+    pub fn shelter(&self) -> &Shelter {
+        &self.shelter
     }
 
     /// Stop everything about a station that is about to be deleted.
@@ -216,6 +236,7 @@ impl Channels {
             let Error::Busy = error else { return Err(error.into()) };
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+        self.let_go(station.id);
         locked(&self.on_air).remove(&station.id);
         locked(&self.open).remove(&station.id);
         Ok(())

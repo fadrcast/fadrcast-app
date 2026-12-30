@@ -22,6 +22,7 @@ pub mod registration;
 pub mod remote_files;
 pub mod server;
 pub mod slots;
+pub mod standby;
 pub mod stations;
 pub mod statistics;
 pub mod teams;

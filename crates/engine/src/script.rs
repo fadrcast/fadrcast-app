@@ -13,7 +13,7 @@ pub(crate) const CONTROL_VARIABLE: &str = "FADRCAST_CONTROL_URL";
 pub(crate) const LIVE_PORT_VARIABLE: &str = "FADRCAST_LIVE_PORT";
 
 /// A Liquidsoap string literal.
-fn quoted(value: &str) -> String {
+pub(crate) fn quoted(value: &str) -> String {
     let mut literal = String::with_capacity(value.len() + 2);
     literal.push('"');
     for c in value.chars() {
