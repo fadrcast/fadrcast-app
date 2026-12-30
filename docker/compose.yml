@@ -42,7 +42,7 @@ services:
       # Where DJs connect. Their passwords travel in clear text.
       - ${DJ_PORT:-127.0.0.1:8005}:${LIVE_PORT:-8005}
 
-  # Keeps listeners connected while the others are updated: started after them, it leaves once the radio is back.
+  # Keeps listeners connected while the radio is down. Update it after `fadrcast`, not with it: docs/exploitation.md
   standby:
     image: fadrcast
     build: ..

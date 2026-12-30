@@ -383,6 +383,7 @@ async fn listeners_wait_while_the_station_is_down() {
             assert_eq!(alone_on(&icecast, "/live").await, listener);
         }
         // Updated as well: it does not leave before the station is back.
+        let server = shelter.watched().unwrap();
         leave.send(()).unwrap();
         assert!(tokio::time::timeout(Duration::from_secs(3), &mut service).await.is_err(), "it left them alone");
         engine.start(lab.stream()).await.unwrap();
@@ -395,6 +396,11 @@ async fn listeners_wait_while_the_station_is_down() {
         println!("{name}: the standby sound was heard for {} s", heard as f64 / 2.);
         assert!(heard >= 12, "{heard}");
         engine.stop().await.unwrap();
+
+        // Without Fadrcast, there is nothing to wait for.
+        drop(server);
+        let service = stand_by(lab.config.icecast.clone(), shelter, tokio::time::sleep(Duration::from_secs(2)));
+        tokio::time::timeout(Duration::from_secs(4), service).await.expect("it stays for nothing");
     }
 }
 

@@ -14,6 +14,7 @@ use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use fadrcast_core::{Error, Result};
 use std::collections::HashMap;
+use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -26,7 +27,7 @@ use tokio::task::JoinHandle;
 const PREFIX: &str = "/standby";
 /// How often the folder is read.
 const LOOK_EVERY: Duration = Duration::from_millis(500);
-/// Asked to stop, for instance because it is updated as well, it first waits for the stations to come back.
+/// Asked to stop, for instance because it is updated right after Fadrcast, it first waits for the stations to come back.
 const LEAVE_WITHIN: Duration = Duration::from_secs(50);
 const ENCODE_WITHIN: Duration = Duration::from_secs(90);
 
@@ -72,6 +73,22 @@ impl Shelter {
 
     pub fn clear_sound(&self, station_id: i64) -> Result<()> {
         remove(&self.sound(station_id))
+    }
+
+    /// Say that Fadrcast runs, for as long as the answer is kept: however it stops, the system takes the lock back.
+    pub fn watched(&self) -> std::io::Result<File> {
+        std::fs::create_dir_all(&self.folder)?;
+        let lock = File::create(self.lock())?;
+        lock.try_lock()?;
+        Ok(lock)
+    }
+
+    fn is_watched(&self) -> bool {
+        File::open(self.lock()).is_ok_and(|lock| matches!(lock.try_lock_shared(), Err(TryLockError::WouldBlock)))
+    }
+
+    fn lock(&self) -> PathBuf {
+        self.folder.join("server.lock")
     }
 
     /// Stations to stand by for.
@@ -143,7 +160,9 @@ pub async fn stand_by(icecast: IcecastConfig, shelter: Shelter, stopping: impl F
         }
     }
     let asked = Instant::now();
-    while asked.elapsed() < LEAVE_WITHIN && someone_waits(&client, posts.keys()).await {
+    // Without Fadrcast, no station comes back. Docker Compose does not even start it before this program has left, when
+    // it updates both at once.
+    while asked.elapsed() < LEAVE_WITHIN && shelter.is_watched() && someone_waits(&client, posts.keys()).await {
         tokio::time::sleep(LOOK_EVERY).await;
     }
 }
@@ -326,6 +345,16 @@ mod tests {
         let lengths: Vec<_> = frames(&mp3).map(<[u8]>::len).collect();
         assert_eq!(lengths, [417, 418, 417]);
         assert_eq!(frames(b"not audio at all").count(), 0);
+    }
+
+    #[test]
+    fn knows_whether_fadrcast_runs() {
+        let shelter = shelter("lock");
+        assert!(!shelter.is_watched());
+        let server = shelter.watched().unwrap();
+        assert!(shelter.is_watched());
+        drop(server);
+        assert!(!shelter.is_watched());
     }
 
     #[test]

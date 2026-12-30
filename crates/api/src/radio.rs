@@ -50,6 +50,9 @@ pub async fn run_stations(channels: Inject<Channels>) -> laravel::Result<()> {
     if nobody_yet().await? {
         tracing::warn!(code = setup_code(), "no account yet: open the interface and enter this code");
     }
+    let _running = channels.shelter().watched().inspect_err(|error| {
+        tracing::warn!(%error, "listeners may be cut when the standby program is updated");
+    });
     for station in Station::query().get().await? {
         if !station.on_air {
             channels.let_go(station.id);
