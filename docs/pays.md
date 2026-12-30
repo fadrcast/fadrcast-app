@@ -18,6 +18,8 @@ Il faut une base au format MMDB (`GEOIP_DATABASE`, voir la [configuration](confi
 
 Après avoir ajouté la base, récrivez la configuration d'Icecast et redémarrez-le : [appliquer un changement](configuration.md#appliquer-un-changement).
 
+Si le fichier manque ou ne peut pas être lu, la radio reste écoutable, mais **aucun pays n'est bloqué** : l'onglet **Pays** et le journal le signalent. Remettez le fichier, puis redémarrez Fadrcast.
+
 ## Limites
 
 - Le pays vient de l'adresse IP. Un VPN ou un proxy contourne le blocage.

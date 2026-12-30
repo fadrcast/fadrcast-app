@@ -49,10 +49,12 @@ pub async fn service(container: laravel::container::Container) -> laravel::Resul
     Ok(Audience {
         icecast: IcecastClient::new(&icecast),
         hasher: IpHasher::from_file(&app.storage_path("app/statistics.key"))?,
-        countries: match &radio.geoip_database {
-            Some(file) => Some(Countries::open(&absolute(app, file))?),
-            None => None,
-        },
+        // Icecast lets nobody in without an answer: a missing file must not silence the station.
+        countries: radio.geoip_database.as_ref().and_then(|file| {
+            Countries::open(&absolute(app, file))
+                .inspect_err(|error| tracing::error!(%error, "every country may listen until it is back"))
+                .ok()
+        }),
         channels: container.resolve::<Channels>().await?,
     })
 }
@@ -62,7 +64,7 @@ pub fn now() -> i64 {
 }
 
 impl Audience {
-    /// Name of the country database, if there is one.
+    /// Name of the country database, if there is one that can be read.
     pub fn country_source(&self) -> Option<String> {
         self.countries.as_ref().map(|countries| countries.source().to_owned())
     }

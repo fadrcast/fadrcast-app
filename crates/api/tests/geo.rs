@@ -22,7 +22,12 @@ fn without_countries() -> Application {
 #[laravel::test(app = without_countries)]
 async fn without_a_country_database_nobody_is_refused(app: Application) -> laravel::Result<()> {
     let admin = admin().await?;
-    app.get(RULE).acting_as(&admin).await.assert_ok().assert_json_path("available", false);
+    app.get(RULE)
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json_path("available", false)
+        .assert_json_path("unreadable", false);
 
     let wrong = Attachment::from_data(&b"not audio at all"[..], "message.mp3");
     app.post(MESSAGE)
@@ -37,6 +42,23 @@ async fn without_a_country_database_nobody_is_refused(app: Application) -> larav
     app.put(RULE).acting_as(&admin).json(block).await.assert_unprocessable();
     app.put(RULE).acting_as(&admin).json(json!({ "mode": "off", "countries": ["fr"] })).await.assert_unprocessable();
     app.delete(MESSAGE).acting_as(&admin).await.assert_ok().assert_json_path("message", false);
+    Ok(())
+}
+
+fn with_a_missing_file() -> Application {
+    configure().with_envs([("GEOIP_DATABASE", "/nowhere/countries.mmdb")]).create()
+}
+
+#[laravel::test(app = with_a_missing_file)]
+async fn a_missing_country_database_does_not_stop_the_audience(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    app.get(RULE)
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json_path("available", false)
+        .assert_json_path("unreadable", true);
+    app.get("/api/stations/1/statistics/live").acting_as(&admin).await.assert_ok();
     Ok(())
 }
 

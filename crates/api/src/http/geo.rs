@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 use super::api_error;
 use crate::audience::Audience;
+use crate::config::Radio;
 use crate::geo::message;
 use crate::models::{GeoMode, Station};
 use fadrcast_core::Error;
@@ -16,6 +17,8 @@ use serde::Serialize;
 pub struct Geo {
     /// The server has a country database: without one, everyone may listen.
     available: bool,
+    /// It is set to use one, but cannot read it.
+    unreadable: bool,
     /// Its name.
     source: Option<String>,
     mode: GeoMode,
@@ -44,6 +47,7 @@ fn state(station: &Station, audience: &Audience) -> Geo {
     let source = audience.country_source();
     Geo {
         available: source.is_some(),
+        unreadable: source.is_none() && laravel::config().section::<Radio>().geoip_database.is_some(),
         source,
         mode: station.geo_mode,
         countries: station.geo_countries.as_ref().map(|countries| countries.0.clone()).unwrap_or_default(),

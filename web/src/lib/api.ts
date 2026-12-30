@@ -130,6 +130,10 @@ export type Geo = {
  */
 available: boolean, 
 /**
+ * It is set to use one, but cannot read it.
+ */
+unreadable: boolean, 
+/**
  * Its name.
  */
 source: string | null, mode: GeoMode, countries: Array<string>, 

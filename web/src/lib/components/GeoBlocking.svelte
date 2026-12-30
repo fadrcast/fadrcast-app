@@ -67,7 +67,13 @@
 {#if geo}
 	<section class="card">
 		<h2>Pays</h2>
-		{#if !geo.available}
+		{#if geo.unreadable}
+			<p class="error" role="status">
+				La base de pays de ce serveur est introuvable ou illisible. En attendant, tous les pays peuvent
+				écouter{geo.mode === 'off' ? '' : ', même ceux que tu as bloqués'}. Vérifie le fichier indiqué par
+				<code>GEOIP_DATABASE</code>, puis redémarre Fadrcast.
+			</p>
+		{:else if !geo.available}
 			<p class="muted">
 				Tous les pays peuvent écouter. Pour en bloquer, ce serveur a besoin d’une base de pays : voir la
 				variable
