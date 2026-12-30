@@ -82,6 +82,8 @@ pub struct Upcoming {
     pub id: Option<u64>,
     /// Unix time. Unknown during a live.
     pub at: Option<i64>,
+    /// When the next one starts, or when something cuts it. Unknown during a live, and for a clock.
+    pub ends_at: Option<i64>,
     #[cfg_attr(test, ts(type = "Category | 'interruption' | 'clock'"))]
     pub kind: &'static str,
     /// Of the track, or the name of the interruption or of the clock that starts.
@@ -98,7 +100,18 @@ pub struct Upcoming {
 
 impl Upcoming {
     fn new(kind: &'static str, title: String, at: Option<i64>) -> Self {
-        Self { id: None, at, kind, title, artist: None, playlist: None, by_hand: false, on_time: false, is_cut: false }
+        Self {
+            id: None,
+            at,
+            ends_at: None,
+            kind,
+            title,
+            artist: None,
+            playlist: None,
+            by_hand: false,
+            on_time: false,
+            is_cut: false,
+        }
     }
 }
 
@@ -614,6 +627,9 @@ impl Planner {
                 }
             }
             clock = end;
+            if let Some(last) = upcoming.last_mut() {
+                last.ends_at = (!live).then_some(clock);
+            }
             // What cuts the last one is worth a line.
             if titles == AHEAD && blocks.is_empty() || upcoming.len() >= MOST_AHEAD {
                 break;
@@ -1691,6 +1707,10 @@ mod tests {
         /// The list, as `title` or `title!` when it is cut, with the seconds from this time.
         async fn list(&mut self, now: i64) -> laravel::Result<Vec<(String, i64)>> {
             let list = self.look_ahead(now, false).await?;
+            for pair in list.windows(2).filter(|pair| pair[0].kind != "clock") {
+                assert_eq!(pair[0].ends_at, pair[1].at, "one starts where the one before it ends");
+            }
+            assert!(list.iter().all(|each| each.ends_at.is_some() != (each.kind == "clock")));
             let line = |each: Upcoming| {
                 let mark = if each.is_cut { "!" } else { "" };
                 (each.title + mark, each.at.unwrap_or_default() - now)

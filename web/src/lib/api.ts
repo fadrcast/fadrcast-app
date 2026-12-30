@@ -1060,7 +1060,11 @@ id: number | null,
 /**
  * Unix time. Unknown during a live.
  */
-at: number | null, kind: Category | 'interruption' | 'clock', 
+at: number | null, 
+/**
+ * When the next one starts, or when something cuts it. Unknown during a live, and for a clock.
+ */
+ends_at: number | null, kind: Category | 'interruption' | 'clock', 
 /**
  * Of the track, or the name of the interruption or of the clock that starts.
  */
