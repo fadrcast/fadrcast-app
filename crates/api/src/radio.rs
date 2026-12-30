@@ -7,7 +7,7 @@ use crate::channels::{Channel, Channels};
 use crate::guard;
 use crate::http::auth::{nobody_yet, setup_code};
 use crate::interruptions::{self, Watch};
-use crate::models::{Dj, MissReason, Play, Playlist, Slot, Station};
+use crate::models::{Clock, Dj, MissReason, Play, Playlist, Reason, Slot, Station};
 use fadrcast_core::Error;
 use fadrcast_engine::{Engine, EngineEvent, EngineState, Kind, LiveDoor, TrackStarted};
 use laravel::db;
@@ -154,6 +154,9 @@ async fn run(channel: &Arc<Channel>) -> laravel::Result<()> {
                         engine.refresh();
                     }
                 }
+                Request::Fork(answer) => {
+                    let _ = answer.send(planner.fork(now()));
+                }
                 Request::Unreadable(number) => planner.leave_out(number),
                 // Checking a password takes time, on purpose: the next track must not wait for it.
                 Request::Live { user, password, answer } => {
@@ -231,17 +234,17 @@ fn carry_on<T: Default>(result: laravel::Result<T>) -> T {
 
 /// Watches the schedule, once a minute.
 #[derive(Default)]
-struct Schedule {
+pub struct Schedule {
     minute: i64,
     slot: Option<i64>,
     live: bool,
     /// When interruptions last cut the program.
-    cut_at: i64,
+    pub cut_at: i64,
 }
 
 impl Schedule {
     /// Returns whether another slot started.
-    async fn tick(&mut self, station_id: i64, planner: &mut Planner, engine: &dyn Engine) -> laravel::Result<bool> {
+    pub async fn tick(&mut self, station_id: i64, planner: &mut Planner, engine: &dyn Engine) -> laravel::Result<bool> {
         let minute = now() / 60;
         if minute == self.minute {
             return Ok(false);
@@ -310,7 +313,7 @@ pub async fn follow_audience(audience: Inject<Audience>) -> laravel::Result<()> 
     }
 }
 
-async fn start_play(station_id: i64, track: TrackStarted, autodj: &AutoDj) -> laravel::Result<()> {
+pub async fn start_play(station_id: i64, track: TrackStarted, autodj: &AutoDj) -> laravel::Result<()> {
     let mut title = track.title;
     if track.kind == Kind::Live {
         // Streaming software often sends nothing, and the same title several times.
@@ -335,6 +338,12 @@ async fn start_play(station_id: i64, track: TrackStarted, autodj: &AutoDj) -> la
         Some(id) => Playlist::find(id).await?,
         None => None,
     };
+    let clock = match origin.clock {
+        Some(id) => Clock::find(id).await?.map(|clock| clock.name),
+        None => None,
+    };
+    let name = playlist.as_ref().map(|playlist| playlist.name.clone());
+    let reason = origin.reason.map(|reason| db::Json(Reason { clock, playlist: name, ..reason }));
     create!(Play {
         station_id,
         track_id: track.track_id,
@@ -345,6 +354,7 @@ async fn start_play(station_id: i64, track: TrackStarted, autodj: &AutoDj) -> la
         artist: track.artist,
         path: track.path,
         interruption: origin.interruption,
+        reason,
         started_at: now(),
     })
     .await?;

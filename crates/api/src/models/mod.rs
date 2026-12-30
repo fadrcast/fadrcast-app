@@ -23,7 +23,7 @@ pub use dj::Dj;
 pub use installation::{EmailLink, Installation, Purpose, Registration};
 pub use interruption::{Interruption, MissReason, MissedInterruption};
 pub use listener_session::ListenerSession;
-pub use play::Play;
+pub use play::{Play, Reason, Rule};
 pub use playlist::{Playlist, PlaylistTrack};
 pub use podcast::{Podcast, PodcastEpisode};
 pub use remote_file::RemoteFile;

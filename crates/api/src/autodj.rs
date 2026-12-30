@@ -5,12 +5,12 @@ use crate::audience::now;
 use crate::http::now::Next;
 use crate::interruptions::{self, Agenda};
 use crate::models::{
-    Category, Clock, ClockStep, Dj, Interruption, Playlist, Point, Programme, Round, Station, StepMode, Track,
-    played_ms,
+    Category, Clock, ClockStep, Dj, Interruption, Playlist, Point, Programme, Reason, Round, Rule, Station, StepMode,
+    Track, played_ms,
 };
 use fadrcast_engine::{Bed, Item, Kind, Mix, Program};
 use fadrcast_library::Points;
-use fadrcast_schedule::{Candidate, Heard, Period, Spacing, fill, is_open, shuffle};
+use fadrcast_schedule::{Candidate, Eased, Heard, Period, Pick, Spacing, fill, is_open, shuffle};
 use laravel::db;
 use laravel::model::update;
 use serde::{Deserialize, Serialize};
@@ -60,6 +60,8 @@ pub enum Request {
     Refresh,
     /// Someone changes what comes next. The answer: whether it was still to come.
     Change(Change, oneshot::Sender<bool>),
+    /// Someone wants to know what the hours to come would be: a copy to play with.
+    Fork(oneshot::Sender<Planner>),
 }
 
 /// What someone does to the tracks to come. A number is the `id` of an [`Upcoming`].
@@ -155,6 +157,17 @@ impl AutoDj {
         self.outbox.send(Request::Change(change, answer)).await.is_ok() && done.await.unwrap_or(false)
     }
 
+    /// A copy of what chooses the program. Nothing when the station is off the air.
+    pub async fn fork(&self) -> Option<Planner> {
+        // Off the air, nobody may answer.
+        if self.upcoming().is_empty() {
+            return None;
+        }
+        let (answer, planner) = oneshot::channel();
+        self.outbox.send(Request::Fork(answer)).await.ok()?;
+        planner.await.ok()
+    }
+
     pub fn upcoming(&self) -> Vec<Upcoming> {
         self.upcoming.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
@@ -213,6 +226,11 @@ pub struct Origin {
     /// Name of the interruption.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interruption: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock: Option<i64>,
+    /// Without the names of the clock and of the playlist.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<Reason>,
 }
 
 impl Origin {
@@ -292,6 +310,14 @@ impl Source {
         }
     }
 
+    fn rule(self) -> Rule {
+        match self {
+            Self::Library | Self::Step { mode: StepMode::Shuffle, .. } => Rule::Shuffle,
+            Self::Step { mode: StepMode::Sequential, .. } => Rule::Order,
+            Self::Step { mode: StepMode::Latest, .. } => Rule::Latest,
+        }
+    }
+
     /// Whether any other track would do.
     fn is_random(self) -> bool {
         matches!(self, Self::Library | Self::Step { mode: StepMode::Shuffle, .. })
@@ -307,6 +333,8 @@ struct Draw {
     place: i64,
     /// Another one when someone replaced it, and nothing when they removed it from what does not play at random.
     track_id: Option<i64>,
+    /// Why the one whose turn it is came out.
+    reason: Reason,
 }
 
 impl Draw {
@@ -362,6 +390,18 @@ impl Choice {
         if is_plain { Ending::default() } else { Ending::of(&self.track, station) }
     }
 
+    /// Without names.
+    fn reason(&self) -> Reason {
+        let step = self.turn.as_ref().map(|turn| turn.round.step + 1);
+        let reason = match (&self.guest, &self.draw, self.room) {
+            (Some(_), ..) => return Reason::new(Rule::Interruption),
+            (None, _, Some(room)) => Reason { room: Some(room), ..Reason::new(Rule::Filler) },
+            (None, Some(draw), None) if !draw.is_by_hand() => draw.reason.clone(),
+            _ => Reason::new(Rule::Hand),
+        };
+        Reason { step, ..reason }
+    }
+
     /// Where the program is once it played.
     fn after(&self, mut progress: Progress, ending: Ending) -> Progress {
         if let Some(turn) = &self.turn {
@@ -383,6 +423,7 @@ struct Block {
 }
 
 /// What a clock plays next.
+#[derive(Clone)]
 struct Turn {
     playlist_id: i64,
     /// How far the clock is once it played.
@@ -408,6 +449,13 @@ struct Guest {
     wait: Option<f64>,
 }
 
+/// What came out of a playlist, or of all the music.
+struct Picked {
+    position: i64,
+    track: Track,
+    eased: Option<Eased>,
+}
+
 /// A track that passes the time, and the seconds before what it waits for.
 struct Filler {
     track: Track,
@@ -415,6 +463,7 @@ struct Filler {
 }
 
 /// An item given to the engine. Nothing is recorded before it goes on air: we may change our mind.
+#[derive(Clone)]
 struct Planned {
     number: u64,
     track_id: i64,
@@ -432,6 +481,7 @@ struct Planned {
 /// The one on air, the one that follows, and those that a refresh replaced just when they started.
 const MAX_PLANNED: usize = 8;
 
+#[derive(Clone)]
 pub struct Planner {
     station_id: i64,
     media: PathBuf,
@@ -802,11 +852,11 @@ impl Planner {
         let (long, short): (Vec<_>, Vec<_>) =
             fillers.into_iter().partition(|(_, filler)| filler.duration_ms >= room * 1000);
         let last_artist = self.progress.last_artist.as_deref();
-        let track = match self.pick(long, None, last_artist, None, None).await? {
-            Some(track) => Some(track),
+        let picked = match self.pick(long, None, last_artist, None, None).await? {
+            Some(picked) => Some(picked),
             None => self.pick(short, None, last_artist, None, None).await?,
         };
-        Ok(track.map(|(_, track)| Filler { track, room }))
+        Ok(picked.map(|Picked { track, .. }| Filler { track, room }))
     }
 
     /// The engine cannot play this item: without this, it would be chosen again for ever.
@@ -847,6 +897,19 @@ impl Planner {
         self.next_at = self.next_at.map(|_| now + left);
     }
 
+    /// A copy, whose choices change nothing here. If someone is live, they are about to leave.
+    pub fn fork(&self, now: i64) -> Self {
+        let mut copy = self.clone();
+        copy.resume(now);
+        copy
+    }
+
+    /// The number of the item on air, and when the one after it starts.
+    pub fn on_air(&self) -> Option<(u64, i64)> {
+        let on_air = self.planned.iter().rev().find(|planned| planned.recorded)?;
+        Some((on_air.number, self.next_at?))
+    }
+
     /// Seconds before the end of the item on air from which the next one may play over it.
     pub fn overlap(&self) -> i64 {
         self.progress.ending.as_ref().map_or(0, |ending| ending.tail().ceil() as i64)
@@ -885,7 +948,7 @@ impl Planner {
             while files.len() < interruption.count as usize {
                 let (after, last_artist) = ((!is_random).then_some(last), self.progress.last_artist.as_deref());
                 let chosen = self.pick(candidates.clone(), after, last_artist, None, spacing.as_ref()).await?;
-                let Some((position, track)) = chosen else { break };
+                let Some(Picked { position, track, .. }) = chosen else { break };
                 last = position;
                 candidates.retain(|(_, candidate)| candidate.track_id != track.id);
                 files.push((track.id, in_order.then_some(last)));
@@ -1041,6 +1104,11 @@ impl Planner {
         spacing: Option<Spacing>,
     ) -> laravel::Result<Option<(Draw, Track)>> {
         let fits = |track: &Track| room.is_none_or(|room| track.played_ms() <= room);
+        let why = |track: &Track| Reason {
+            heard_at: track.chosen_at,
+            room: room.map(|room| room / 1000),
+            ..Reason::new(source.rule())
+        };
         if source.is_random() {
             for index in 0..course.waiting.len() {
                 let draw = &course.waiting[index];
@@ -1062,10 +1130,10 @@ impl Planner {
                 track.chosen_at = track.chosen_at.max(passed_over).max(to_come);
             }
             let last_artist = course.progress.last_artist.as_deref();
-            let Some((_, track)) = self.pick(candidates, None, last_artist, room, spacing.as_ref()).await? else {
-                return Ok(None);
-            };
-            let draw = Draw { id: course.new_id(), source, place: track.id, track_id: Some(track.id) };
+            let picked = self.pick(candidates, None, last_artist, room, spacing.as_ref()).await?;
+            let Some(Picked { track, eased, .. }) = picked else { return Ok(None) };
+            let reason = Reason { eased, ..why(&track) };
+            let draw = Draw { id: course.new_id(), source, place: track.id, track_id: Some(track.id), reason };
             course.placed.push(draw.clone());
             return Ok(Some((draw, track)));
         }
@@ -1081,14 +1149,16 @@ impl Planner {
         let mut waiting = course.waiting.clone();
         let mut placed = Vec::new();
         loop {
-            let Some((position, track)) = self.pick(candidates.clone(), Some(cursor), None, None, None).await? else {
-                return Ok(None);
-            };
+            let picked = self.pick(candidates.clone(), Some(cursor), None, None, None).await?;
+            let Some(Picked { position, track, .. }) = picked else { return Ok(None) };
             cursor = position;
             let known = waiting.iter().position(|draw| draw.source == source && draw.place == track.id);
             let mut draw = match known {
                 Some(index) => waiting.remove(index),
-                None => Draw { id: course.new_id(), source, place: track.id, track_id: Some(track.id) },
+                None => {
+                    let reason = why(&track);
+                    Draw { id: course.new_id(), source, place: track.id, track_id: Some(track.id), reason }
+                }
             };
             let Some(id) = draw.track_id else {
                 // Someone removed it: the one after it.
@@ -1109,7 +1179,7 @@ impl Planner {
         }
     }
 
-    /// The one after this position, or one heard long ago that fits in the room. With its position.
+    /// The one after this position, or one heard long ago that fits in the room.
     async fn pick(
         &self,
         mut candidates: Vec<(i64, Candidate)>,
@@ -1117,26 +1187,26 @@ impl Planner {
         last_artist: Option<&str>,
         room: Option<i64>,
         spacing: Option<&Spacing>,
-    ) -> laravel::Result<Option<(i64, Track)>> {
+    ) -> laravel::Result<Option<Picked>> {
         candidates.retain(|(_, track)| !self.is_left_out(track.track_id));
         for _ in 0..MAX_MISSING {
-            let id = match after {
+            let pick = match after {
                 Some(last) => {
                     let next = candidates.iter().find(|(position, _)| *position > last).or(candidates.first());
-                    next.map(|(_, track)| track.track_id)
+                    next.map(|(_, track)| Pick { track_id: track.track_id, eased: None })
                 }
                 None => {
                     let tracks = candidates.iter().map(|(_, track)| track.clone()).collect();
                     shuffle(tracks, last_artist, room, spacing, fastrand::u64(..))
                 }
             };
-            let Some(id) = id else { return Ok(None) };
+            let Some(Pick { track_id: id, eased }) = pick else { return Ok(None) };
             let position =
                 candidates.iter().find(|(_, track)| track.track_id == id).map_or(0, |(position, _)| *position);
             candidates.retain(|(_, track)| track.track_id != id);
             let Some(mut track) = Track::find(id).await? else { continue };
             if self.media.join(&track.path).is_file() {
-                return Ok(Some((position, track)));
+                return Ok(Some(Picked { position, track, eased }));
             }
             tracing::warn!(path = track.path, "track skipped: its file is gone");
             update!(track { missing: true }).await?;
@@ -1160,6 +1230,7 @@ impl Planner {
         let mix = self.mix(&ending, seconds, cut);
         let tail = ending.tail();
         let then = choice.after(self.progress.clone(), ending);
+        let reason = Some(choice.reason());
         let Choice { track, turn, draw, guest, room, programme } = choice;
         let origin = Origin {
             interruption: guest.as_ref().map(|guest| guest.name.clone()),
@@ -1169,6 +1240,8 @@ impl Planner {
                 .filter(|_| draw.as_ref().is_none_or(|draw| !draw.is_by_hand()))
                 .map(|turn| turn.playlist_id),
             slot: turn.as_ref().and_then(|turn| turn.round.programme.slot).map(|(id, _)| id),
+            clock: programme.as_ref().filter(|_| guest.is_none()).map(|programme| programme.clock_id),
+            reason,
         };
         let bed = guest.as_ref().and_then(|guest| guest.bed.clone());
         let (starts_at, ends_at) = match (wait, track.played()) {
@@ -1189,6 +1262,7 @@ impl Planner {
             mix,
             bed,
             silent: wait.is_some(),
+            origin: serde_json::to_string(&origin).unwrap_or_default(),
             ..Item::default()
         };
         self.planned.push_back(Planned {
@@ -1210,13 +1284,7 @@ impl Planner {
             // The file is not named.
             return Item { kind: Kind::Filler, title: FILLER_TITLE.into(), artist: Some(station.name.clone()), ..item };
         }
-        Item {
-            origin: serde_json::to_string(&origin).unwrap_or_default(),
-            kind: track.category.kind(),
-            title: track.title,
-            artist: track.artist,
-            ..item
-        }
+        Item { kind: track.category.kind(), title: track.title, artist: track.artist, ..item }
     }
 }
 
@@ -2056,6 +2124,42 @@ mod tests {
         let files = planner.files(&station, &interruption, now()).await?;
         assert_eq!(files[0].0, tracks[2], "nobody heard Y for three hours");
         assert_eq!(files.len(), 2, "then the gap gives way");
+        Ok(())
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn each_choice_has_a_reason(_app: Application) -> laravel::Result<()> {
+        let music = Music::new("reasons");
+        let tracks = music.tracks(&["a", "b"]).await?;
+        let why = |item: Option<Item>| Origin::parse(&item.expect("a track").origin).reason.expect("a reason");
+        let mut station = station().await?;
+        let mut planner = Planner::new(1, music.0.clone());
+        assert_eq!(why(planner.go_on().await?), Reason::new(Rule::Shuffle), "all the music, never heard");
+
+        // An empty clock changes nothing, and is named.
+        let clock_id = clock("Empty", &[]).await?;
+        update!(station { clock_id }).await?;
+        let item = planner.go_on().await?.expect("a track");
+        assert_eq!(Origin::parse(&item.origin).clock, Some(clock_id));
+        assert_eq!(why(Some(item)).step, None);
+
+        let mut station = usual("Songs", &tracks[..1], StepMode::Shuffle).await?;
+        update!(station { artist_gap: 0, title_gap: 60 }).await?;
+        heard(&tracks[..1], None, Some(30)).await?;
+        let mut planner = Planner::new(1, music.0.clone());
+        let reason = why(planner.go_on().await?);
+        assert_eq!((reason.rule, reason.step, reason.room), (Rule::Shuffle, Some(1), None));
+        assert_eq!(reason.eased, Some(Eased { artist: None, title: Some(1800) }));
+        assert!(reason.heard_at.is_some_and(|at| (now() - at - 1800).abs() < 5));
+
+        planner.look_ahead(now(), false).await?;
+        let id = planner.drawn.last().expect("one to come").id;
+        planner.change(Change::Replace { id, track_id: tracks[1] }, now());
+        let mut rules = Vec::new();
+        for _ in 0..4 {
+            rules.push(why(planner.go_on().await?).rule);
+        }
+        assert!(rules.contains(&Rule::Hand), "{rules:?}");
         Ok(())
     }
 

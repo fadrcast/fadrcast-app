@@ -137,10 +137,26 @@ pub struct Spacing {
     pub heard: Vec<Heard>,
 }
 
+/// What is left of the gaps of a [`Spacing`] that shrank for lack of music, in seconds. Nothing: it was kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export_to = "api.ts"))]
+pub struct Eased {
+    pub artist: Option<i64>,
+    pub title: Option<i64>,
+}
+
+/// The track that comes out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pick {
+    pub track_id: i64,
+    /// The gaps had to shrink for it.
+    pub eased: Option<Eased>,
+}
+
 impl Spacing {
     /// Which ones stayed away long enough. When there are none, the gaps shrink a quarter at a time, that of the
     /// artist first: anything is better than a silence.
-    fn allows(&self, candidates: &[Candidate]) -> Vec<bool> {
+    fn allows(&self, candidates: &[Candidate]) -> (Vec<bool>, Option<Eased>) {
         let song = |title: &str, artist: &Option<String>| key(title).zip(artist.as_deref().and_then(key));
         let (mut artists, mut songs, mut files) = (HashMap::new(), HashMap::new(), HashMap::new());
         for Heard { track_id, title, artist, at } in &self.heard {
@@ -170,10 +186,12 @@ impl Spacing {
                 is_enough(*title, self.title, for_title) && is_enough(*artist, self.artist, for_artist)
             };
             if since.iter().any(kept) {
-                return since.iter().map(kept).collect();
+                let left = |gap: i64, quarters: i64| (gap > 0 && quarters < 4).then_some(gap * quarters / 4);
+                let eased = Eased { artist: left(self.artist, for_artist), title: left(self.title, for_title) };
+                return (since.iter().map(kept).collect(), Some(eased).filter(|eased| *eased != Eased::default()));
             }
         }
-        Vec::new()
+        (Vec::new(), None)
     }
 }
 
@@ -188,10 +206,11 @@ pub fn shuffle(
     room: Option<i64>,
     spacing: Option<&Spacing>,
     random: u64,
-) -> Option<i64> {
+) -> Option<Pick> {
     candidates.sort_by_key(|candidate| candidate.chosen_at);
     let never_heard = candidates.iter().take_while(|candidate| candidate.chosen_at.is_none()).count();
-    let allowed = spacing.map_or_else(|| vec![true; candidates.len()], |spacing| spacing.allows(&candidates));
+    let (allowed, eased) =
+        spacing.map_or_else(|| (vec![true; candidates.len()], None), |spacing| spacing.allows(&candidates));
     let mut others = candidates.split_off(candidates.len().div_ceil(3).max(never_heard));
     let mut allowed = allowed.into_iter();
     candidates.retain(|_| allowed.next() == Some(true));
@@ -208,7 +227,7 @@ pub fn shuffle(
     }
     candidates.retain(|candidate| room.is_none_or(|room| candidate.duration_ms <= room));
     let index = random.checked_rem(candidates.len() as u64)?;
-    Some(candidates[index as usize].track_id)
+    Some(Pick { track_id: candidates[index as usize].track_id, eased })
 }
 
 #[cfg(test)]
@@ -217,6 +236,10 @@ mod tests {
 
     fn slot(days: &[u8], starts_at: u32, ends_at: u32) -> Slot {
         Slot { days: days.into(), starts_at, ends_at }
+    }
+
+    fn one(candidates: &[Candidate], last_artist: Option<&str>, spacing: Option<&Spacing>, random: u64) -> Option<i64> {
+        shuffle(candidates.to_vec(), last_artist, None, spacing, random).map(|pick| pick.track_id)
     }
 
     #[test]
@@ -271,21 +294,16 @@ mod tests {
     #[test]
     fn recent_tracks_wait_for_their_turn() {
         let candidates: Vec<_> = (0..9).map(|n| candidate(n, "", Some(100 - n))).collect();
-        let chosen: HashSet<_> =
-            (0..50).filter_map(|random| shuffle(candidates.clone(), None, None, None, random)).collect();
+        let chosen: HashSet<_> = (0..50).filter_map(|random| one(&candidates, None, None, random)).collect();
         assert_eq!(chosen, HashSet::from([6, 7, 8]));
     }
 
     #[test]
     fn new_tracks_come_first_and_artists_alternate() {
         let candidates = vec![candidate(1, "a", None), candidate(2, "b", None), candidate(3, "c", Some(1))];
-        assert!((0..9).all(|random| shuffle(candidates.clone(), Some("a"), None, None, random) == Some(2)));
-        assert_eq!(
-            shuffle(vec![candidate(1, "a", Some(1))], Some("a"), None, None, 5),
-            Some(1),
-            "better the same than nothing"
-        );
-        assert_eq!(shuffle(Vec::new(), None, None, None, 5), None);
+        assert!((0..9).all(|random| one(&candidates, Some("a"), None, random) == Some(2)));
+        assert_eq!(one(&[candidate(1, "a", Some(1))], Some("a"), None, 5), Some(1), "better the same than nothing");
+        assert_eq!(one(&[], None, None, 5), None);
     }
 
     fn heard(candidate: &Candidate, at: i64) -> Heard {
@@ -295,8 +313,7 @@ mod tests {
 
     /// All that may come out, in order.
     fn chosen(candidates: &[Candidate], spacing: &Spacing) -> Vec<i64> {
-        let one = |random| shuffle(candidates.to_vec(), None, None, Some(spacing), random);
-        let mut chosen: Vec<_> = (0..60).filter_map(one).collect();
+        let mut chosen: Vec<_> = (0..60).filter_map(|random| one(candidates, None, Some(spacing), random)).collect();
         chosen.sort_unstable();
         chosen.dedup();
         chosen
@@ -339,8 +356,8 @@ mod tests {
         let played = candidates.iter().map(|candidate| heard(candidate, 9999)).skip(1).collect();
         let spacing = Spacing { artist: 3600, title: 0, at: 10_000, heard: played };
         assert_eq!(chosen(&candidates, &spacing), [1, 2, 4]);
-        assert_eq!((0..9).filter_map(|n| shuffle(candidates.clone(), Some(" "), None, None, n)).count(), 9);
-        assert!((0..9).any(|n| shuffle(candidates.clone(), Some(" "), None, None, n) == Some(1)));
+        assert_eq!((0..9).filter_map(|n| one(&candidates, Some(" "), None, n)).count(), 9);
+        assert!((0..9).any(|n| one(&candidates, Some(" "), None, n) == Some(1)));
     }
 
     #[test]
@@ -367,6 +384,11 @@ mod tests {
         assert_eq!(chosen(&candidates, &spacing), [3], "that of the artist holds when no title can");
         spacing.title = 3000;
         assert_eq!(chosen(&candidates, &spacing), [1], "a title that waited long enough comes before another artist");
+
+        let eased = |spacing: &Spacing| shuffle(candidates.clone(), None, None, Some(spacing), 0).unwrap().eased;
+        assert_eq!(eased(&spacing), Some(Eased { artist: Some(0), title: None }), "and it says so");
+        spacing.artist = 0;
+        assert_eq!(eased(&spacing), None);
     }
 
     #[test]
