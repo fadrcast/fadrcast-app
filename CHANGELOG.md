@@ -8,6 +8,11 @@ Ce que chaque version change pour ceux qui s'en servent. L'interface lit ce fich
 - Les administrateurs du serveur installent les nouvelles versions depuis la page Serveur, en un clic. Si la nouvelle version ne marche pas, la précédente revient avec sa base.
 - Mises à jour automatiques, au choix : la nuit, à l'heure où il y a le moins d'auditeurs, après avoir prévenu. Une version qui demande une action attend toujours un accord.
 - Le numéro de version est en bas de chaque page. Il mène à la liste des nouveautés.
+- Simulation dans Planning : ce que la station passerait sur 24 heures ou 7 jours, avec la raison de chaque titre. L'historique donne aussi cette raison.
+- Thème clair, sombre ou celui de l'appareil, à choisir dans le menu du compte.
+
+### Améliorations
+- Chaque bouton a une icône, la même pour le même geste sur toutes les pages.
 
 ## 0.1.0 - 2026-12-30
 
