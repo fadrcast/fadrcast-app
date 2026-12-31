@@ -1,6 +1,6 @@
 # Installer avec systemd
 
-Pour un serveur Linux sans Docker. Il faut Liquidsoap 2.4 et Icecast 2.5 : les versions fournies par les distributions sont souvent plus anciennes. Voir [liquidsoap.info](https://www.liquidsoap.info/doc-2.4.7/install.html) et [icecast.org](https://icecast.org/download/).
+Pour un serveur Linux sans Docker. Il faut Liquidsoap 2.4 et Icecast 2.5 : les versions fournies par les distributions sont souvent plus anciennes. Voir [liquidsoap.info](https://www.liquidsoap.info/doc-2.4.7/install.html) et [icecast.org](https://icecast.org/download/). Pour la machine, voir la [configuration requise](installation-docker.md#configuration-requise).
 
 ## 1. Compiler
 

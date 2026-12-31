@@ -48,6 +48,6 @@ Supprimer une station supprime tout ce qu'elle contient, y compris les fichiers 
 
 ## Combien de stations à la fois
 
-Chaque station à l'antenne a son propre Liquidsoap : quand l'un s'arrête, les autres continuent. Comptez pour chacune 100 Mo de mémoire et un tiers de cœur (mesuré sur un serveur à quatre cœurs, en MP3 à 128 kb/s).
+Chaque station à l'antenne a son propre Liquidsoap : quand l'un s'arrête, les autres continuent. Comptez pour chacune 100 Mo de mémoire et un tiers de cœur (mesuré sur un serveur à quatre cœurs, en MP3 à 128 kb/s). Voir aussi la [configuration requise](installation-docker.md#configuration-requise).
 
 `STATIONS_ON_AIR` limite leur nombre à l'antenne, à 5 par défaut. Une station de plus est refusée, avec un message.

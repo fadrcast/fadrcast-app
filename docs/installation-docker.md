@@ -1,6 +1,20 @@
 # Installer avec Docker
 
-Il faut un serveur ou un ordinateur sous Linux (amd64 ou arm64), avec Docker et son module Compose. Prévoir 2 Go d'espace disque, en plus de la musique.
+Il faut un serveur ou un ordinateur sous Linux (amd64 ou arm64), avec Docker et son module Compose.
+
+## Configuration requise
+
+| Stations à l'antenne | Cœurs | Mémoire | Disque libre, hors musique |
+|---|---|---|---|
+| 1 à 3 | 1 | 1 Go, et 1 Go de swap | 5 Go |
+| 4 ou 5 (5 est la limite au départ) | 2 | 2 Go, et du swap | 10 Go |
+
+- **Mémoire.** Fadrcast et une station prennent environ 200 Mo, chaque station de plus 100 Mo. Au premier démarrage d'une station, et parfois après une mise à jour, il faut 450 Mo de plus pendant quelques secondes. Les stations sont préparées une par une : ces pointes ne s'ajoutent pas.
+- **Processeur.** Environ un quart de cœur par station. L'ajout de musique en demande plus : comptez un quart d'heure pour 1 000 titres sur un cœur.
+- **Réseau.** C'est souvent la première limite. Chaque auditeur reçoit 128 kb/s : 13 Mb/s pour 100 auditeurs, et environ 4 To par mois s'ils sont 100 en moyenne. Vérifiez le quota de votre hébergeur.
+- **Disque.** Environ 2,5 Go pour les images, avec la version précédente. La base reste sous 1 Go, sauvegardes comprises, pour 100 auditeurs en continu. Ajoutez la musique : 4 Go pour 1 000 titres de 4 minutes.
+
+Ces chiffres ont été mesurés sur un serveur amd64. Ils concernent la radio en marche, pas la construction de l'image.
 
 Aucune image n'est encore publiée : la dernière commande la construit à partir du code. C'est la seule étape longue.
 
