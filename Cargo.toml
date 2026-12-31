@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/api", "crates/engine", "crates/library", "crates/schedule", "crates/stats"]
+members = ["crates/core", "crates/api", "crates/engine", "crates/library", "crates/schedule", "crates/stats", "crates/updater"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "AGPL-3.0-only"
@@ -40,6 +40,7 @@ symphonia = { version = "0.6", default-features = false, features = ["opt-simd",
 fadrcast-library = { path = "crates/library" }
 fadrcast-schedule = { path = "crates/schedule" }
 fadrcast-stats = { path = "crates/stats" }
+fadrcast-updater = { path = "crates/updater" }
 
 # Decoding audio is unbearably slow without optimisations, even in development.
 [profile.dev.package.ebur128]

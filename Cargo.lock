@@ -880,7 +880,7 @@ checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
 
 [[package]]
 name = "fadrcast-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -889,6 +889,7 @@ dependencies = [
  "fadrcast-library",
  "fadrcast-schedule",
  "fadrcast-stats",
+ "fadrcast-updater",
  "fastrand",
  "laravel-rust",
  "lettre",
@@ -907,14 +908,14 @@ dependencies = [
 
 [[package]]
 name = "fadrcast-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "fadrcast-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "base64",
@@ -930,7 +931,7 @@ dependencies = [
 
 [[package]]
 name = "fadrcast-library"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ebur128",
  "encoding_rs",
@@ -947,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "fadrcast-schedule"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jiff",
  "serde",
@@ -956,7 +957,7 @@ dependencies = [
 
 [[package]]
 name = "fadrcast-stats"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fadrcast-core",
  "fastrand",
@@ -964,6 +965,18 @@ dependencies = [
  "maxminddb",
  "serde",
  "sha2",
+]
+
+[[package]]
+name = "fadrcast-updater"
+version = "0.2.0"
+dependencies = [
+ "reqwest",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
+ "ts-rs",
 ]
 
 [[package]]

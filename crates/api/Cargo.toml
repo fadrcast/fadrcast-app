@@ -12,6 +12,7 @@ fadrcast-engine.workspace = true
 fadrcast-library.workspace = true
 fadrcast-schedule.workspace = true
 fadrcast-stats.workspace = true
+fadrcast-updater.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 rmcp.workspace = true
@@ -40,4 +41,5 @@ lofty.workspace = true
 fadrcast-engine = { workspace = true, features = ["typescript"] }
 fadrcast-library = { workspace = true, features = ["typescript"] }
 fadrcast-schedule = { workspace = true, features = ["typescript"] }
+fadrcast-updater = { workspace = true, features = ["typescript"] }
 ts-rs.workspace = true
