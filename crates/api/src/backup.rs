@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 
 const PREFIX: &str = "fadrcast-";
 const SUFFIX: &str = ".sqlite";
+/// Copies made by the updater.
+const BEFORE: &str = "before-";
+const KEPT_BEFORE: usize = 2;
 
 /// One copy a day; the oldest ones go. Called every hour, for a server that is not always on.
 pub async fn daily(radio: Section<Radio>, app: Section<App>) -> laravel::Result<()> {
@@ -32,6 +35,10 @@ pub async fn daily(radio: Section<Radio>, app: Section<App>) -> laravel::Result<
     }
     copy_to(&copy).await?;
     for old in outdated(&folder, radio.backup_keep)? {
+        fs::remove_file(old)?;
+    }
+    // Those made before an update: enough to go back by hand.
+    for old in outdated_before(&folder, KEPT_BEFORE)? {
         fs::remove_file(old)?;
     }
     tracing::info!(copy = %copy.display(), "database saved");
@@ -73,6 +80,22 @@ fn outdated(folder: &Path, keep: usize) -> std::io::Result<Vec<PathBuf>> {
     copies.sort();
     copies.truncate(copies.len().saturating_sub(keep));
     Ok(copies)
+}
+
+/// Copies made before an update, beyond the `keep` latest.
+fn outdated_before(folder: &Path, keep: usize) -> std::io::Result<Vec<PathBuf>> {
+    let mut copies: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(folder)?
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name();
+            let name = name.to_str()?;
+            let is_one = name.starts_with(BEFORE) && name.ends_with(SUFFIX);
+            is_one.then_some((entry.metadata().ok()?.modified().ok()?, entry.path()))
+        })
+        .collect();
+    copies.sort();
+    copies.truncate(copies.len().saturating_sub(keep));
+    Ok(copies.into_iter().map(|(_, path)| path).collect())
 }
 
 #[cfg(test)]

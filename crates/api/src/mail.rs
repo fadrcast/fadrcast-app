@@ -148,6 +148,10 @@ pub fn invitation(from: &str, team: &str, role: Role, link: &str) -> Message {
     )
 }
 
+pub fn about_versions(subject: &str, text: &str) -> Message {
+    write(subject, text)
+}
+
 fn write(subject: &str, text: &str) -> Message {
     // Names are typed by people: one line only.
     let subject: String = subject.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();

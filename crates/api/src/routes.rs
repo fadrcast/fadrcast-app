@@ -6,7 +6,7 @@ use crate::http::teams::{station_member, team_member};
 use crate::http::{
     clocks, covers, directory, djs, engine, events, geo, history, interface, interruptions, invitations, keys, library,
     now, playlists, podcasts, points, registration, remote_files, server, simulation, slots, standby, stations,
-    statistics, teams, tracks, upcoming, users,
+    statistics, teams, tracks, upcoming, updates, users,
 };
 use crate::mcp::{self, ApiKeys};
 use crate::models::Role;
@@ -83,6 +83,7 @@ fn guests(route: &mut Router) {
 /// Anyone who is signed in, about themselves.
 fn people(route: &mut Router) {
     route.delete("/session", auth::logout);
+    route.get("/changelog", updates::changelog);
     route.put("/password", auth::change_password);
     route.delete("/account", auth::destroy);
     route.post("/invitations/{token}", invitations::accept);
@@ -223,6 +224,11 @@ fn admins(route: &mut Router) {
 fn server_admins(route: &mut Router) {
     route.get("/server", server::show);
     route.patch("/server", server::update);
+    route.get("/updates", updates::show);
+    route.post("/updates", updates::install);
+    route.patch("/updates", updates::automate);
+    route.post("/updates/check", updates::check).middleware(Throttle::per_minute(10).bucket("updates"));
+    route.post("/updates/postpone", updates::postpone);
     route.get("/users", users::index);
     route.post("/users", users::store);
     route.patch("/users/{user}", users::update);

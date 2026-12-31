@@ -7,6 +7,7 @@ mod accounts;
 mod audience;
 mod autodj;
 mod backup;
+mod changelog;
 pub mod channels;
 mod config;
 mod console;
@@ -31,6 +32,7 @@ mod stations;
 mod statistics;
 pub mod testing;
 mod tokens;
+mod updates;
 mod waveforms;
 
 use laravel::Application;
@@ -74,6 +76,7 @@ fn configure(inner: mcp::InProcess) -> ApplicationBuilder {
             app.singleton(channels::service);
             app.singleton(audience::service);
             app.singleton(feeds::service);
+            app.instance(updates::Updates::default());
             app.mail().extend("smtp", async |app, _| mail::SmtpTransport::new(app.config().section::<mail::Smtp>()));
         })
         .with_routing(|routing, _| {
@@ -101,6 +104,7 @@ fn configure(inner: mcp::InProcess) -> ApplicationBuilder {
                 .immediately()
                 .when(|host| host.is_server());
             ticks.every(10.seconds(), feeds::follow).name("feeds").immediately().when(|host| host.is_server());
+            ticks.every(10.seconds(), updates::follow).name("updates").immediately().when(|host| host.is_server());
             ticks.every(1.hour(), backup::daily).name("backup").immediately().when(|host| host.is_server());
             ticks.every(1.hour(), covers::sweep).name("covers").immediately().when(|host| host.is_server());
             ticks.every(1.hour(), waveforms::sweep).name("waveforms").when(|host| host.is_server());

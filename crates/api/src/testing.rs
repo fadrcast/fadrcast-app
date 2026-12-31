@@ -38,6 +38,8 @@ fn isolate(builder: ApplicationBuilder) -> ApplicationBuilder {
             ("ICECAST_SOURCE_PASSWORD", "source"),
             ("ICECAST_ADMIN_PASSWORD", "admin"),
             ("DATA_PATH", &folder.join("data").to_string_lossy()),
+            ("UPDATE_FEED", ""),
+            ("UPDATER_PATH", "/nowhere"),
             // The sites of the tests are on this machine.
             ("FETCH_INSIDE", "true"),
             ("MEDIA_PATH", &folder.join("media").to_string_lossy()),
@@ -48,6 +50,23 @@ fn isolate(builder: ApplicationBuilder) -> ApplicationBuilder {
 /// With a server for e-mails, which `mail::fake` replaces.
 pub fn create_with_mail() -> Application {
     built(|builder| builder.with_envs([("SMTP_HOST", "localhost"), ("APP_URL", "https://radio.test")]))
+}
+
+/// With folders of its own, where a test plays the part of the updater, and someone to tell.
+pub fn create_with_updater() -> Application {
+    let folder = std::env::temp_dir().join(format!("fadrcast-updates-{}", laravel::str::random(12)));
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
+    let folder = folder.to_string_lossy().into_owned();
+    built(move |builder| {
+        builder.with_envs([
+            ("UPDATE_FEED", "https://updates.test/CHANGELOG.md"),
+            ("UPDATER_PATH", &folder),
+            ("DATA_PATH", &folder),
+            ("ALERT_WEBHOOK_URL", "https://hooks.test/a-secret"),
+            ("SMTP_HOST", "localhost"),
+            ("APP_URL", "https://radio.test"),
+        ])
+    })
 }
 
 pub fn create() -> Application {

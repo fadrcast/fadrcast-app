@@ -2,6 +2,10 @@
 use std::process::{Command, ExitCode};
 
 fn main() -> ExitCode {
+    // It has neither the database nor the settings of the server.
+    if std::env::args().nth(1).is_some_and(|command| command == "updater") {
+        return fadrcast_updater::main(std::env::args().nth(2).is_some_and(|argument| argument == "refresh"));
+    }
     // Without a command, or with `serve`, the program is the server: bring its database up to date first.
     if std::env::args().nth(1).is_none_or(|command| command == "serve") {
         let run = |arguments: &[&str]| {

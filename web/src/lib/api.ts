@@ -18,6 +18,19 @@ duration_ms: number, };
 export type ApiKey = { id: number, name: string, access: Access, last_used_at: number | null, created_at: string | null, };
 
 /**
+ * A change of version of Fadrcast itself.
+ */
+export type AppUpdate = { id: number, from_version: string, to_version: string, 
+/**
+ * Nobody pressed the button.
+ */
+automatic: boolean, requested_at: number, finished_at: number | null, outcome: Outcome | null, reason: UpdateReason | null, 
+/**
+ * What the programs said.
+ */
+detail: string | null, };
+
+/**
  * What a file is for, and so where it may go on air.
  */
 export type Category = "music" | "jingle" | "podcast" | "ad" | "filler";
@@ -392,6 +405,16 @@ playlists: Array<string>, };
  */
 export type NewApiKey = { secret: string, id: number, name: string, access: Access, last_used_at: number | null, created_at: string | null, };
 
+export type Newer = { 
+/**
+ * It is never installed by itself.
+ */
+needs_someone: boolean, version: string, 
+/**
+ * Day it came out, such as 2027-02-01.
+ */
+date: string, sections: Array<Section>, };
+
 export type Next = { title: string, artist: string | null, kind: Category, };
 
 export type NextInterruption = { name: string, 
@@ -465,6 +488,8 @@ interruption: string | null,
  */
 reason: Reason | null, title: string, artist: string | null, started_at: number, ended_at: number | null, };
 
+export type Outcome = "done" | "failed" | "rolled_back" | "broken";
+
 /**
  * The seven days to come.
  */
@@ -522,6 +547,8 @@ export type Person = {
  * Of the membership, not of the account.
  */
 id: number, user_id: number, name: string, email: string, role: Role, };
+
+export type Planned = { version: string, at: number, };
 
 /**
  * Something that went on air.
@@ -783,6 +810,12 @@ room: number | null, };
  */
 export type Registration = "closed" | "invitation" | "open";
 
+export type Release = { version: string, 
+/**
+ * Day it came out, such as 2027-02-01.
+ */
+date: string, sections: Array<Section>, };
+
 /**
  * A file of the library that comes from an address, and may follow what changes there.
  */
@@ -894,6 +927,16 @@ failed: number,
  */
 message: string | null, started_at: number | null, finished_at: number | null, };
 
+export type Section = { title: string, 
+/**
+ * It has to be read before the update.
+ */
+warning: boolean, 
+/**
+ * Plain text.
+ */
+items: Array<string>, };
+
 export type ServerSettings = { registration: Registration, 
 /**
  * Whether it can send e-mails.
@@ -915,7 +958,11 @@ registration: Registration,
 /**
  * Whether the server sends e-mails.
  */
-mail: boolean, };
+mail: boolean, 
+/**
+ * Of Fadrcast.
+ */
+version: string, };
 
 /**
  * Not enough music.
@@ -980,6 +1027,8 @@ starts_at: number, ends_at: number,
  * Cut the track on air when the slot starts.
  */
 on_time: boolean, created_at: string | null, updated_at: string | null, };
+
+export type Stage = "downloading" | "saving" | "restarting" | "checking" | "restoring";
 
 export type Standby = { 
 /**
@@ -1178,6 +1227,17 @@ listeners: number, departures: number,
  */
 expected: number, verdict: Verdict, };
 
+/**
+ * Why nothing is known about the new versions.
+ */
+export type Trouble = "off" | "not_published" | "unreachable";
+
+export type UnderWay = { version: string, 
+/**
+ * Nothing before the updater took the order.
+ */
+stage: Stage | null, };
+
 export type Unit = "day" | "week" | "month";
 
 /**
@@ -1212,6 +1272,8 @@ on_time: boolean,
  * What follows cuts it.
  */
 is_cut: boolean, };
+
+export type UpdateReason = "not_newer" | "no_room" | "download" | "backup" | "settings" | "start" | "silent" | "interrupted" | "no_updater";
 
 /**
  * What would lose files if they were deleted.
@@ -1253,3 +1315,33 @@ titles: number,
 artists: number, average_ms: number, };
 
 export type Verdict = "not_enough_data" | "usual" | "loses" | "keeps";
+
+export type Versions = { installed: string, 
+/**
+ * Those that came after it, the latest first.
+ */
+newer: Array<Newer>, checked_at: number | null, trouble: Trouble | null, 
+/**
+ * There is a service to install them from here.
+ */
+ready: boolean, 
+/**
+ * Why there is not, when it says so.
+ */
+problem: string | null, auto_update: boolean, planned: Planned | null, 
+/**
+ * Automatic updates gave up on the next version.
+ */
+gave_up: boolean, under_way: UnderWay | null, 
+/**
+ * The latest first.
+ */
+history: Array<AppUpdate>, 
+/**
+ * Someone is on air live: an update would cut them.
+ */
+live: boolean, 
+/**
+ * How administrators are reached outside of the interface.
+ */
+mail: boolean, webhook: boolean, timezone: string, };

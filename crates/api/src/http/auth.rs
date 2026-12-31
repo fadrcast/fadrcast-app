@@ -26,12 +26,14 @@ pub struct Session {
     registration: Registration,
     /// Whether the server sends e-mails.
     mail: bool,
+    /// Of Fadrcast.
+    version: &'static str,
 }
 
 impl Session {
     async fn guest() -> laravel::Result<Self> {
         let (registration, mail) = (who_registers().await?, mail::enabled());
-        Ok(Self { user: None, setup: false, teams: Vec::new(), registration, mail })
+        Ok(Self { user: None, setup: false, teams: Vec::new(), registration, mail, version: env!("CARGO_PKG_VERSION") })
     }
 
     pub async fn of(user: User) -> laravel::Result<Self> {

@@ -9,6 +9,14 @@ use serde::{Deserialize, Serialize};
 pub struct Installation {
     pub id: i64,
     pub registration: Registration,
+    /// New versions of Fadrcast install themselves at night.
+    #[default]
+    pub auto_update: bool,
+    /// The one the administrators were told about, and when.
+    pub planned_version: Option<String>,
+    pub planned_at: Option<i64>,
+    /// The last version they were told to install themselves.
+    pub told_version: Option<String>,
     #[serde(skip)]
     pub created_at: Option<Timestamp>,
     #[serde(skip)]
