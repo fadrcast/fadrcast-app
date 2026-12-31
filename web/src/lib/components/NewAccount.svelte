@@ -30,7 +30,7 @@
 	}
 </script>
 
-<Form {submit} label="Créer le compte">
+<Form {submit} label="Créer le compte" icon="person_add">
 	{#snippet children({ errors })}
 		{#if code}
 			<Field label="Code du serveur" bind:value={form.code} error={errors.code} autocomplete="off" />

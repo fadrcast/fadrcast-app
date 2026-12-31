@@ -26,7 +26,7 @@ HBS
   cargo about generate "$template"
   # Only what ends up in the pages, not the tools that build them.
   for name in svelte @sveltejs/kit chart.js @kurkle/color esm-env devalue \
-    @lucide/svelte @fontsource-variable/archivo; do
+    @material-symbols/svg-500 @fontsource-variable/archivo; do
     folder=web/node_modules/$name
     version=$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).version' "$folder/package.json")
     echo "- $name $version"

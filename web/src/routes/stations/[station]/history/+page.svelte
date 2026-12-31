@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Download from '@lucide/svelte/icons/download';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { MissedInterruption, Play } from '#lib/api.ts';
 	import { get, type Page } from '#lib/client.ts';
 	import { download } from '#lib/csv.ts';
@@ -78,7 +78,7 @@
 			<p class="muted">Tout ce qui est passé à l’antenne, et pourquoi.</p>
 		</div>
 		<button class="button" disabled={exporting || !plays?.total} onclick={save}>
-			<Download aria-hidden="true" />
+			<Icon name="download" />
 			{exporting ? 'Un instant…' : 'Exporter en CSV'}
 		</button>
 	</header>

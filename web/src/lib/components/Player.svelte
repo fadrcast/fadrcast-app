@@ -1,10 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Pause from '@lucide/svelte/icons/pause';
-	import Play from '@lucide/svelte/icons/play';
-	import RadioTower from '@lucide/svelte/icons/radio-tower';
-	import Square from '@lucide/svelte/icons/square';
-	import Volume from '@lucide/svelte/icons/volume-2';
+	import Icon from '#lib/components/Icon.svelte';
 	import Cover from './Cover.svelte';
 	import { clock, named } from '#lib/format.ts';
 	import { listening } from '#lib/listening.svelte.ts';
@@ -43,11 +39,11 @@
 		title={action}
 	>
 		{#if !listening.playing}
-			<Play aria-hidden="true" />
+			<Icon name="play_arrow" />
 		{:else if track}
-			<Pause aria-hidden="true" />
+			<Icon name="pause" />
 		{:else}
-			<Square aria-hidden="true" />
+			<Icon name="stop" />
 		{/if}
 	</button>
 	<Cover cover={track ? track.cover : onAir?.cover} />
@@ -85,12 +81,12 @@
 			aria-label={running ? 'Revenir à la radio' : 'Fermer le fichier'}
 			title={running ? 'Revenir à la radio' : 'Fermer le fichier'}
 		>
-			<RadioTower aria-hidden="true" /><span>{running ? 'Revenir à la radio' : 'Fermer'}</span>
+			<Icon name={running ? 'cell_tower' : 'close'} /><span>{running ? 'Revenir à la radio' : 'Fermer'}</span>
 		</button>
 	{/if}
 	<label class="volume">
 		<span class="sr-only">Volume</span>
-		<Volume aria-hidden="true" />
+		<Icon name="volume_up" />
 		<input type="range" min="0" max="1" step="0.01" bind:value={listening.volume} />
 	</label>
 </div>
@@ -123,11 +119,8 @@
 	.play:hover:not(:disabled) {
 		background: color-mix(in oklab, var(--accent) 88%, var(--ink));
 	}
-	.play :global(.lucide) {
-		fill: currentColor;
-	}
 	/* A triangle looks centred a little to the right. */
-	.play :global(.lucide-play) {
+	.play :global([data-icon='play_arrow']) {
 		translate: 1px 0;
 	}
 	.what {

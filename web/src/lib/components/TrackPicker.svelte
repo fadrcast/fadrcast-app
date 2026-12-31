@@ -1,8 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Pause from '@lucide/svelte/icons/pause';
-	import Play from '@lucide/svelte/icons/play';
-	import X from '@lucide/svelte/icons/x';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Category, Track } from '#lib/api.ts';
 	import { clock, kind, playable } from '#lib/format.ts';
 	import { listening } from '#lib/listening.svelte.ts';
@@ -48,7 +46,7 @@
 				aria-label="{heard ? 'Mettre en pause' : 'Écouter'} {track.title}"
 				title={heard ? 'Mettre en pause' : 'Écouter'}
 			>
-				{#if heard}<Pause aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
+				{#if heard}<Icon name="pause" />{:else}<Icon name="play_arrow" />{/if}
 			</button>
 			<span class="name">
 				<strong>{track.title}</strong>
@@ -59,7 +57,7 @@
 				</small>
 			</span>
 			<button class="button" type="button" onclick={() => (open = true)} aria-label="Changer : {label}">
-				Changer
+				<Icon name="swap_horiz" /> Changer
 			</button>
 			{#if optional}
 				<button
@@ -69,7 +67,7 @@
 					aria-label="Retirer : {label}"
 					title="Retirer"
 				>
-					<X aria-hidden="true" />
+					<Icon name="close" />
 				</button>
 			{/if}
 		</div>
@@ -81,7 +79,7 @@
 			onclick={() => (open = true)}
 			aria-label="Choisir un fichier : {label}"
 		>
-			Choisir un fichier
+			<Icon name="library_music" /> Choisir un fichier
 		</button>
 	{/if}
 	{#if error}<span class="error" id="{id}-help" role="alert">{error}</span>

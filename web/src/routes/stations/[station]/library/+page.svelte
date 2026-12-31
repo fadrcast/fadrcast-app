@@ -1,16 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
-	import Link from '@lucide/svelte/icons/link';
-	import Pause from '@lucide/svelte/icons/pause';
-	import Pencil from '@lucide/svelte/icons/pencil';
-	import Play from '@lucide/svelte/icons/play';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import Search from '@lucide/svelte/icons/search';
-	import Trash from '@lucide/svelte/icons/trash-2';
-	import FolderSync from '@lucide/svelte/icons/folder-sync';
-	import Upload from '@lucide/svelte/icons/upload';
-	import X from '@lucide/svelte/icons/x';
+	import Icon from '#lib/components/Icon.svelte';
 	import { page as here } from '$app/state';
 	import type { Category, Counts, Moved, RemoteLine, ScanStatus, Summary, Track, Usage } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
@@ -268,7 +258,7 @@
 {#snippet column(key: string, name: string, kind = '')}
 	<th class={kind} aria-sort={view.sort === key ? (view.descending ? 'descending' : 'ascending') : undefined}>
 		<button class="sort" onclick={() => sortBy(key)}>
-			{name}{#if view.sort === key}&nbsp;{view.descending ? '↓' : '↑'}{/if}
+			{name}{#if view.sort === key}<Icon name={view.descending ? 'arrow_downward' : 'arrow_upward'} />{/if}
 		</button>
 	</th>
 {/snippet}
@@ -282,7 +272,7 @@
 		aria-label="{heard ? 'Mettre en pause' : 'Écouter'} {track.title}"
 		title={heard ? 'Mettre en pause' : 'Écouter'}
 	>
-		{#if heard}<Pause aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
+		{#if heard}<Icon name="pause" />{:else}<Icon name="play_arrow" />{/if}
 	</button>
 {/snippet}
 
@@ -301,16 +291,16 @@
 		<h1>Bibliothèque</h1>
 		<div class="row">
 			<button class="button" onclick={rescan} disabled={scan?.running}>
-				<FolderSync aria-hidden="true" />
+				<Icon name="folder_managed" />
 				{scan?.running ? 'Analyse en cours…' : 'Analyser le dossier'}
 			</button>
 			{#if category === 'podcast'}
 				<button class="button" onclick={() => (linking = true)}>
-					<Link aria-hidden="true" /> Depuis une adresse
+					<Icon name="link" /> Depuis une adresse
 				</button>
 			{/if}
 			<button class="button button--primary" onclick={() => picker?.click()} disabled={sending}>
-				<Upload aria-hidden="true" />
+				<Icon name="upload" />
 				{sending ? 'Envoi en cours…' : 'Ajouter des fichiers'}
 			</button>
 			<input
@@ -371,7 +361,7 @@
 								aria-label="Réessayer {remote.title ?? remote.url}"
 								title="Réessayer"
 							>
-								<RefreshCw aria-hidden="true" />
+								<Icon name="refresh" />
 							</button>
 							<button
 								class="button button--quiet button--icon"
@@ -379,7 +369,7 @@
 								aria-label="Retirer {remote.title ?? remote.url}"
 								title="Retirer"
 							>
-								<X aria-hidden="true" />
+								<Icon name="close" />
 							</button>
 						</span>
 					</li>
@@ -418,7 +408,7 @@
 					aria-label="Supprimer la sélection"
 					title="Supprimer"
 				>
-					<Trash aria-hidden="true" />
+					<Icon name="delete" />
 				</button>
 				<button
 					class="button button--quiet button--icon"
@@ -426,14 +416,14 @@
 					aria-label="Désélectionner"
 					title="Désélectionner"
 				>
-					<X aria-hidden="true" />
+					<Icon name="close" />
 				</button>
 			</div>
 		</div>
 	{:else}
 		<div class="tools">
 			<div class="search">
-				<Search aria-hidden="true" />
+				<Icon name="search" />
 				<input
 					class="input"
 					type="search"
@@ -523,7 +513,7 @@
 												aria-label="Régler la diffusion de {track.title}"
 												title={category === 'ad' ? 'Périodes de diffusion' : 'Dates de diffusion'}
 											>
-												<CalendarClock aria-hidden="true" />
+												<Icon name="calendar_clock" />
 											</button>
 										{/if}
 										<button
@@ -532,7 +522,7 @@
 											aria-label="Modifier {track.title}"
 											title="Modifier"
 										>
-											<Pencil aria-hidden="true" />
+											<Icon name="edit" />
 										</button>
 									</div>
 								</td>
@@ -596,9 +586,11 @@
 					</label>
 					<div class="row">
 						<button class="button" type="button" disabled={remote.is_busy} onclick={() => look(remote)}>
-							<RefreshCw aria-hidden="true" /> Vérifier maintenant
+							<Icon name="refresh" /> Vérifier maintenant
 						</button>
-						<button class="button" type="button" onclick={() => unlink(remote)}>Ne plus suivre</button>
+						<button class="button" type="button" onclick={() => unlink(remote)}>
+							<Icon name="link_off" /> Ne plus suivre
+						</button>
 					</div>
 				{/if}
 				{#if track.category === 'ad' || track.category === 'podcast'}
@@ -614,7 +606,7 @@
 						{/each}
 						<div class="row">
 							<button class="button" type="button" onclick={() => (timed = track)}>
-								<CalendarClock aria-hidden="true" /> Régler les {ad ? 'périodes' : 'dates'}
+								<Icon name="calendar_clock" /> Régler les {ad ? 'périodes' : 'dates'}
 							</button>
 						</div>
 					</div>
@@ -630,10 +622,10 @@
 			{/snippet}
 			{#snippet extra()}
 				{#if playable(track)}
-					<a class="button" href={own(`/library/${track.id}`)}>Points de mixage</a>
+					<a class="button" href={own(`/library/${track.id}`)}><Icon name="tune" /> Points de mixage</a>
 				{/if}
 				<button class="button button--danger" type="button" onclick={() => ask([track.id], track.title)}>
-					Supprimer
+					<Icon name="delete" /> Supprimer
 				</button>
 			{/snippet}
 		</Form>
@@ -698,6 +690,13 @@
 		color: inherit;
 		cursor: pointer;
 	}
+	/* The arrow is as small as the words and does not raise the line. */
+	.sort :global(.icon) {
+		width: 1rem;
+		height: 1rem;
+		margin: -0.2rem 0 -0.2rem 0.15rem;
+		vertical-align: middle;
+	}
 	.sort:hover {
 		color: var(--ink);
 	}
@@ -719,7 +718,7 @@
 		margin-inline: calc(-1 * var(--inside));
 		grid-template-columns: minmax(0, 1fr) 11rem 11rem auto;
 		margin-block: -0.35rem;
-		padding: 0.35rem calc(var(--inside) - (var(--control) - 1.15rem) / 2) 0.35rem var(--inside);
+		padding: 0.35rem calc(var(--inside) - (var(--control) - var(--icon)) / 2) 0.35rem var(--inside);
 		border-radius: var(--radius);
 		background: var(--accent-wash);
 	}

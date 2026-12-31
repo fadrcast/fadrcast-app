@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import LogOut from '@lucide/svelte/icons/log-out';
+	import Icon from '#lib/components/Icon.svelte';
 	import { call } from '#lib/client.ts';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -33,13 +33,13 @@
 			<h1>Mon compte</h1>
 			<p class="muted">{session.user?.name}, {session.user?.email}</p>
 		</div>
-		<button class="button" onclick={logout}><LogOut aria-hidden="true" /> Se déconnecter</button>
+		<button class="button" onclick={logout}><Icon name="logout" /> Se déconnecter</button>
 	</div>
 
 	<section class="card">
 		<h2>Mot de passe</h2>
 		<div class="narrow">
-			<Form submit={savePassword} label="Changer le mot de passe">
+			<Form submit={savePassword} label="Changer le mot de passe" icon="key">
 				{#snippet children({ errors })}
 					<Field
 						label="Mot de passe actuel"
@@ -69,7 +69,7 @@
 		</p>
 		<div class="row">
 			<button class="button button--danger" onclick={() => (leaving = { current_password: '' })}>
-				Supprimer mon compte
+				<Icon name="delete" /> Supprimer mon compte
 			</button>
 		</div>
 	</section>

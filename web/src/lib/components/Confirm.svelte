@@ -1,11 +1,14 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Snippet } from 'svelte';
 	import Dialog from './Dialog.svelte';
+	import type { IconName } from './Icon.svelte';
 
 	let {
 		title,
 		label,
+		icon = 'delete',
 		expected,
 		onconfirm,
 		onclose,
@@ -13,6 +16,7 @@
 	}: {
 		title: string;
 		label: string;
+		icon?: IconName;
 		/** To type before a deletion that cannot be undone. */
 		expected?: string;
 		onconfirm: () => Promise<unknown>;
@@ -38,12 +42,13 @@
 		</label>
 	{/if}
 	<div class="row end">
-		<button class="button" onclick={onclose}>Annuler</button>
+		<button class="button" onclick={onclose}><Icon name="close" /> Annuler</button>
 		<button
 			class="button button--destroy"
 			disabled={busy || (!!expected && typed.trim() !== expected.trim())}
 			onclick={confirm}
 		>
+			<Icon name={icon} />
 			{label}
 		</button>
 	</div>
@@ -58,5 +63,13 @@
 	.end {
 		justify-content: flex-end;
 		margin-top: 1.2rem;
+	}
+	@media (max-width: 26rem) {
+		.end {
+			gap: 0.4rem;
+		}
+		.end .button {
+			padding-inline: 0.5rem;
+		}
 	}
 </style>

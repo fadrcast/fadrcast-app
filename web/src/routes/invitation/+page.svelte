@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Invited } from '#lib/api.ts';
@@ -47,7 +48,7 @@
 	<Front title="Rejoindre « {invited.team} »">
 		<p>Rôle proposé : <strong>{ROLES[invited.role]}</strong>. {ROLE_HINTS[invited.role]}</p>
 		{#if session.user && !created}
-			<Form submit={join} label="Rejoindre l’équipe">
+			<Form submit={join} label="Rejoindre l’équipe" icon="group_add">
 				{#snippet children()}
 					<p class="muted">Tu es connecté avec {session.user?.email}.</p>
 				{/snippet}
@@ -55,13 +56,17 @@
 		{:else if known || !invited.registers}
 			<SignIn />
 			{#if invited.registers}
-				<button class="button button--quiet" onclick={() => (known = false)}>Je n’ai pas de compte</button>
+				<button class="button button--quiet" onclick={() => (known = false)}>
+					<Icon name="person_add" /> Je n’ai pas de compte
+				</button>
 			{:else}
 				<p class="muted">Pas encore de compte ? Demande à l’administrateur du serveur de t’en créer un.</p>
 			{/if}
 		{:else}
 			<NewAccount path="{path}/account" email={invited.email ?? ''} oncreated={() => (created = true)} />
-			<button class="button button--quiet" onclick={() => (known = true)}>J’ai déjà un compte</button>
+			<button class="button button--quiet" onclick={() => (known = true)}>
+				<Icon name="login" /> J’ai déjà un compte
+			</button>
 		{/if}
 	</Front>
 {/if}

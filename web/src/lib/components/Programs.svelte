@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Download from '@lucide/svelte/icons/download';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { ProgramNumbers, Programming, Slot, TrackNumbers } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
 	import { colour, slotTime } from '#lib/clocks.ts';
@@ -148,7 +148,7 @@
 					<option value="plays">Les plus diffusés</option>
 					<option value="difference">Ceux qui font le plus partir</option>
 				</select>
-				<button class="button" onclick={exportCsv}><Download aria-hidden="true" /> Exporter en CSV</button>
+				<button class="button" onclick={exportCsv}><Icon name="download" /> Exporter en CSV</button>
 			</div>
 		</div>
 		{#if tracks.length}
@@ -182,6 +182,7 @@
 			</div>
 			{#if tracks.length > FIRST}
 				<button class="button all" onclick={() => (everything = !everything)}>
+					<Icon name={everything ? 'keyboard_arrow_up' : 'keyboard_arrow_down'} />
 					{everything ? 'Réduire' : `Voir les ${tracks.length} morceaux`}
 				</button>
 			{/if}

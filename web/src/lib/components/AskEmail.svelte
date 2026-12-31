@@ -22,7 +22,7 @@
 	</p>
 	<p class="muted">Rien reçu ? Regarde dans les courriers indésirables.</p>
 {:else}
-	<Form {submit} {label}>
+	<Form {submit} {label} icon="send">
 		{#snippet children({ errors })}
 			<Field
 				label="Adresse e-mail"

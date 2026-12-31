@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { call } from '#lib/client.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
 	import Cover from './Cover.svelte';
@@ -37,10 +38,13 @@
 		<p class="muted">{hint}</p>
 		<div class="row">
 			<button class="button" type="button" disabled={busy} onclick={() => picker?.click()}>
+				<Icon name="image" />
 				{busy ? 'Un instant…' : cover ? 'Changer l’image' : 'Choisir une image'}
 			</button>
 			{#if cover}
-				<button class="button" type="button" disabled={busy} onclick={() => save('DELETE')}> Retirer </button>
+				<button class="button" type="button" disabled={busy} onclick={() => save('DELETE')}>
+					<Icon name="delete" /> Retirer
+				</button>
 			{/if}
 		</div>
 		<input

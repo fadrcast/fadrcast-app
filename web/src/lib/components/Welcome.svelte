@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { session } from '#lib/session.svelte.ts';
 	import AskEmail from './AskEmail.svelte';
 	import Front from './Front.svelte';
@@ -29,9 +30,13 @@
 		<SignIn />
 		{#if session.mail}
 			<div class="row">
-				<button class="button button--quiet" onclick={() => (step = 'password')}>Mot de passe oublié</button>
+				<button class="button button--quiet" onclick={() => (step = 'password')}>
+					<Icon name="key" /> Mot de passe oublié
+				</button>
 				{#if session.registration === 'open'}
-					<button class="button button--quiet" onclick={() => (step = 'account')}>Créer un compte</button>
+					<button class="button button--quiet" onclick={() => (step = 'account')}>
+						<Icon name="person_add" /> Créer un compte
+					</button>
 				{/if}
 			</div>
 		{/if}
@@ -40,6 +45,8 @@
 
 {#snippet back()}
 	<div class="row">
-		<button class="button button--quiet" onclick={() => (step = 'login')}>Revenir à la connexion</button>
+		<button class="button button--quiet" onclick={() => (step = 'login')}>
+			<Icon name="arrow_back" /> Revenir à la connexion
+		</button>
 	</div>
 {/snippet}

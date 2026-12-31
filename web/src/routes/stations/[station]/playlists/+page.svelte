@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Plus from '@lucide/svelte/icons/plus';
+	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import type { Playlist, Summary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
@@ -32,7 +32,7 @@
 	<header class="page-head">
 		<h1>Playlists</h1>
 		<button class="button button--primary" onclick={() => (creating = true)}>
-			<Plus aria-hidden="true" /> Nouvelle playlist
+			<Icon name="add" /> Nouvelle playlist
 		</button>
 	</header>
 	{#if playlists?.length}
@@ -63,7 +63,7 @@
 
 {#if creating}
 	<Dialog title="Nouvelle playlist" onclose={() => (creating = false)}>
-		<Form submit={create} label="Créer">
+		<Form submit={create} label="Créer" icon="add">
 			{#snippet children({ errors })}
 				<Field label="Nom" bind:value={form.name} error={errors.name} />
 				<label class="field">

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Plus from '@lucide/svelte/icons/plus';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { ClockDetails, Report, Slot, StationDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import { colour, slotTime } from '#lib/clocks.ts';
@@ -131,14 +131,14 @@
 			{/if}
 		</div>
 		<button class="button button--primary" disabled={!clocks.length} onclick={() => create(0)}>
-			<Plus aria-hidden="true" /> Nouveau créneau
+			<Icon name="add" /> Nouveau créneau
 		</button>
 	</header>
 	<ScheduleTabs />
 	{#if station && !clocks.length}
 		<div class="card empty">
 			<p>Un créneau diffuse une clock : une suite de playlists qui tourne en boucle.</p>
-			<a class="button button--primary" href={own('/clocks/new')}>Créer une clock</a>
+			<a class="button button--primary" href={own('/clocks/new')}><Icon name="add" /> Créer une clock</a>
 		</div>
 	{:else if station}
 		<Week timezone={station.timezone}>
@@ -217,7 +217,9 @@
 			{/snippet}
 			{#snippet extra()}
 				{#if form?.id}
-					<button class="button button--danger" type="button" onclick={remove}>Supprimer</button>
+					<button class="button button--danger" type="button" onclick={remove}>
+						<Icon name="delete" /> Supprimer
+					</button>
 				{/if}
 			{/snippet}
 		</Form>

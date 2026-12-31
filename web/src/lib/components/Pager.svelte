@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Icon from '#lib/components/Icon.svelte';
 
 	let { total, last, number = $bindable() }: { total: string; last: number; number: number } = $props();
 </script>
@@ -18,7 +17,7 @@
 			aria-label="Page précédente"
 			title="Page précédente"
 		>
-			<ChevronLeft aria-hidden="true" />
+			<Icon name="chevron_left" />
 		</button>
 		<button
 			class="button button--icon"
@@ -28,7 +27,7 @@
 			aria-label="Page suivante"
 			title="Page suivante"
 		>
-			<ChevronRight aria-hidden="true" />
+			<Icon name="chevron_right" />
 		</button>
 	{/if}
 </div>

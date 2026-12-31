@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import Icon from '#lib/components/Icon.svelte';
 	import { tick } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -196,17 +196,18 @@
 <form class="page" onsubmit={save} novalidate>
 	<header class="page-head">
 		<div>
-			<a class="back" href={LIST}><ChevronLeft aria-hidden="true" />Interruptions</a>
+			<a class="back" href={LIST}><Icon name="chevron_left" />Interruptions</a>
 			<h1>{title}</h1>
 		</div>
 		<div class="row">
 			{#if changed}<span class="muted unsaved">Non enregistrée</span>{/if}
 			{#if id && ready}
 				<button class="button button--danger" type="button" onclick={() => (removing = true)}>
-					Supprimer
+					<Icon name="delete" /> Supprimer
 				</button>
 			{/if}
 			<button class="button button--primary" disabled={!changed || busy}>
+				<Icon name="save" />
 				{busy ? 'Un instant…' : 'Enregistrer'}
 			</button>
 		</div>
@@ -362,7 +363,7 @@
 								<BedVolume bind:value={form.bed_below} error={errors.bed_below} />
 								{#if form.bed_below !== usual}
 									<button class="button" type="button" onclick={() => (form.bed_below = usual)}>
-										Reprendre celui de la station ({usual} dB)
+										<Icon name="restart_alt" /> Reprendre celui de la station ({usual} dB)
 									</button>
 								{/if}
 							</div>

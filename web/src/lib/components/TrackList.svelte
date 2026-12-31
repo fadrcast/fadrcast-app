@@ -1,9 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Check from '@lucide/svelte/icons/check';
-	import Pause from '@lucide/svelte/icons/pause';
-	import Play from '@lucide/svelte/icons/play';
-	import Search from '@lucide/svelte/icons/search';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Category, Counts, Track } from '#lib/api.ts';
 	import { get, type Page } from '#lib/client.ts';
 	import { ALL_CATEGORIES, CATEGORIES, clock, count, kind } from '#lib/format.ts';
@@ -92,7 +89,7 @@
 <Dialog {title} {onclose}>
 	<div class="picker">
 		<div class="search">
-			<Search aria-hidden="true" />
+			<Icon name="search" />
 			<!-- Enter would send the form around this list. -->
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
@@ -129,7 +126,7 @@
 						aria-label="{heard ? 'Mettre en pause' : 'Écouter'} {track.title}"
 						title={heard ? 'Mettre en pause' : 'Écouter'}
 					>
-						{#if heard}<Pause aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
+						{#if heard}<Icon name="pause" />{:else}<Icon name="play_arrow" />{/if}
 					</button>
 					<button
 						class="track"
@@ -144,7 +141,7 @@
 									track.path.split('/').at(-1)}
 							</small>
 						</span>
-						{#if track.id === chosen}<Check aria-hidden="true" />{/if}
+						{#if track.id === chosen}<Icon name="check" />{/if}
 						<span class="number muted">{clock(track.duration_ms / 1000)}</span>
 					</button>
 				</li>
@@ -208,7 +205,7 @@
 	.track:focus-visible {
 		outline-offset: -2px;
 	}
-	.track > :global(.lucide) {
+	.track > :global(.icon) {
 		flex: none;
 		color: var(--accent);
 	}

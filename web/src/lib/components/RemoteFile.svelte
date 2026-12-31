@@ -25,7 +25,7 @@
 </script>
 
 <Dialog title="Chronique depuis une adresse" {onclose}>
-	<Form submit={save} label="Ajouter">
+	<Form submit={save} label="Ajouter" icon="add">
 		{#snippet children({ errors })}
 			<Field
 				label="Adresse du fichier"

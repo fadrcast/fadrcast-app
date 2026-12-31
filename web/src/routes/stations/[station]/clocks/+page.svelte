@@ -1,8 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Copy from '@lucide/svelte/icons/copy';
-	import Plus from '@lucide/svelte/icons/plus';
-	import Trash from '@lucide/svelte/icons/trash-2';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { ClockDetails, Slot, StationDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import { colour, roundOf, slotTime, stepName } from '#lib/clocks.ts';
@@ -65,7 +63,7 @@
 			</p>
 		</div>
 		<a class="button button--primary" href={own('/clocks/new')}>
-			<Plus aria-hidden="true" /> Nouvelle clock
+			<Icon name="add" /> Nouvelle clock
 		</a>
 	</header>
 	{#if clocks?.length}
@@ -93,7 +91,7 @@
 					</ol>
 					<p class="muted">{roundOf(clock)}</p>
 					<div class="row">
-						<a class="button" href={own(`/clocks/${clock.id}`)}>Modifier</a>
+						<a class="button" href={own(`/clocks/${clock.id}`)}><Icon name="edit" /> Modifier</a>
 						<span class="icons">
 							<button
 								class="button button--quiet button--icon"
@@ -101,7 +99,7 @@
 								aria-label="Dupliquer « {clock.name} »"
 								title="Dupliquer"
 							>
-								<Copy aria-hidden="true" />
+								<Icon name="content_copy" />
 							</button>
 							<button
 								class="button button--quiet button--danger button--icon"
@@ -109,7 +107,7 @@
 								aria-label="Supprimer « {clock.name} »"
 								title="Supprimer"
 							>
-								<Trash aria-hidden="true" />
+								<Icon name="delete" />
 							</button>
 						</span>
 					</div>

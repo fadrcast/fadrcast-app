@@ -10,7 +10,7 @@
 	const submit = async () => signedIn(await call<Session>('POST', '/session', form));
 </script>
 
-<Form {submit} label="Se connecter">
+<Form {submit} label="Se connecter" icon="login">
 	{#snippet children({ errors })}
 		<Field
 			label="Adresse e-mail"

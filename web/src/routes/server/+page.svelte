@@ -1,8 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Pencil from '@lucide/svelte/icons/pencil';
-	import Plus from '@lucide/svelte/icons/plus';
-	import Trash from '@lucide/svelte/icons/trash-2';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Registration, ServerSettings, User } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import Confirm from '#lib/components/Confirm.svelte';
@@ -107,7 +105,7 @@
 				class="button"
 				onclick={() => (user = { id: null, name: '', email: '', password: '', is_admin: false })}
 			>
-				<Plus aria-hidden="true" /> Ajouter un compte
+				<Icon name="add" /> Ajouter un compte
 			</button>
 		</div>
 		<div class="lines">
@@ -125,7 +123,7 @@
 								aria-label="Supprimer {person.name}"
 								title="Supprimer"
 							>
-								<Trash aria-hidden="true" />
+								<Icon name="delete" />
 							</button>
 						{/if}
 						<button
@@ -134,7 +132,7 @@
 							aria-label="Modifier {person.name}"
 							title="Modifier"
 						>
-							<Pencil aria-hidden="true" />
+							<Icon name="edit" />
 						</button>
 					</span>
 				</div>

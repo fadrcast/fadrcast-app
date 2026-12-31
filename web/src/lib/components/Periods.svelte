@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Plus from '@lucide/svelte/icons/plus';
-	import X from '@lucide/svelte/icons/x';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Track } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { hour, minutes } from '#lib/format.ts';
@@ -90,7 +89,7 @@
 										title="Retirer cette plage"
 										onclick={() => period.hours.splice(place, 1)}
 									>
-										<X aria-hidden="true" />
+										<Icon name="close" />
 									</button>
 									{#if minutes(range.ends) <= minutes(range.starts)}<small class="muted">
 											le lendemain
@@ -102,19 +101,19 @@
 								type="button"
 								onclick={() => period.hours.push({ starts: '07:00', ends: '09:00' })}
 							>
-								<Plus aria-hidden="true" /> Ajouter une plage horaire
+								<Icon name="add" /> Ajouter une plage horaire
 							</button>
 						</fieldset>
 						{#if periods.length > 1}
 							<button class="button button--danger" type="button" onclick={() => periods.splice(index, 1)}>
-								Supprimer cette période
+								<Icon name="delete" /> Supprimer cette période
 							</button>
 						{/if}
 					</section>
 				{/each}
 				<div class="row">
 					<button class="button" type="button" onclick={() => periods.push(empty())}>
-						<Plus aria-hidden="true" /> Ajouter une période
+						<Icon name="add" /> Ajouter une période
 					</button>
 				</div>
 			{/if}

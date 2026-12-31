@@ -1,8 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import ArrowUp from '@lucide/svelte/icons/arrow-up';
-	import Pencil from '@lucide/svelte/icons/pencil';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { InterruptionDetails } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { DAY, hour, localTime } from '#lib/format.ts';
@@ -112,7 +110,7 @@
 							aria-label="Passer « {interruption.name} » plus tôt"
 							title="Plus tôt"
 						>
-							<ArrowUp aria-hidden="true" />
+							<Icon name="arrow_upward" />
 						</button>
 						<button
 							class="button button--quiet button--icon"
@@ -121,7 +119,7 @@
 							aria-label="Passer « {interruption.name} » plus tard"
 							title="Plus tard"
 						>
-							<ArrowDown aria-hidden="true" />
+							<Icon name="arrow_downward" />
 						</button>
 					{/if}
 					<a
@@ -130,7 +128,7 @@
 						aria-label="Modifier « {interruption.name} »"
 						title="Modifier"
 					>
-						<Pencil aria-hidden="true" />
+						<Icon name="edit" />
 					</a>
 				</div>
 			</li>

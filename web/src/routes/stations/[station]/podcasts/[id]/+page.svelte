@@ -1,10 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import Pause from '@lucide/svelte/icons/pause';
-	import Play from '@lucide/svelte/icons/play';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { PodcastDetails, Track } from '#lib/api.ts';
@@ -66,12 +62,12 @@
 	<div class="page">
 		<header class="page-head">
 			<div>
-				<a class="back" href={own('/podcasts')}><ChevronLeft aria-hidden="true" />Podcasts</a>
+				<a class="back" href={own('/podcasts')}><Icon name="chevron_left" />Podcasts</a>
 				<h1>{podcast.title}</h1>
 			</div>
 			<div class="row">
 				<button class="button" onclick={check} disabled={podcast.is_busy}>
-					<RefreshCw aria-hidden="true" />
+					<Icon name="refresh" />
 					{podcast.is_busy ? 'Relève en cours…' : 'Relever maintenant'}
 				</button>
 				<button
@@ -81,7 +77,7 @@
 						dialog = 'rules';
 					}}
 				>
-					Régler
+					<Icon name="tune" /> Régler
 				</button>
 				<button
 					class="button button--danger"
@@ -90,7 +86,7 @@
 						dialog = 'leave';
 					}}
 				>
-					Ne plus suivre
+					<Icon name="link_off" /> Ne plus suivre
 				</button>
 			</div>
 		</header>
@@ -156,7 +152,7 @@
 												aria-label="{heard ? 'Mettre en pause' : 'Écouter'} {title}"
 												title={heard ? 'Mettre en pause' : 'Écouter'}
 											>
-												{#if heard}<Pause aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
+												{#if heard}<Icon name="pause" />{:else}<Icon name="play_arrow" />{/if}
 											</button>
 											<span class="name">
 												{track?.title ?? title}
@@ -186,7 +182,7 @@
 													aria-label="Régler les dates de diffusion de {title}"
 													title="Dates de diffusion"
 												>
-													<CalendarClock aria-hidden="true" />
+													<Icon name="calendar_clock" />
 												</button>
 											{/if}
 										</div>
@@ -219,6 +215,7 @@
 		<Confirm
 			title="Ne plus suivre « {podcast.title} » ?"
 			label="Ne plus suivre"
+			icon="link_off"
 			onconfirm={leave}
 			onclose={() => (dialog = null)}
 		>

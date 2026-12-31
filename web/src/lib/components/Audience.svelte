@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Download from '@lucide/svelte/icons/download';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Numbers, Report } from '#lib/api.ts';
 	import { download } from '#lib/csv.ts';
 	import { show } from '#lib/dates.ts';
@@ -151,7 +151,7 @@
 	<section class="card">
 		<div class="page-head">
 			<h2>Auditeurs différents {unit.each}</h2>
-			<button class="button" onclick={exportCsv}><Download aria-hidden="true" /> Exporter en CSV</button>
+			<button class="button" onclick={exportCsv}><Icon name="download" /> Exporter en CSV</button>
 		</div>
 		<Chart
 			type="bar"

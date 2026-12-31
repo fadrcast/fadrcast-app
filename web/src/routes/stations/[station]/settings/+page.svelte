@@ -1,8 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Pencil from '@lucide/svelte/icons/pencil';
-	import Plus from '@lucide/svelte/icons/plus';
-	import Trash from '@lucide/svelte/icons/trash-2';
+	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ClockDetails, Dj, InterruptionDetails, StationDetails, Variety } from '#lib/api.ts';
@@ -226,7 +224,7 @@
 				</p>
 				<div class="row">
 					<button class="button button--danger" onclick={() => (deleting = true)}>
-						Supprimer la station
+						<Icon name="delete" /> Supprimer la station
 					</button>
 				</div>
 			</section>
@@ -345,7 +343,7 @@
 						class="button"
 						onclick={() => (dj = { id: null, name: '', username: '', password: '', enabled: true })}
 					>
-						<Plus aria-hidden="true" /> Ajouter un DJ
+						<Icon name="add" /> Ajouter un DJ
 					</button>
 				</div>
 				<div class="lines">
@@ -367,7 +365,7 @@
 									aria-label="Supprimer {person.name}"
 									title="Supprimer"
 								>
-									<Trash aria-hidden="true" />
+									<Icon name="delete" />
 								</button>
 								<button
 									class="button button--quiet button--icon"
@@ -375,7 +373,7 @@
 									aria-label="Modifier {person.name}"
 									title="Modifier"
 								>
-									<Pencil aria-hidden="true" />
+									<Icon name="edit" />
 								</button>
 							</span>
 						</div>

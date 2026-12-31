@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import X from '@lucide/svelte/icons/x';
+	import Icon from '#lib/components/Icon.svelte';
 	import { setContext, type Snippet } from 'svelte';
 	let {
 		title,
@@ -30,7 +30,7 @@
 			aria-label="Fermer"
 			title="Fermer"
 		>
-			<X aria-hidden="true" />
+			<Icon name="close" />
 		</button>
 	</div>
 	<div class="body">{@render children()}</div>

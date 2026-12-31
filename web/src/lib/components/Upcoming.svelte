@@ -1,8 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import X from '@lucide/svelte/icons/x';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Now, Upcoming } from '#lib/api.ts';
 	import { call } from '#lib/client.ts';
 	import { at, kind, named } from '#lib/format.ts';
@@ -38,7 +36,7 @@
 		<h2>À suivre</h2>
 		{#if running && upcoming.some((item) => item.id !== null)}
 			<button class="button button--quiet" disabled={busy} onclick={() => change('DELETE')}>
-				<RefreshCw aria-hidden="true" /> Refaire la liste
+				<Icon name="refresh" /> Refaire la liste
 			</button>
 		{/if}
 	</div>
@@ -69,7 +67,7 @@
 								aria-label="Remplacer {item.title}"
 								title="Remplacer"
 							>
-								<ArrowLeftRight aria-hidden="true" />
+								<Icon name="swap_horiz" />
 							</button>
 							<button
 								class="button button--quiet button--icon"
@@ -78,7 +76,7 @@
 								aria-label="Retirer {item.title}"
 								title="Retirer"
 							>
-								<X aria-hidden="true" />
+								<Icon name="close" />
 							</button>
 						</span>
 					{/if}

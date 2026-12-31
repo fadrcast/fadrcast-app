@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import X from '@lucide/svelte/icons/x';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Geo } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import Form from '#lib/components/Form.svelte';
@@ -129,7 +129,7 @@
 												title="Retirer"
 												onclick={() => (geo!.countries = geo!.countries.filter((other) => other !== code))}
 											>
-												<X aria-hidden="true" />
+												<Icon name="close" />
 											</button>
 										</li>
 									{/each}
@@ -145,11 +145,12 @@
 							</p>
 							<div class="row">
 								<button class="button" type="button" disabled={busy} onclick={() => picker?.click()}>
+									<Icon name="upload_file" />
 									{busy ? 'Un instant…' : geo.message ? 'Remplacer le message' : 'Choisir un MP3'}
 								</button>
 								{#if geo.message && !restricted}
 									<button class="button" type="button" disabled={busy} onclick={() => send('DELETE')}>
-										Retirer
+										<Icon name="delete" /> Retirer
 									</button>
 								{/if}
 							</div>

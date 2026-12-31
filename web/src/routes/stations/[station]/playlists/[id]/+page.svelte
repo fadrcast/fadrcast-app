@@ -1,12 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import ArrowUp from '@lucide/svelte/icons/arrow-up';
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import GripVertical from '@lucide/svelte/icons/grip-vertical';
-	import Plus from '@lucide/svelte/icons/plus';
-	import Search from '@lucide/svelte/icons/search';
-	import X from '@lucide/svelte/icons/x';
+	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ClockDetails, Details, InterruptionDetails, Track } from '#lib/api.ts';
@@ -106,7 +100,7 @@
 	<div class="page">
 		<header class="page-head">
 			<div>
-				<a class="back" href={own('/playlists')}><ChevronLeft aria-hidden="true" />Playlists</a>
+				<a class="back" href={own('/playlists')}><Icon name="chevron_left" />Playlists</a>
 				<h1>{playlist.name}</h1>
 				{#if playlist.category !== 'music'}<span class="tag">{CATEGORIES[playlist.category].name}</span>{/if}
 			</div>
@@ -118,9 +112,9 @@
 						dialog = 'rename';
 					}}
 				>
-					Renommer
+					<Icon name="edit" /> Renommer
 				</button>
-				<button class="button button--danger" onclick={askRemoval}>Supprimer</button>
+				<button class="button button--danger" onclick={askRemoval}><Icon name="delete" /> Supprimer</button>
 			</div>
 		</header>
 
@@ -147,7 +141,7 @@
 									dragged = null;
 								}}
 							>
-								<span class="handle" aria-hidden="true"><GripVertical /></span>
+								<span class="handle" aria-hidden="true"><Icon name="drag_indicator" /></span>
 								<Cover cover={track.cover} />
 								<span class="title">
 									{named(track)}
@@ -164,7 +158,7 @@
 										aria-label="Monter {track.title}"
 										title="Monter"
 									>
-										<ArrowUp aria-hidden="true" />
+										<Icon name="arrow_upward" />
 									</button>
 									<button
 										class="button button--quiet button--icon"
@@ -173,7 +167,7 @@
 										aria-label="Descendre {track.title}"
 										title="Descendre"
 									>
-										<ArrowDown aria-hidden="true" />
+										<Icon name="arrow_downward" />
 									</button>
 									<button
 										class="button button--quiet button--icon"
@@ -181,7 +175,7 @@
 										aria-label="Retirer {track.title}"
 										title="Retirer"
 									>
-										<X aria-hidden="true" />
+										<Icon name="close" />
 									</button>
 								</span>
 							</li>
@@ -195,7 +189,7 @@
 			<section class="card">
 				<h2>Ajouter</h2>
 				<div class="search">
-					<Search aria-hidden="true" />
+					<Icon name="search" />
 					<input
 						class="input"
 						type="search"
@@ -218,7 +212,7 @@
 										aria-label="Ajouter {track.title}"
 										title="Ajouter"
 									>
-										<Plus aria-hidden="true" />
+										<Icon name="add" />
 									</button>
 								</span>
 							</li>
@@ -226,7 +220,7 @@
 					</ul>
 					<div class="row more">
 						<button class="button" onclick={() => add(found!.data.map(({ id }) => id))}>
-							Ajouter ces {found.data.length}
+							<Icon name="playlist_add" /> Ajouter ces {found.data.length}
 						</button>
 						{#if found.total > found.data.length}
 							<span class="muted">sur {found.total} hors de la playlist</span>
@@ -244,7 +238,7 @@
 
 {#if dialog === 'rename'}
 	<Dialog title="Renommer la playlist" onclose={() => (dialog = null)}>
-		<Form submit={rename} label="Renommer">
+		<Form submit={rename} label="Renommer" icon="edit">
 			{#snippet children({ errors })}
 				<Field label="Nom" bind:value={name} error={errors.name} />
 			{/snippet}
@@ -268,8 +262,10 @@
 		{/if}
 		<p>Les fichiers restent dans la bibliothèque.</p>
 		<div class="row end">
-			<button class="button" onclick={() => (dialog = null)}>Annuler</button>
-			<button class="button button--destroy" onclick={remove}>Supprimer la playlist</button>
+			<button class="button" onclick={() => (dialog = null)}><Icon name="close" /> Annuler</button>
+			<button class="button button--destroy" onclick={remove}>
+				<Icon name="delete" /> Supprimer la playlist
+			</button>
 		</div>
 	</Dialog>
 {/if}

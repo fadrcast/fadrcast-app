@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import CopyIcon from '@lucide/svelte/icons/copy';
-	import Open from '@lucide/svelte/icons/external-link';
+	import Icon from '#lib/components/Icon.svelte';
 	import { toast } from '#lib/toast.svelte.ts';
 	/** `open`: this address can be read in a browser. */
 	let {
@@ -28,7 +27,7 @@
 	<span>{label}</span>
 	<div class="line">
 		<input class="input" readonly {value} aria-label={label} bind:this={input} />
-		<button class="button" type="button" onclick={copy}><CopyIcon aria-hidden="true" /> Copier</button>
+		<button class="button" type="button" onclick={copy}><Icon name="content_copy" /> Copier</button>
 		{#if open}
 			<a
 				class="button button--icon"
@@ -38,7 +37,7 @@
 				aria-label="Ouvrir : {label}"
 				title="Ouvrir dans un nouvel onglet"
 			>
-				<Open aria-hidden="true" />
+				<Icon name="open_in_new" />
 			</a>
 		{/if}
 	</div>

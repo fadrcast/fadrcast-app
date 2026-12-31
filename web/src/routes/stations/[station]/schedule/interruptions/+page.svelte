@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Plus from '@lucide/svelte/icons/plus';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { InterruptionDetails, StationDetails } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
 	import Interruptions from '#lib/components/Interruptions.svelte';
@@ -32,7 +32,7 @@
 			</p>
 		</div>
 		<a class="button button--primary" href={own('/schedule/interruptions/new')}>
-			<Plus aria-hidden="true" /> Nouvelle interruption
+			<Icon name="add" /> Nouvelle interruption
 		</a>
 	</header>
 	<ScheduleTabs />

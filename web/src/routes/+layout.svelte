@@ -3,10 +3,7 @@
 	import '../app.css';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import CircleUser from '@lucide/svelte/icons/circle-user';
-	import Play from '@lucide/svelte/icons/play';
-	import Square from '@lucide/svelte/icons/square';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Session } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
 	import Cover from '#lib/components/Cover.svelte';
@@ -83,7 +80,7 @@
 {#if unreachable}
 	<main class="empty">
 		<p>{unreachable}</p>
-		<button class="button" onclick={load}>Réessayer</button>
+		<button class="button" onclick={load}><Icon name="refresh" /> Réessayer</button>
 	</main>
 {:else if session.user !== undefined && ['/invitation', '/link'].includes(page.route.id ?? '')}
 	{@render children()}
@@ -107,7 +104,7 @@
 						</optgroup>
 					{/each}
 				</select>
-				<ChevronDown aria-hidden="true" />
+				<Icon name="keyboard_arrow_down" />
 			</label>
 		{/if}
 		<nav class="pages" aria-label="Principale">
@@ -129,7 +126,7 @@
 				disabled={!running && !hearing}
 				onclick={() => (hearing ? listening.stop() : listening.station())}
 			>
-				{#if hearing}<Square aria-hidden="true" /> Arrêter{:else}<Play aria-hidden="true" /> Écouter{/if}
+				{#if hearing}<Icon name="stop" /> Arrêter{:else}<Icon name="play_arrow" /> Écouter{/if}
 			</button>
 			<button
 				class="button button--quiet button--icon who"
@@ -137,7 +134,7 @@
 				aria-label="Compte et stations"
 				title="Compte et stations"
 			>
-				<CircleUser aria-hidden="true" />
+				<Icon name="account_circle" />
 			</button>
 			<div class="account" id="account" popover bind:this={account}>
 				<ul>
@@ -259,7 +256,7 @@
 		border-radius: 3px;
 		pointer-events: none;
 	}
-	.station > :global(.lucide) {
+	.station > :global(.icon) {
 		position: absolute;
 		right: 0.55rem;
 		pointer-events: none;
@@ -349,12 +346,9 @@
 		min-width: 7.2rem;
 		border-color: var(--ink);
 	}
-	.listen :global(.lucide) {
-		fill: currentColor;
-	}
 	/* The drawing, not the square around it, is on the edge of the page. */
 	.who {
-		margin-inline: -0.9rem calc((1.15rem - var(--control)) / 2);
+		margin-inline: -0.9rem calc((var(--icon) - var(--control)) / 2);
 	}
 	.account {
 		position: fixed;

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Plus from '@lucide/svelte/icons/plus';
+	import Icon from '#lib/components/Icon.svelte';
 	import { call } from '#lib/client.ts';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
@@ -26,7 +26,7 @@
 			<h1>Équipes et stations</h1>
 			<p class="muted">Les membres d’une équipe gèrent ensemble ses stations.</p>
 		</div>
-		<button class="button" onclick={() => (name = '')}><Plus aria-hidden="true" /> Nouvelle équipe</button>
+		<button class="button" onclick={() => (name = '')}><Icon name="add" /> Nouvelle équipe</button>
 	</div>
 	{#each session.teams as team (team.id)}
 		<Team {team} />
@@ -39,7 +39,7 @@
 
 {#if name !== null}
 	<Dialog title="Nouvelle équipe" onclose={() => (name = null)}>
-		<Form submit={create} label="Créer l’équipe">
+		<Form submit={create} label="Créer l’équipe" icon="group_add">
 			{#snippet children({ errors })}
 				<Field label="Nom" bind:value={name} error={errors.name} />
 			{/snippet}

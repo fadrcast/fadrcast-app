@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Play } from '#lib/api.ts';
 	import { call, get, type Page } from '#lib/client.ts';
 	import { colour } from '#lib/clocks.ts';
@@ -64,7 +64,7 @@
 		<p class="sr-only" role="status">{states[now.engine.state]}</p>
 		{#if now.engine.message}
 			<div class="problem" role="alert">
-				<TriangleAlert aria-hidden="true" />
+				<Icon name="warning" />
 				<div>
 					<p>Le flux est coupé. Fadrcast réessaie tout seul.</p>
 					<p class="detail">{now.engine.message}</p>
@@ -72,7 +72,7 @@
 			</div>
 		{:else if now.engine.silent}
 			<div class="problem" role="alert">
-				<TriangleAlert aria-hidden="true" />
+				<Icon name="warning" />
 				<p>
 					On n’entend plus rien sur le flux.
 					{#if onAir?.kind === 'live'}
@@ -115,17 +115,17 @@
 				<div class="row">
 					{#if onAir && onAir.kind !== 'live'}
 						<button class="button button--primary" disabled={busy || !running} onclick={() => engine('skip')}>
-							Passer au suivant
+							<Icon name="skip_next" /> Passer au suivant
 						</button>
 					{/if}
 					{#if current.managed}
 						{#if now.engine.state === 'stopped'}
 							<button class="button button--primary" disabled={busy} onclick={() => engine('start')}>
-								Mettre à l’antenne
+								<Icon name="cell_tower" /> Mettre à l’antenne
 							</button>
 						{:else}
 							<button class="button button--danger" disabled={busy} onclick={() => (confirming = true)}>
-								Couper l’antenne
+								<Icon name="stop_circle" /> Couper l’antenne
 							</button>
 						{/if}
 					{/if}
@@ -149,8 +149,10 @@
 				: 'Personne n’écoute en ce moment. Le flux s’arrête tout de suite.'}
 		</p>
 		<div class="row end">
-			<button class="button" onclick={() => (confirming = false)}>Annuler</button>
-			<button class="button button--destroy" onclick={() => engine('stop')}>Couper l’antenne</button>
+			<button class="button" onclick={() => (confirming = false)}><Icon name="close" /> Annuler</button>
+			<button class="button button--destroy" onclick={() => engine('stop')}>
+				<Icon name="stop_circle" /> Couper l’antenne
+			</button>
 		</div>
 	</Dialog>
 {/if}
@@ -164,8 +166,8 @@
 		background: var(--critical-wash);
 		color: var(--critical);
 	}
-	.problem :global(.lucide) {
-		margin-top: calc((1lh - 1.15rem) / 2);
+	.problem :global(.icon) {
+		margin-top: calc((1lh - var(--icon)) / 2);
 	}
 	.problem div {
 		min-width: 0;

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	/** The image of a track, or else that of the station. */
 	let { cover, size = 'small' }: { cover: string | null | undefined; size?: 'small' | 'large' } = $props();
@@ -19,13 +20,7 @@
 	/>
 {:else}
 	<span class={size} aria-hidden="true">
-		<svg viewBox="0 0 24 24">
-			<path d="M9 18V6l11-2v12" /><circle cx="6.500" cy="18" r="2.500" /><circle
-				cx="17.500"
-				cy="16"
-				r="2.500"
-			/>
-		</svg>
+		<Icon name="music_note" />
 	</span>
 {/if}
 
@@ -48,10 +43,8 @@
 		width: 100%;
 		border-radius: var(--radius);
 	}
-	svg {
-		width: 45%;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.6;
+	span :global(.icon) {
+		width: 55%;
+		height: auto;
 	}
 </style>

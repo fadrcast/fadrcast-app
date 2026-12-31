@@ -46,6 +46,8 @@
 	--radius: 4px;
 	/* The height shared by buttons and fields, so that a row of them is always level. */
 	--control: 2.4rem;
+	/* The drawing of an icon: `Icon`. */
+	--icon: 1.25rem;
 	/* Both edges of every page, of its band and of the menu. */
 	--gutter: max(2.5rem, (100% - 90rem) / 2);
 	/* Between two parts of a page: they have no frame, the space separates them. */
@@ -123,10 +125,11 @@ summary {
 	background: var(--live);
 	color: var(--live-ink);
 }
-.lucide {
+.icon {
 	flex: none;
-	width: 1.15rem;
-	height: 1.15rem;
+	width: var(--icon);
+	height: var(--icon);
+	fill: currentColor;
 }
 :focus-visible {
 	outline: 2px solid var(--accent);
@@ -199,7 +202,7 @@ summary {
 }
 /* The drawing, not the square around it, follows the edge of the card. */
 .icons > .button--icon:last-child {
-	margin-right: calc((1.15rem - var(--control)) / 2 + 1px);
+	margin-right: calc((var(--icon) - var(--control)) / 2 + 1px);
 }
 .field {
 	display: grid;
@@ -235,7 +238,7 @@ select.input:not([size]) {
 	appearance: none;
 	padding-right: 2rem;
 	background: var(--surface)
-		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2378818c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960' fill='%2378818c'%3E%3Cpath d='M480-338.26 234.26-584 283-632.74l197 197 197-197L725.74-584 480-338.26Z'/%3E%3C/svg%3E")
 		no-repeat right 0.6rem center / 1rem;
 	text-overflow: ellipsis;
 }
@@ -245,7 +248,7 @@ select.input:not([size]) {
 	display: flex;
 	align-items: center;
 }
-.search .lucide {
+.search .icon {
 	position: absolute;
 	left: 0.65rem;
 	color: var(--ink-3);
@@ -564,12 +567,10 @@ input[type='range'] {
 	}
 }
 @media (max-width: 40rem) {
-	/* Two buttons fit side by side without their drawings. */
+	/* Two buttons with their drawings fit side by side. */
 	.page-head .row .button:not(.button--icon) {
-		padding-inline: 0.75rem;
-	}
-	.page-head .row .button:not(.button--icon) .lucide {
-		display: none;
+		gap: 0.3rem;
+		padding-inline: 0.6rem;
 	}
 }
 @media (prefers-reduced-motion: reduce) {

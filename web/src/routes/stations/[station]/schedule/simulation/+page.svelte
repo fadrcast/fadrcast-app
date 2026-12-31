@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Play from '@lucide/svelte/icons/play';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Simulation } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
 	import Plays from '#lib/components/Plays.svelte';
@@ -106,7 +106,7 @@
 				<option value={7}>7 jours</option>
 			</select>
 			<button class="button button--primary" disabled={busy} onclick={run}>
-				<Play aria-hidden="true" />
+				<Icon name="play_arrow" />
 				{busy ? 'Un instant…' : 'Simuler'}
 			</button>
 		</div>

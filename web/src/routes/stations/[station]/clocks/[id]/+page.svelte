@@ -1,12 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import ArrowUp from '@lucide/svelte/icons/arrow-up';
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import GripVertical from '@lucide/svelte/icons/grip-vertical';
-	import ListPlus from '@lucide/svelte/icons/list-plus';
-	import Plus from '@lucide/svelte/icons/plus';
-	import X from '@lucide/svelte/icons/x';
+	import Icon from '#lib/components/Icon.svelte';
 	import { tick } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -203,12 +197,13 @@
 <form class="page" onsubmit={save} novalidate>
 	<header class="page-head">
 		<div>
-			<a class="back" href={own('/clocks')}><ChevronLeft aria-hidden="true" />Clocks</a>
+			<a class="back" href={own('/clocks')}><Icon name="chevron_left" />Clocks</a>
 			<h1>{form.name || 'Nouvelle clock'}</h1>
 		</div>
 		<div class="row">
 			{#if changed}<span class="muted unsaved">Non enregistrée</span>{/if}
 			<button class="button button--primary" disabled={!changed || busy}>
+				<Icon name="save" />
 				{busy ? 'Un instant…' : 'Enregistrer'}
 			</button>
 		</div>
@@ -267,7 +262,7 @@
 										}}
 										ondragend={() => (dragged = null)}
 									>
-										<GripVertical aria-hidden="true" />
+										<Icon name="drag_indicator" />
 									</span>
 									<span class="place">{index + 1}</span>
 									<input
@@ -306,7 +301,7 @@
 											aria-label="Monter l’étape {index + 1}"
 											title="Monter"
 										>
-											<ArrowUp aria-hidden="true" />
+											<Icon name="arrow_upward" />
 										</button>
 										<button
 											class="button button--quiet button--icon"
@@ -316,7 +311,7 @@
 											aria-label="Descendre l’étape {index + 1}"
 											title="Descendre"
 										>
-											<ArrowDown aria-hidden="true" />
+											<Icon name="arrow_downward" />
 										</button>
 										<button
 											class="button button--quiet button--icon"
@@ -326,7 +321,7 @@
 											aria-label="Ajouter une étape après la {index + 1}"
 											title="Ajouter une étape après"
 										>
-											<ListPlus aria-hidden="true" />
+											<Icon name="playlist_add" />
 										</button>
 										<button
 											class="button button--quiet button--icon"
@@ -335,7 +330,7 @@
 											aria-label="Retirer l’étape {index + 1}"
 											title="Retirer"
 										>
-											<X aria-hidden="true" />
+											<Icon name="close" />
 										</button>
 									</span>
 								</li>
@@ -350,7 +345,7 @@
 							disabled={form.steps.length >= MOST}
 							onclick={() => add()}
 						>
-							<Plus aria-hidden="true" /> Ajouter une étape
+							<Icon name="add" /> Ajouter une étape
 						</button>
 					{:else}
 						<p class="muted">
@@ -395,7 +390,7 @@
 					{:else}
 						<p class="muted">Aucun créneau ne l’utilise.</p>
 					{/if}
-					<a class="button" href={own('/schedule')}>Ouvrir le planning</a>
+					<a class="button" href={own('/schedule')}><Icon name="calendar_month" /> Ouvrir le planning</a>
 				</section>
 			</aside>
 		</div>
@@ -496,7 +491,7 @@
 		width: 1.9rem;
 	}
 	.icons > .button:last-child {
-		margin-right: calc((1.15rem - 1.9rem) / 2 + 1px);
+		margin-right: calc((var(--icon) - 1.9rem) / 2 + 1px);
 	}
 	.add {
 		margin-top: 0.6rem;
@@ -562,7 +557,7 @@
 			width: 2.4rem;
 		}
 		.icons > .button:last-child {
-			margin-right: calc((1.15rem - 2.4rem) / 2 + 1px);
+			margin-right: calc((var(--icon) - 2.4rem) / 2 + 1px);
 		}
 	}
 	@media (max-width: 72rem) {

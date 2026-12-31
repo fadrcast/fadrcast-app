@@ -1,12 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import LogOut from '@lucide/svelte/icons/log-out';
-	import Pencil from '@lucide/svelte/icons/pencil';
-	import Plus from '@lucide/svelte/icons/plus';
-	import UserMinus from '@lucide/svelte/icons/user-minus';
-	import UserPlus from '@lucide/svelte/icons/user-plus';
-	import X from '@lucide/svelte/icons/x';
+	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import type { InvitationLink, Membership, Person, Role, StationDetails, TeamDetails } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
@@ -111,7 +105,7 @@
 					aria-label="Renommer l’équipe"
 					title="Renommer l’équipe"
 				>
-					<Pencil aria-hidden="true" />
+					<Icon name="edit" />
 				</button>
 			</span>
 		{/if}
@@ -122,7 +116,7 @@
 		<ul class="lines">
 			{#each team.stations as { id, name } (id)}
 				<li>
-					<a class="grow station" href="/stations/{id}">{name}<ChevronRight aria-hidden="true" /></a>
+					<a class="grow station" href="/stations/{id}">{name}<Icon name="chevron_right" /></a>
 				</li>
 			{/each}
 		</ul>
@@ -134,7 +128,7 @@
 			class={['button', !team.stations.length && 'button--primary']}
 			onclick={() => (station = { name: '', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })}
 		>
-			<Plus aria-hidden="true" /> Nouvelle station
+			<Icon name="add" /> Nouvelle station
 		</button>
 	{/if}
 
@@ -163,7 +157,7 @@
 							aria-label="Quitter l’équipe"
 							title="Quitter l’équipe"
 						>
-							<LogOut aria-hidden="true" />
+							<Icon name="logout" />
 						</button>
 					{:else if manages && (owns || person.role !== 'owner')}
 						<button
@@ -172,7 +166,7 @@
 							aria-label="Retirer {person.name}"
 							title="Retirer de l’équipe"
 						>
-							<UserMinus aria-hidden="true" />
+							<Icon name="person_remove" />
 						</button>
 					{/if}
 				</span>
@@ -192,7 +186,7 @@
 						aria-label="Annuler l’invitation"
 						title="Annuler l’invitation"
 					>
-						<X aria-hidden="true" />
+						<Icon name="close" />
 					</button>
 				</span>
 			</div>
@@ -201,11 +195,13 @@
 	<div class="row">
 		{#if manages}
 			<button class="button" onclick={() => (invitation = { role: 'editor', email: '', link: '' })}>
-				<UserPlus aria-hidden="true" /> Inviter quelqu’un
+				<Icon name="person_add" /> Inviter quelqu’un
 			</button>
 		{/if}
 		{#if owns}
-			<button class="button button--danger" onclick={() => (deleting = true)}> Supprimer l’équipe </button>
+			<button class="button button--danger" onclick={() => (deleting = true)}>
+				<Icon name="delete" /> Supprimer l’équipe
+			</button>
 		{/if}
 	</div>
 </section>
@@ -220,7 +216,7 @@
 	</Dialog>
 {:else if station}
 	<Dialog title="Nouvelle station" onclose={() => (station = null)}>
-		<Form submit={open} label="Créer la station">
+		<Form submit={open} label="Créer la station" icon="add">
 			{#snippet children({ errors })}
 				{#if station}
 					<Field label="Nom" bind:value={station.name} error={errors.name} />
@@ -251,7 +247,11 @@
 	</Dialog>
 {:else if invitation}
 	<Dialog title="Inviter quelqu’un" onclose={() => (invitation = null)}>
-		<Form submit={invite} label={invitation.email ? 'Envoyer l’invitation' : 'Créer le lien'}>
+		<Form
+			submit={invite}
+			label={invitation.email ? 'Envoyer l’invitation' : 'Créer le lien'}
+			icon={invitation.email ? 'send' : 'link'}
+		>
 			{#snippet children({ errors })}
 				{#if invitation}
 					<label class="field">
@@ -284,6 +284,7 @@
 	<Confirm
 		title={mine(leaving) ? `Quitter « ${team.name} » ?` : `Retirer ${leaving.name} ?`}
 		label={mine(leaving) ? 'Quitter l’équipe' : 'Retirer de l’équipe'}
+		icon={mine(leaving) ? 'logout' : 'person_remove'}
 		onconfirm={remove}
 		onclose={() => (leaving = null)}
 	>
@@ -326,7 +327,7 @@
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
 	}
-	.station :global(.lucide) {
+	.station :global(.icon) {
 		color: var(--ink-3);
 	}
 	.icons {

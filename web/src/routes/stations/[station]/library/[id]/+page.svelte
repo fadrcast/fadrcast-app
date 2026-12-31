@@ -1,13 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import Crosshair from '@lucide/svelte/icons/crosshair';
-	import Play from '@lucide/svelte/icons/play';
-	import Search from '@lucide/svelte/icons/search';
-	import Square from '@lucide/svelte/icons/square';
-	import X from '@lucide/svelte/icons/x';
-	import ZoomIn from '@lucide/svelte/icons/zoom-in';
-	import ZoomOut from '@lucide/svelte/icons/zoom-out';
+	import Icon from '#lib/components/Icon.svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Point, Points, Track } from '#lib/api.ts';
@@ -157,14 +150,16 @@
 	<header class="page-head">
 		<div>
 			<a class="back" href={own(`/library?category=${track?.category ?? 'music'}`)}>
-				<ChevronLeft aria-hidden="true" />Bibliothèque
+				<Icon name="chevron_left" />Bibliothèque
 			</a>
 			<h1>{track ? named(track) : 'Points de mixage'}</h1>
 		</div>
 		<div class="row">
-			<button class="button" disabled={!changed} onclick={() => take(track!)}>Annuler</button>
+			<button class="button" disabled={!changed} onclick={() => take(track!)}>
+				<Icon name="close" /> Annuler
+			</button>
 			<button class="button button--primary" disabled={!changed || saving} onclick={save}>
-				Enregistrer les points
+				<Icon name="save" /> Enregistrer les points
 			</button>
 		</div>
 	</header>
@@ -183,20 +178,26 @@
 			/>
 			<div class="row tools">
 				<button class="button" onclick={() => hear('cursor', cursor, cursor + 60_000)}>
-					{#if sound.playing === 'cursor'}<Square aria-hidden="true" />{:else}<Play aria-hidden="true" />{/if}
+					{#if sound.playing === 'cursor'}<Icon name="stop" />{:else}<Icon name="play_arrow" />{/if}
 					{sound.playing === 'cursor' ? 'Arrêter' : `Écouter depuis ${precise(cursor)}`}
 				</button>
 				<span class="row zoom">
-					<button class="button" onclick={() => drawing?.show(start - 2000, 15_000)}>Début</button>
-					<button class="button" onclick={() => drawing?.show(end - 23_000, 25_000)}>Fin</button>
-					<button class="button" onclick={() => drawing?.show(0, duration)}>Tout</button>
+					<button class="button" onclick={() => drawing?.show(start - 2000, 15_000)}>
+						<Icon name="first_page" /> Début
+					</button>
+					<button class="button" onclick={() => drawing?.show(end - 23_000, 25_000)}>
+						<Icon name="last_page" /> Fin
+					</button>
+					<button class="button" onclick={() => drawing?.show(0, duration)}>
+						<Icon name="fit_width" /> Tout
+					</button>
 					<button
 						class="button button--icon"
 						onclick={() => drawing?.zoom(0.5)}
 						aria-label="Zoomer"
 						title="Zoomer"
 					>
-						<ZoomIn aria-hidden="true" />
+						<Icon name="zoom_in" />
 					</button>
 					<button
 						class="button button--icon"
@@ -204,7 +205,7 @@
 						aria-label="Dézoomer"
 						title="Dézoomer"
 					>
-						<ZoomOut aria-hidden="true" />
+						<Icon name="zoom_out" />
 					</button>
 				</span>
 			</div>
@@ -238,17 +239,15 @@
 								aria-label="{sound.playing === point ? 'Arrêter' : 'Écouter'} : {POINTS[point].name}"
 								title={sound.playing === point ? 'Arrêter' : 'Écouter'}
 							>
-								{#if sound.playing === point}<Square aria-hidden="true" />{:else}<Play
-										aria-hidden="true"
-									/>{/if}
+								{#if sound.playing === point}<Icon name="stop" />{:else}<Icon name="play_arrow" />{/if}
 							</button>
 							<button class="button" onclick={() => place(point, cursor)}>
-								<Crosshair aria-hidden="true" />
+								<Icon name="my_location" />
 								<span class="long">Placer au curseur</span><span class="short">Au curseur</span>
 							</button>
 							{#if point !== 'intro'}
 								<button class="button suggest" disabled={!byHand} onclick={() => suggest(point)}>
-									Suggestion
+									<Icon name="wand_stars" /> Suggestion
 								</button>
 							{/if}
 							<button
@@ -258,7 +257,7 @@
 								aria-label="Effacer : {POINTS[point].name}"
 								title="Effacer"
 							>
-								<X aria-hidden="true" />
+								<Icon name="close" />
 							</button>
 						</div>
 					</li>
@@ -270,7 +269,7 @@
 			<h2>Enchaînement</h2>
 			<div class="row following">
 				<div class="search">
-					<Search aria-hidden="true" />
+					<Icon name="search" />
 					<input
 						class="input"
 						type="search"
@@ -283,9 +282,7 @@
 					{#each found as track (track.id)}<option value={track.id}>{named(track)}</option>{/each}
 				</select>
 				<button class="button button--primary" disabled={!next} onclick={hearTransition}>
-					{#if sound.playing === 'transition'}<Square aria-hidden="true" />{:else}<Play
-							aria-hidden="true"
-						/>{/if}
+					{#if sound.playing === 'transition'}<Icon name="stop" />{:else}<Icon name="play_arrow" />{/if}
 					{sound.playing === 'transition' ? 'Arrêter' : 'Écouter l’enchaînement'}
 				</button>
 			</div>
@@ -330,7 +327,7 @@
 	}
 	.actions {
 		display: grid;
-		grid-template-columns: var(--control) auto 7rem var(--control);
+		grid-template-columns: var(--control) auto 8.5rem var(--control);
 		gap: 0.35rem;
 	}
 	.erase {
@@ -348,6 +345,7 @@
 	.following > :is(.search, .input) {
 		flex: 1 1 14rem;
 		width: auto;
+		min-width: 0;
 	}
 	@media (max-width: 56rem) {
 		li {
@@ -359,15 +357,28 @@
 		}
 	}
 	@media (max-width: 30rem) {
-		.actions :global(.lucide-crosshair),
 		.long {
 			display: none;
 		}
 		.short {
 			display: inline;
 		}
+		/* Two buttons with their drawings share what the two icons leave. */
+		.actions {
+			grid-template-columns: var(--control) 1fr 1fr var(--control);
+			gap: 0.25rem;
+		}
 		.actions .button:not(.button--icon) {
-			padding-inline: 0.5rem;
+			gap: 0.25rem;
+			padding-inline: 0.2rem;
+			font-size: 0.87rem;
+		}
+		.zoom {
+			gap: 0.25rem;
+		}
+		.zoom .button:not(.button--icon) {
+			gap: 0.25rem;
+			padding-inline: 0.45rem;
 		}
 	}
 </style>

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Standby } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import { own } from '#lib/station.svelte.ts';
@@ -43,6 +44,7 @@
 		{/if}
 		<div class="row">
 			<button class="button" type="button" disabled={busy} onclick={() => picker?.click()}>
+				<Icon name="upload_file" />
 				{busy ? 'Un instant…' : standby.sound ? 'Remplacer le son' : 'Choisir un son'}
 			</button>
 			{#if standby.sound}
@@ -52,7 +54,7 @@
 					disabled={busy}
 					onclick={() => send('DELETE', 'Son de secours retiré.')}
 				>
-					Retirer
+					<Icon name="delete" /> Retirer
 				</button>
 			{/if}
 		</div>

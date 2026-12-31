@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Plus from '@lucide/svelte/icons/plus';
-	import Trash from '@lucide/svelte/icons/trash-2';
+	import Icon from '#lib/components/Icon.svelte';
 	import type { ApiKey, NewApiKey } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
 	import Confirm from '#lib/components/Confirm.svelte';
@@ -51,7 +50,7 @@
 			</p>
 		</div>
 		<button class="button" onclick={() => (adding = { name: '', access: 'edit' })}>
-			<Plus aria-hidden="true" /> Créer une clé
+			<Icon name="add" /> Créer une clé
 		</button>
 	</div>
 	<Copy label="Adresse du serveur MCP" value={address} />
@@ -71,7 +70,7 @@
 						aria-label="Supprimer {key.name}"
 						title="Supprimer"
 					>
-						<Trash aria-hidden="true" />
+						<Icon name="delete" />
 					</button>
 				</span>
 			</div>
@@ -81,7 +80,7 @@
 
 {#if adding}
 	<Dialog title="Créer une clé" onclose={() => (adding = null)}>
-		<Form submit={add} label="Créer">
+		<Form submit={add} label="Créer" icon="add">
 			{#snippet children({ errors })}
 				{#if adding}
 					<Field label="Nom" placeholder="Claude Code" bind:value={adding.name} error={errors.name} />

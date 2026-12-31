@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import Plus from '@lucide/svelte/icons/plus';
+	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import type { PodcastPreview, PodcastSummary } from '#lib/api.ts';
 	import { call, get } from '#lib/client.ts';
@@ -50,7 +50,7 @@
 	<header class="page-head">
 		<h1>Podcasts</h1>
 		<button class="button button--primary" onclick={open}>
-			<Plus aria-hidden="true" /> Suivre un podcast
+			<Icon name="add" /> Suivre un podcast
 		</button>
 	</header>
 	{#if podcasts?.length}
@@ -89,7 +89,7 @@
 
 {#if adding}
 	<Dialog title="Suivre un podcast" onclose={() => (adding = false)}>
-		<Form {submit} label={preview ? 'Suivre ce podcast' : 'Chercher'}>
+		<Form {submit} label={preview ? 'Suivre ce podcast' : 'Chercher'} icon={preview ? 'rss_feed' : 'search'}>
 			{#snippet children({ errors })}
 				<Field
 					label="Adresse du flux RSS"

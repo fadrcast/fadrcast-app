@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { getContext, tick, type Snippet } from 'svelte';
 	import { ApiError } from '#lib/client.ts';
+	import type { IconName } from './Icon.svelte';
 
 	type State = { errors: Record<string, string>; busy: boolean };
 	let {
 		submit,
 		label,
 		danger = false,
+		icon = danger ? 'delete' : 'save',
 		children,
 		extra
 	}: {
@@ -16,6 +19,8 @@
 		label: string;
 		/** It deletes something for good. */
 		danger?: boolean;
+		/** The drawing on the button that sends. */
+		icon?: IconName;
 		children: Snippet<[State]>;
 		extra?: Snippet;
 	} = $props();
@@ -49,9 +54,12 @@
 	{#if general && !Object.keys(errors).length}<p class="general" role="alert">{general}</p>{/if}
 	<div class={['foot', { dialog }]}>
 		<button class={['button', danger ? 'button--destroy' : 'button--primary']} disabled={busy}>
+			<Icon name={icon} />
 			{busy ? 'Un instant…' : label}
 		</button>
-		{#if dialog}<button class="button" type="button" onclick={dialog.close}>Annuler</button>{/if}
+		{#if dialog}<button class="button" type="button" onclick={dialog.close}>
+				<Icon name="close" /> Annuler
+			</button>{/if}
 		{#if extra}<div class="extra">{@render extra()}</div>{/if}
 	</div>
 </form>
@@ -83,7 +91,7 @@
 		padding-block: 0.6rem 1.2rem;
 		background: var(--surface);
 	}
-	/* Three buttons on one line of a phone. */
+	/* Less room around the words of a narrow phone, so that the buttons stay on their line. */
 	@media (max-width: 26rem) {
 		.foot.dialog {
 			gap: 0.4rem;
