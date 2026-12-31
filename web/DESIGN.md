@@ -143,7 +143,7 @@ L'alignement passe avant tout le reste.
 - La première et la dernière colonne d'un tableau sont au niveau du titre au-dessus.
 - Des lignes répétées partagent les mêmes colonnes (grille ou `subgrid`), même si une valeur manque.
 - La liste ne bouge pas quand une barre de sélection apparaît.
-- Le menu est en haut, en toutes lettres, sans icône (les mots suffisent et la ligne est déjà pleine) ; il passe sur une deuxième ligne sous 78 rem. Sous 48 rem, il devient une barre en bas : quatre pages et « Plus », chacune avec son icône au-dessus du mot, comme dans « Plus » et le menu du compte. Le lecteur n'apparaît en bas que pendant une écoute. Une page ne défile jamais en largeur ; un tableau ou le planning défile dans son cadre.
+- Le menu est en haut, en toutes lettres, sans icône (les mots suffisent et la ligne est déjà pleine) ; il passe sur une deuxième ligne sous 78 rem. Sous 48 rem, il devient une barre en bas : quatre pages et « Plus », chacune avec son icône au-dessus du mot, comme dans « Plus » et le menu du compte. Le lecteur n'apparaît en bas que pendant une écoute. Au-dessus de la page, `VersionNotice` dit une seule chose à la fois aux administrateurs du serveur ; tout en bas, le numéro de version (`--footer`). Une page ne défile jamais en largeur ; un tableau ou le planning défile dans son cadre.
 
 ## Elevation & Depth
 

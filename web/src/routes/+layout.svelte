@@ -10,6 +10,7 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Player from '#lib/components/Player.svelte';
 	import ThemeChoice from '#lib/components/ThemeChoice.svelte';
+	import VersionNotice from '#lib/components/VersionNotice.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
 	import { listening } from '#lib/listening.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -155,8 +156,10 @@
 				Connexion au serveur perdue. Les informations affichées peuvent être périmées.
 			</p>
 		{/if}
+		{#if session.user.is_admin}<VersionNotice />{/if}
 		{@render children()}
 	</main>
+	<footer><a href="/changelog">Fadrcast {session.version}</a></footer>
 	<div class="bottom">
 		{#if current.station && (listening.playing || listening.track)}<Player />{/if}
 		<nav class="tabbar" aria-label="Principale">
@@ -411,7 +414,23 @@
 		border-top: 1px solid var(--line);
 	}
 	main {
-		min-height: calc(100dvh - var(--menu));
+		min-height: calc(100dvh - var(--menu) - var(--footer));
+	}
+	footer {
+		display: flex;
+		align-items: center;
+		height: var(--footer);
+		padding-inline: var(--gutter);
+		color: var(--ink-3);
+		font-size: 0.87rem;
+	}
+	footer a {
+		color: inherit;
+		text-decoration: none;
+	}
+	footer a:hover {
+		color: var(--ink);
+		text-decoration: underline;
 	}
 	main:focus {
 		outline: none;

@@ -7,6 +7,7 @@
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import Updates from '#lib/components/Updates.svelte';
 	import { session } from '#lib/session.svelte.ts';
 	import { reload } from '#lib/station.svelte.ts';
 	import { attempt } from '#lib/toast.svelte.ts';
@@ -65,6 +66,8 @@
 
 <div class="page">
 	<h1>Serveur</h1>
+
+	<Updates />
 
 	{#if server}
 		<section class="card">

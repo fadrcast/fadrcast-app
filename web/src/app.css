@@ -53,6 +53,7 @@
 	/* Between two parts of a page: they have no frame, the space separates them. */
 	--gap: 2.4rem 3.5rem;
 	--menu: 4rem;
+	--footer: 3rem;
 	font-family:
 		'Archivo Variable',
 		system-ui,

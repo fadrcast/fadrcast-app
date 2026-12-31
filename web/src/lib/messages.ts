@@ -77,6 +77,11 @@ const exact: Record<string, string> = {
 	'This file is not a sound Fadrcast can read.': 'Ce fichier n’est pas un son lisible.',
 	'Let every country in before removing the message.':
 		'Ouvre la radio à tous les pays avant de retirer le message.',
+	'An update is already under way.': 'Une mise à jour est déjà en cours.',
+	'The update service does not run.': 'Le service de mise à jour ne tourne pas sur ce serveur.',
+	'This version does not exist, or is not newer.':
+		'Cette version n’existe plus, ou est déjà installée. Recharge la page.',
+	'Read what this version asks for first.': 'Lis d’abord ce que cette version demande.',
 	'This track is not to come any more.': 'Ce titre n’est plus dans la liste : elle vient de changer.',
 	'Choose some music, a jingle or a podcast.': 'Choisis une musique, un jingle ou une chronique.',
 	'This file cannot be played.': 'Ce fichier est absent ou illisible.',

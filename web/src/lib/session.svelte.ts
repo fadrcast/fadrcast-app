@@ -9,7 +9,8 @@ export const session = $state<Omit<Session, 'user'> & { user: User | null | unde
 	setup: false,
 	teams: [],
 	registration: 'closed',
-	mail: false
+	mail: false,
+	version: ''
 });
 
 export function signedIn(answer: Session) {
