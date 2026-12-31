@@ -36,7 +36,8 @@ Le certificat vient par exemple de certbot.
 
 ```nginx
 server {
-    listen 443 ssl;
+    # HTTP/2 : sans lui, un navigateur ne garde que 6 connexions vers la radio, tous onglets confondus.
+    listen 443 ssl http2;
     server_name radio.example.com;
     ssl_certificate     /etc/letsencrypt/live/radio.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/radio.example.com/privkey.pem;

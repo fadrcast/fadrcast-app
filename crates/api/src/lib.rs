@@ -85,6 +85,7 @@ fn configure(inner: mcp::InProcess) -> ApplicationBuilder {
         .with_middleware(|middleware, config| {
             // Read the client IP and scheme from them.
             middleware.trust_proxies(&config.section::<config::Radio>().trusted_proxies);
+            middleware.append(laravel::http::layer(http::compression::layer()));
         })
         .with_auth(|auth, _| {
             auth.session::<laravel::model::Users<models::User>>();

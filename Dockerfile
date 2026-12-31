@@ -46,6 +46,7 @@ ENV APP_ENV=production \
     DATA_PATH=/data \
     MEDIA_PATH=/data/media \
     LIQUIDSOAP_COMMAND=liquidsoap \
+    MALLOC_ARENA_MAX=2 \
     HOME=/data
 USER 1000:1000
 WORKDIR /data

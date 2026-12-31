@@ -12,7 +12,8 @@ license = "AGPL-3.0-only"
 axum = { version = "0.8", default-features = false }
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
 tower = { version = "0.5", features = ["util"] }
-# Already brought by the framework.
+# Only what the framework already brings, and compression.
+tower-http = { version = "0.7", features = ["compression-gzip"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 laravel-rust = { version = "0.5", default-features = false, features = ["database-sqlite"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "rustls-native-certs"] }
@@ -43,6 +44,10 @@ fadrcast-library = { path = "crates/library" }
 fadrcast-schedule = { path = "crates/schedule" }
 fadrcast-stats = { path = "crates/stats" }
 fadrcast-updater = { path = "crates/updater" }
+
+# A third of the binary is names nobody reads.
+[profile.release]
+strip = true
 
 # Decoding audio is unbearably slow without optimisations, even in development.
 [profile.dev.package.ebur128]

@@ -238,6 +238,10 @@ pub async fn schedule(station: Station, Query(days): Query<Days>) -> laravel::Re
     loop {
         let (slot, programme) = on_air(at)?;
         let begins = last.as_ref() != Some(&programme);
+        // Writing a date is what costs here: only when a programme ends, not at each of its minutes.
+        if begins && let Some(airing) = programmes.last_mut() {
+            airing.ends_at = station.iso(at);
+        }
         // The last one goes on until its end.
         if at >= end && (begins || slot.is_none()) {
             break;
@@ -262,6 +266,8 @@ pub async fn schedule(station: Station, Query(days): Query<Days>) -> laravel::Re
             });
         }
         at += 60;
+    }
+    if let Some(airing) = programmes.last_mut() {
         airing.ends_at = station.iso(at);
     }
     Ok(Json(Schedule { timezone: station.timezone, programmes }))
