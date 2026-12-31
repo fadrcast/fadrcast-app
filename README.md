@@ -45,8 +45,6 @@ cargo run                        # http://localhost:8080
 cargo test --workspace
 ```
 
-Internal notes are in `_docs/`, in French.
-
 ## License
 
 [AGPL-3.0-only](LICENSE)
