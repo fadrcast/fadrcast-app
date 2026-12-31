@@ -7,8 +7,8 @@ Pour un serveur Linux sans Docker. Il faut Liquidsoap 2.4 et Icecast 2.5 : les v
 Il faut [Rust](https://rustup.rs) 1.99 ou plus récent, Node.js 24 et un compilateur C (`build-essential` sous Debian et Ubuntu).
 
 ```sh
-git clone https://github.com/fadrcast/fadrcast.git
-cd fadrcast
+git clone https://github.com/fadrcast/fadrcast-app.git
+cd fadrcast-app
 (cd web && npm ci && npm run build)
 cargo build --release
 sudo install target/release/fadrcast /usr/local/bin/fadrcast

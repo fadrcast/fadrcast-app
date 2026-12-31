@@ -76,7 +76,7 @@
 
 	<p class="muted about">
 		Fadrcast est un logiciel libre, sous licence AGPL-3.0 :
-		<a href="https://github.com/fadrcast/fadrcast">code source</a>,
+		<a href="https://github.com/fadrcast/fadrcast-app">code source</a>,
 		<a href="/licenses.txt" rel="external">licences des logiciels utilisés</a>.
 	</p>
 </div>

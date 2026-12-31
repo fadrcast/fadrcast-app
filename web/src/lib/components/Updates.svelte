@@ -9,7 +9,7 @@
 	import Icon from './Icon.svelte';
 	import ReleaseNotes from './ReleaseNotes.svelte';
 
-	const GUIDE = 'https://github.com/fadrcast/fadrcast/blob/main/docs/mises-a-jour.md';
+	const GUIDE = 'https://github.com/fadrcast/fadrcast-app/blob/main/docs/mises-a-jour.md';
 
 	const now = $derived(versions.now);
 	const last = $derived(now?.newer[0]);

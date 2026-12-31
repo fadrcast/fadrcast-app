@@ -41,7 +41,7 @@ const LONGEST: i64 = 2 * HOUR;
 #[derive(Clone, Section)]
 pub struct Publishing {
     /// Changelog of the latest version. Empty: never look for one.
-    #[env("UPDATE_FEED", default = "https://github.com/fadrcast/fadrcast/releases/latest/download/CHANGELOG.md")]
+    #[env("UPDATE_FEED", default = "https://github.com/fadrcast/fadrcast-app/releases/latest/download/CHANGELOG.md")]
     pub feed: String,
     /// Folder where the updater says what it does.
     #[env("UPDATER_PATH", default = "/updater")]

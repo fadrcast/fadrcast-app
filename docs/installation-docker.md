@@ -7,8 +7,8 @@ Aucune image n'est encore publiée : la dernière commande la construit à parti
 ## 1. Démarrer
 
 ```sh
-git clone https://github.com/fadrcast/fadrcast.git
-cd fadrcast/docker
+git clone https://github.com/fadrcast/fadrcast-app.git
+cd fadrcast-app/docker
 mkdir media
 docker compose -f compose.yml -f compose.build.yml up -d --build
 ```

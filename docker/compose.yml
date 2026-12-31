@@ -21,7 +21,7 @@ services:
       SILENCE_SECONDS: ${SILENCE_SECONDS:-15}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       # Where new versions are announced. Empty: never look for one.
-      UPDATE_FEED: ${UPDATE_FEED-https://github.com/fadrcast/fadrcast/releases/latest/download/CHANGELOG.md}
+      UPDATE_FEED: ${UPDATE_FEED-https://github.com/fadrcast/fadrcast-app/releases/latest/download/CHANGELOG.md}
       BACKUP_KEEP: ${BACKUP_KEEP:-7}
       FETCH_INSIDE: ${FETCH_INSIDE:-false}
       AUDIENCE_RETENTION_DAYS: ${AUDIENCE_RETENTION_DAYS:-90}
