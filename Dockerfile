@@ -38,6 +38,8 @@ SH
 # Liquidsoap comes with every codec it needs, on Debian. Nothing runs here: no emulation for another architecture.
 FROM savonet/liquidsoap:v2.4.7
 COPY --from=server /out/usr /usr
+# For `fadrcast updater`, in a container of its own: see crates/updater.
+COPY --from=docker/compose-bin:v5.8.1 /docker-compose /usr/local/bin/docker-compose
 COPY --from=server --chown=1000:1000 /out/data /data
 ENV APP_ENV=production \
     APP_BASE_PATH=/data \

@@ -5,8 +5,7 @@ name: fadrcast-station
 
 services:
   fadrcast:
-    image: fadrcast
-    build: ..
+    image: ${FADRCAST_IMAGE:-ghcr.io/fadrcast/fadrcast}:${FADRCAST_VERSION:-latest}
     restart: unless-stopped
     environment:
       # Address of the interface, exactly as typed in the browser: the server answers to nothing else.
@@ -21,6 +20,8 @@ services:
       STATIONS_ON_AIR: ${STATIONS_ON_AIR:-5}
       SILENCE_SECONDS: ${SILENCE_SECONDS:-15}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      # Where new versions are announced. Empty: never look for one.
+      UPDATE_FEED: ${UPDATE_FEED-https://github.com/fadrcast/fadrcast/releases/latest/download/CHANGELOG.md}
       BACKUP_KEEP: ${BACKUP_KEEP:-7}
       FETCH_INSIDE: ${FETCH_INSIDE:-false}
       AUDIENCE_RETENTION_DAYS: ${AUDIENCE_RETENTION_DAYS:-90}
@@ -35,6 +36,7 @@ services:
     volumes:
       - data:/data
       - icecast:/data/icecast
+      - updater:/updater:ro
       - ${MEDIA_FOLDER:-./media}:/data/media
     ports:
       # Only this machine: put a reverse proxy with HTTPS in front.
@@ -42,10 +44,9 @@ services:
       # Where DJs connect. Their passwords travel in clear text.
       - ${DJ_PORT:-127.0.0.1:8005}:${LIVE_PORT:-8005}
 
-  # Keeps listeners connected while the radio is down. Update it after `fadrcast`, not with it: docs/exploitation.md
+  # Keeps listeners connected while the radio is down. Update it after `fadrcast`, not with it: docs/mises-a-jour.md
   standby:
-    image: fadrcast
-    build: ..
+    image: ${FADRCAST_IMAGE:-ghcr.io/fadrcast/fadrcast}:${FADRCAST_VERSION:-latest}
     restart: unless-stopped
     command: ["standby"]
     stop_grace_period: 60s
@@ -58,6 +59,24 @@ services:
         condition: service_started
     volumes:
       - data:/data
+
+  # Installs the new versions asked for in the interface. It reaches Docker, which makes it master of this machine; the
+  # others do not. Without this service, updates are done by hand: docs/mises-a-jour.md
+  updater:
+    image: ${FADRCAST_IMAGE:-ghcr.io/fadrcast/fadrcast}:${FADRCAST_VERSION:-latest}
+    restart: unless-stopped
+    command: ["updater"]
+    user: "0"
+    healthcheck:
+      disable: true
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    volumes:
+      - data:/data:ro
+      - updater:/updater
+      # It writes the version in `.env`.
+      - .:/project
+      - /var/run/docker.sock:/var/run/docker.sock
 
   icecast:
     image: libretime/icecast:2.5.0
@@ -75,6 +94,7 @@ services:
 volumes:
   data:
   icecast:
+  updater:
 
 networks:
   default:

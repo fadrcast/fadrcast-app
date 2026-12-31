@@ -2,6 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # The `fadrcast` command of the image: settings for a container, passwords drawn at the first start.
 set -euo pipefail
+
+# It works on the containers, not on the data.
+if [ "${1:-}" = updater ]; then
+  exec /usr/lib/fadrcast/fadrcast "$@"
+fi
 cd "$APP_BASE_PATH"
 
 export SERVER_HOST=0.0.0.0 SERVER_PORT=8080
@@ -16,8 +21,10 @@ export LISTENER_CHECK_BIND=0.0.0.0 LISTENER_CHECK_HOST="${LISTENER_CHECK_HOST:-f
 if [ "${1:-serve}" = healthcheck ]; then
   # In production, the server answers only to its own name.
   host=${APP_URL#*://}
+  # `healthcheck stream`: the stations that should be on air are heard.
+  page=/health${2:+/$2}
   exec 3<>/dev/tcp/127.0.0.1/8080
-  printf 'GET /health HTTP/1.0\r\nHost: %s\r\n\r\n' "${host%%/*}" >&3
+  printf 'GET %s HTTP/1.0\r\nHost: %s\r\n\r\n' "$page" "${host%%/*}" >&3
   head -1 <&3 | grep -q ' 200 '
   exit
 fi
@@ -27,6 +34,20 @@ if [ ! -w . ]; then
   exit 1
 fi
 mkdir -p storage/app storage/framework icecast
+
+# Put a copy of the database back, while the server is stopped.
+if [ "${1:-}" = restore ]; then
+  database=storage/app/fadrcast.sqlite
+  cp "$2" "$database.new"
+  # They belong to the database that goes.
+  rm -f "$database-wal" "$database-shm"
+  mv "$database.new" "$database"
+  key=$(dirname "$2")/statistics.key
+  if [ ! -s storage/app/statistics.key ] && [ -s "$key" ]; then
+    cp "$key" storage/app/
+  fi
+  exit
+fi
 
 # Drawn once and kept with the data. A variable given to the container comes first.
 secrets=storage/app/secrets.env
