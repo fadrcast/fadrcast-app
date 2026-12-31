@@ -21,8 +21,9 @@ use tokio::sync::{Semaphore, SemaphorePermit};
 const DAY: i64 = 86_400;
 /// Rows written or deleted at once: the collection of listenings never waits for long.
 const BATCH: usize = 1000;
-/// One large computation at a time. They hold every listening in memory and keep a thread of the server busy:
-/// side by side, they would take what the radio needs.
+/// One large computation asked by a screen at a time. They hold every listening in memory and keep a thread of the
+/// server busy: side by side, they would take what the radio needs. The nightly one does not wait its turn here:
+/// it runs alone by itself, and screens must not expire behind it.
 static HEAVY: Semaphore = Semaphore::const_new(1);
 /// A silence longer than this between two plays means that the stream was off.
 const OFF_AIR: i64 = 5;
@@ -704,7 +705,6 @@ pub async fn consolidate() -> laravel::Result<()> {
 }
 
 async fn consolidate_station(station: Station, days: i64) -> laravel::Result<()> {
-    let _alone = alone().await?;
     save_periods(&station).await?;
     let calendar = Calendar::of(&station);
     let limit = calendar.start(calendar.date(now()) - days.days());
