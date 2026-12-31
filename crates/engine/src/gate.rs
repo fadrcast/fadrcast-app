@@ -5,6 +5,8 @@
 use crate::http::{read_request, write_answer};
 use async_trait::async_trait;
 use fadrcast_core::{Error, Result};
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,8 +20,11 @@ pub trait Doorman: Send + Sync {
     async fn instead(&self, mount: &str, ip: IpAddr) -> Option<String>;
 }
 
+/// It travels in clear in each question of Icecast: the password cannot be found from it.
 pub fn token(admin_password: &str) -> String {
-    admin_password.bytes().map(|byte| format!("{byte:02x}")).collect()
+    let mut mac = Hmac::<Sha256>::new_from_slice(admin_password.as_bytes()).expect("HMAC takes a key of any length");
+    mac.update(b"fadrcast listener check");
+    mac.finalize().into_bytes().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub struct Gate {
@@ -120,6 +125,13 @@ mod tests {
         async fn instead(&self, mount: &str, ip: IpAddr) -> Option<String> {
             (mount == "/stream/rock" && ip.to_string() == "203.0.113.9").then(|| "/geo/1.mp3".into())
         }
+    }
+
+    #[test]
+    fn the_token_does_not_tell_the_password() {
+        // Computed with another program. When it changes, nobody can listen until Icecast restarts.
+        assert_eq!(token("secret"), "47b9db497a7992760d411b578db09e8aa40b4eeef85000e9828df41cf8da71b2");
+        assert_ne!(token("secret"), token("secres"));
     }
 
     /// What Icecast 2.5 sends.

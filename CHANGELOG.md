@@ -16,6 +16,7 @@ Ce que chaque version change pour ceux qui s'en servent. L'interface lit ce fich
 
 ### Sécurité
 - Quand un administrateur du serveur change le mot de passe ou l'adresse d'un compte, la personne reçoit un e-mail, si le serveur en envoie. Le journal garde qui a créé, modifié ou supprimé un compte.
+- Avec une base de pays, le mot de passe d'administration d'Icecast ne peut plus être retrouvé à partir des questions qu'Icecast pose à Fadrcast.
 
 ## 0.1.0 - 2026-12-30
 
