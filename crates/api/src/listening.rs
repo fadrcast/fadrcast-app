@@ -5,7 +5,6 @@ use crate::audience;
 use crate::models::{ListenerSession, Station};
 use fadrcast_stats::figures::crowd;
 use fadrcast_stats::identity::player;
-use laravel::db;
 use serde::Serialize;
 
 /// Seconds shown by the curve, and between two of its points.
@@ -64,13 +63,12 @@ pub async fn now(station: &Station) -> laravel::Result<Live> {
     let time = audience::now();
     // Whole steps: the curve does not change shape at each answer.
     let from = (time - SPAN).div_euclid(STEP) * STEP;
-    let sessions = ListenerSession::query()
-        .filter(ListenerSession::station_id.eq(station.id) & ListenerSession::is_bot.eq(false))
-        .filter(db::raw!("(disconnected_at IS NULL OR disconnected_at >= {from})"))
-        .order_by(ListenerSession::connected_at.asc())
-        .order_by(ListenerSession::id.asc())
-        .get()
-        .await?;
+    let here = || ListenerSession::station_id.eq(station.id) & ListenerSession::is_bot.eq(false);
+    // Asked apart: each half has its index, where a sort by arrival would read every listening ever kept.
+    let mut sessions =
+        ListenerSession::query().filter(here() & ListenerSession::disconnected_at.ge(from)).get().await?;
+    sessions.extend(ListenerSession::query().filter(here() & ListenerSession::disconnected_at.is_null()).get().await?);
+    sessions.sort_by_key(|session| (session.connected_at, session.id));
     let name = |session: &ListenerSession| session.user_agent.as_deref().and_then(player);
 
     let open: Vec<_> = sessions.iter().filter(|session| session.disconnected_at.is_none()).collect();

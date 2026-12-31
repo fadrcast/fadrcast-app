@@ -102,7 +102,7 @@ impl Audience {
             }
         };
         // Whoever left before this point did so while nobody was watching.
-        self.synchronize_all(true).await?;
+        self.synchronize_all(true, true).await?;
         let mut confirm = tokio::time::interval(CONFIRM_EVERY);
         confirm.tick().await;
         // Stations someone came to or left, and when to look at who is there.
@@ -129,11 +129,11 @@ impl Audience {
                     look_at = None;
                     for mount in changed.drain() {
                         if let Some(station) = Station::listened_at(&mount).await? {
-                            self.synchronize(&station, false).await?;
+                            self.synchronize(&station, false, false).await?;
                         }
                     }
                 }
-                _ = confirm.tick() => self.synchronize_all(false).await?,
+                _ = confirm.tick() => self.synchronize_all(false, true).await?,
             }
         }
     }
@@ -178,9 +178,12 @@ impl Audience {
     }
 
     /// Every station where someone may be listening.
-    async fn synchronize_all(&self, after_a_gap: bool) -> laravel::Result<()> {
+    async fn synchronize_all(&self, after_a_gap: bool, confirm: bool) -> laravel::Result<()> {
         let listened: HashSet<i64> =
-            db::query!("SELECT DISTINCT station_id FROM listener_sessions WHERE disconnected_at IS NULL")
+            db::query!(
+                "SELECT DISTINCT station_id FROM listener_sessions INDEXED BY listener_sessions_open_index
+                 WHERE disconnected_at IS NULL"
+            )
                 .select_as::<(i64,)>()
                 .await?
                 .into_iter()
@@ -188,7 +191,7 @@ impl Audience {
                 .collect();
         for station in Station::query().get().await? {
             if station.on_air || listened.contains(&station.id) {
-                self.synchronize(&station, after_a_gap).await?;
+                self.synchronize(&station, after_a_gap, confirm).await?;
             }
         }
         Ok(())
@@ -207,7 +210,10 @@ impl Audience {
     }
 
     /// Make the open sessions match the listeners Icecast has right now.
-    async fn synchronize(&self, station: &Station, after_a_gap: bool) -> laravel::Result<()> {
+    ///
+    /// With `confirm`, say that the others were still there. Doing so at each arrival would rewrite every open
+    /// session many times a second in a crowd.
+    async fn synchronize(&self, station: &Station, after_a_gap: bool, confirm: bool) -> laravel::Result<()> {
         let station_id = station.id;
         let open = open_sessions(station_id, None).await?;
         let mut listeners = self.listeners(station).await?;
@@ -235,12 +241,14 @@ impl Audience {
             .await?;
             self.beat(station_id);
         }
-        db::query!(
-            "UPDATE listener_sessions SET last_seen_at = {now}
-             WHERE station_id = {station_id} AND disconnected_at IS NULL"
-        )
-        .update()
-        .await?;
+        if confirm {
+            db::query!(
+                "UPDATE listener_sessions SET last_seen_at = {now}
+                 WHERE station_id = {station_id} AND disconnected_at IS NULL"
+            )
+            .update()
+            .await?;
+        }
         for index in differences.arrived {
             let listener = &listeners[index];
             let visitor = self.visitor(listener.id, connected[index].1, listener.ip, listener.user_agent.clone());
