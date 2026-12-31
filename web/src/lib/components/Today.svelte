@@ -18,9 +18,11 @@
 
 	/** The hour that goes on is counted again now and then. */
 	const turn = $derived(Math.floor(time / 300));
+	// Every message of the server brings a new object: only a change of value asks again.
+	const zone = $derived(timezone);
 	$effect(() => {
 		void turn;
-		const day = today(timezone);
+		const day = today(zone);
 		const row = weekday;
 		const read = async (day: string) => {
 			const { week } = await get<Report>(own(`/statistics?from=${day}&to=${day}&unit=day`));

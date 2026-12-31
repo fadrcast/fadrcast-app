@@ -12,6 +12,8 @@
 	let asking = false;
 	let again = false;
 
+	/** Seconds between two questions, at least. */
+	const REST = 5;
 	/** One question at a time: during a rush of listeners, the last answer is the one that counts. */
 	async function load() {
 		if (asking) return void (again = true);
@@ -19,6 +21,7 @@
 		do {
 			again = false;
 			await attempt(async () => (answer = await get<Live>(own('/statistics/live'))));
+			await new Promise((done) => setTimeout(done, REST * 1000));
 		} while (again);
 		asking = false;
 	}

@@ -286,6 +286,9 @@
 		gap: 0.6rem;
 		min-height: 3rem;
 		border-top: 1px solid var(--line);
+		/* A playlist holds thousands of files: only the rows in sight are drawn. */
+		content-visibility: auto;
+		contain-intrinsic-block-size: auto 3rem;
 	}
 	ol li {
 		cursor: grab;
