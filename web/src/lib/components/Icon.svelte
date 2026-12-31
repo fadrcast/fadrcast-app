@@ -6,6 +6,7 @@
 	import arrowBackIcon from '@material-symbols/svg-500/outlined/arrow_back.svg?raw';
 	import arrowDownwardIcon from '@material-symbols/svg-500/outlined/arrow_downward.svg?raw';
 	import arrowUpwardIcon from '@material-symbols/svg-500/outlined/arrow_upward.svg?raw';
+	import brightnessAutoIcon from '@material-symbols/svg-500/outlined/brightness_auto.svg?raw';
 	import calendarClockIcon from '@material-symbols/svg-500/outlined/calendar_clock.svg?raw';
 	import calendarMonthIcon from '@material-symbols/svg-500/outlined/calendar_month.svg?raw';
 	import cellTowerIcon from '@material-symbols/svg-500/outlined/cell_tower.svg?raw';
@@ -14,6 +15,7 @@
 	import chevronRightIcon from '@material-symbols/svg-500/outlined/chevron_right.svg?raw';
 	import closeIcon from '@material-symbols/svg-500/outlined/close.svg?raw';
 	import contentCopyIcon from '@material-symbols/svg-500/outlined/content_copy.svg?raw';
+	import darkModeIcon from '@material-symbols/svg-500/outlined/dark_mode.svg?raw';
 	import deleteIcon from '@material-symbols/svg-500/outlined/delete.svg?raw';
 	import downloadIcon from '@material-symbols/svg-500/outlined/download.svg?raw';
 	import dragIndicatorIcon from '@material-symbols/svg-500/outlined/drag_indicator.svg?raw';
@@ -25,6 +27,7 @@
 	import keyboardArrowDownIcon from '@material-symbols/svg-500/outlined/keyboard_arrow_down.svg?raw';
 	import keyboardArrowUpIcon from '@material-symbols/svg-500/outlined/keyboard_arrow_up.svg?raw';
 	import libraryMusicIcon from '@material-symbols/svg-500/outlined/library_music.svg?raw';
+	import lightModeIcon from '@material-symbols/svg-500/outlined/light_mode.svg?raw';
 	import linkIcon from '@material-symbols/svg-500/outlined/link.svg?raw';
 	import linkOffIcon from '@material-symbols/svg-500/outlined/link_off.svg?raw';
 	import loginIcon from '@material-symbols/svg-500/outlined/login.svg?raw';
@@ -74,12 +77,15 @@
 
 	const ICONS = {
 		bar_chart: barChartIcon,
+		brightness_auto: brightnessAutoIcon,
 		check_circle: checkCircleIcon,
 		cloud_off: cloudOffIcon,
+		dark_mode: darkModeIcon,
 		dns: dnsIcon,
 		error: errorIcon,
 		groups: groupsIcon,
 		history: historyIcon,
+		light_mode: lightModeIcon,
 		more_horiz: moreHorizIcon,
 		podcasts: podcastsIcon,
 		queue_music: queueMusicIcon,

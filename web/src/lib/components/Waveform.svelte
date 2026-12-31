@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
 	import type { Point, Points } from '#lib/api.ts';
 	import { ALL_POINTS, POINTS, bounds, clamp, precise } from '#lib/mixing.svelte.ts';
+	import { theme } from '#lib/theme.svelte.ts';
 
 	let {
 		waveform,
@@ -27,7 +27,6 @@
 
 	const BLOCK = 20;
 	const SHORTEST = 4000;
-	const dark = new MediaQuery('(prefers-color-scheme: dark)');
 	let main = $state<HTMLCanvasElement>();
 	let whole = $state<HTMLCanvasElement>();
 	let width = $state(0);
@@ -40,7 +39,7 @@
 	const highest = $derived(waveform.reduce((highest, peak) => Math.max(highest, peak), 1));
 
 	function draw(canvas: HTMLCanvasElement | undefined, from: number, to: number) {
-		void dark.current;
+		void theme.dark;
 		if (!canvas || !width) return;
 		const scale = devicePixelRatio;
 		canvas.width = width * scale;

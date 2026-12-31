@@ -13,6 +13,7 @@
 		Tooltip,
 		type ChartConfiguration
 	} from 'chart.js';
+	import { theme } from '#lib/theme.svelte.ts';
 
 	Chart.register(
 		BarController,
@@ -46,14 +47,6 @@
 	}: Props = $props();
 
 	let canvas: HTMLCanvasElement;
-	let scheme = $state(0);
-	$effect(() => {
-		const dark = matchMedia('(prefers-color-scheme: dark)');
-		const changed = () => scheme++;
-		dark.addEventListener('change', changed);
-		return () => dark.removeEventListener('change', changed);
-	});
-
 	/** A canvas does not understand `light-dark()`: let the browser choose first. */
 	function colour(name: string) {
 		canvas.style.color = `var(${name})`;
@@ -131,7 +124,7 @@
 	}
 
 	$effect(() => {
-		void scheme;
+		void theme.dark;
 		const chart = new Chart(canvas, config());
 		return () => chart.destroy();
 	});

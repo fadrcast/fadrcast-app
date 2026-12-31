@@ -9,10 +9,11 @@
 	import Cover from '#lib/components/Cover.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Player from '#lib/components/Player.svelte';
+	import ThemeChoice from '#lib/components/ThemeChoice.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
 	import { listening } from '#lib/listening.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import { session, signedIn } from '#lib/session.svelte.ts';
+	import { logout, session, signedIn } from '#lib/session.svelte.ts';
 	import { current, own } from '#lib/station.svelte.ts';
 	import { dismiss, toasts } from '#lib/toast.svelte.ts';
 	import { untrack } from 'svelte';
@@ -73,6 +74,11 @@
 	const running = $derived(live.now?.engine.state === 'running');
 	const hearing = $derived(listening.playing && !listening.track);
 
+	function signOut() {
+		more = false;
+		logout();
+	}
+
 	/** Same page, another station. */
 	const change = (id: string) => goto(`/stations/${id}${section}`);
 </script>
@@ -128,25 +134,19 @@
 			>
 				{#if hearing}<Icon name="stop" /> Arrêter{:else}<Icon name="play_arrow" /> Écouter{/if}
 			</button>
-			<button
-				class="button button--quiet button--icon who"
-				popovertarget="account"
-				aria-label="Compte et stations"
-				title="Compte et stations"
-			>
-				<Icon name="account_circle" />
-			</button>
-			<div class="account" id="account" popover bind:this={account}>
-				<ul>
-					{#each around as { href, name, icon } (href)}{@render entry(
-							href,
-							name,
-							page.url.pathname === href,
-							icon
-						)}{/each}
-				</ul>
-			</div>
 		{/if}
+		<button
+			class="button button--quiet button--icon who"
+			popovertarget="account"
+			aria-label="Compte"
+			title="Compte"
+		>
+			<Icon name="account_circle" />
+		</button>
+		<div class="account" id="account" popover bind:this={account}>
+			<!-- Without a station, the menu of the page already leads there. -->
+			{@render person(!!current.station)}
+		</div>
 	</header>
 	<main id="content" tabindex="-1">
 		{#if live.stale}
@@ -191,14 +191,25 @@
 					{@render entry(own(href), name, here(href), icon)}
 				{/each}
 			</ul>
-			<ul class="more">
-				{#each around as { href, name, icon } (href)}
-					{@render entry(href, name, page.url.pathname === href, icon)}
-				{/each}
-			</ul>
+			<div class="more">{@render person(true)}</div>
 		</Dialog>
 	{/if}
 {/if}
+
+{#snippet person(links: boolean)}
+	<p class="name">{session.user?.name}</p>
+	{#if links}
+		<ul>
+			{#each around as { href, name, icon } (href)}
+				{@render entry(href, name, page.url.pathname === href, icon)}
+			{/each}
+		</ul>
+	{/if}
+	<ThemeChoice />
+	<ul>
+		<li><button onclick={signOut}><Icon name="logout" />Se déconnecter</button></li>
+	</ul>
+{/snippet}
 
 {#snippet entry(href: string, name: string, open: boolean, icon?: IconName)}
 	<li>
@@ -360,7 +371,10 @@
 	}
 	/* The drawing, not the square around it, is on the edge of the page. */
 	.who {
-		margin-inline: -0.9rem calc((var(--icon) - var(--control)) / 2);
+		margin-right: calc((var(--icon) - var(--control)) / 2);
+	}
+	.listen + .who {
+		margin-left: -0.9rem;
 	}
 	.account {
 		position: fixed;
@@ -373,16 +387,27 @@
 		color: var(--ink);
 		box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
 	}
-	.account ul {
-		min-width: 12rem;
+	.account {
+		width: 17.5rem;
+	}
+	.name {
+		margin: 0;
+		padding: 0.35rem 0.65rem 0.6rem;
+		font-weight: 700;
+		overflow-wrap: anywhere;
+	}
+	.name ~ :global(*) {
+		margin-top: 0.4rem;
+		padding-top: 0.4rem;
+		border-top: 1px solid var(--line);
 	}
 	/* The words, not the room around them, are level with the title. */
 	.more {
 		margin-inline: -0.65rem;
 	}
-	.more + .more {
+	div.more {
 		margin-top: 0.6rem;
-		padding-top: 0.6rem;
+		padding-top: 0.25rem;
 		border-top: 1px solid var(--line);
 	}
 	main {
@@ -453,7 +478,7 @@
 		.pages a {
 			height: 2.6rem;
 		}
-		.menu > :is(.listen, .station:last-of-type + .who) {
+		.menu > :is(.listen, .pages + .who) {
 			margin-left: auto;
 		}
 		.account {
@@ -473,8 +498,11 @@
 		.menu > .station ~ .pages,
 		.brand:has(+ .station),
 		.pages,
-		.who {
+		.station ~ .who {
 			display: none;
+		}
+		.pages + .who {
+			margin-left: auto;
 		}
 		.tabbar {
 			display: block;

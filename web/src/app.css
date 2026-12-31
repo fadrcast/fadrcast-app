@@ -67,6 +67,13 @@
 	overflow-y: scroll;
 	scroll-padding-top: var(--menu);
 }
+/* The choice made in the menu of the account; without it, the system decides. */
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
 *,
 *::before,
 *::after {

@@ -109,13 +109,13 @@ components:
 
 ## Overview
 
-Un outil de travail ouvert toute la journée : on y vérifie l'antenne d'un coup d'œil et on y règle la programmation. L'idée qui guide tout : **le fil de l'antenne**. Une radio se lit dans le temps, donc l'interface aussi : une bande jaune en haut de chaque page, l'heure de gauche à droite partout (antenne, planning, interruptions, audience), et le jaune pour ce qui se passe maintenant. Il est en français, clair ou sombre selon le système, et utilisable en entier au doigt sur un écran de 360 px.
+Un outil de travail ouvert toute la journée : on y vérifie l'antenne d'un coup d'œil et on y règle la programmation. L'idée qui guide tout : **le fil de l'antenne**. Une radio se lit dans le temps, donc l'interface aussi : une bande jaune en haut de chaque page, l'heure de gauche à droite partout (antenne, planning, interruptions, audience), et le jaune pour ce qui se passe maintenant. Il est en français, clair ou sombre selon le système, ou au choix dans le menu du compte, et utilisable en entier au doigt sur un écran de 360 px.
 
 Pas de Tailwind ni de bibliothèque de composants. Les styles partagés sont dans `src/app.css`, ceux d'une page dans son fichier. On prend ce que le navigateur fournit : `dialog`, `select`, champs de date et d'heure.
 
 ## Colors
 
-- Toujours une variable, jamais une couleur écrite dans une page. Chacune a sa version sombre (`light-dark()`).
+- Toujours une variable, jamais une couleur écrite dans une page. Chacune a sa version sombre (`light-dark()`). Le choix Clair / Sombre / Auto (`lib/theme.svelte.ts`) agit par `color-scheme` : ne pas tester `prefers-color-scheme` ailleurs, lire `theme.dark`.
 - `air` : la bande en haut des pages, et rien d'autre. Le texte y est noir (`air-ink`) ; en sombre, la bande est olive et le jaune revient à ce qui est à l'antenne.
 - `live` : maintenant (titre à l'antenne en sombre, heure en cours d'un graphique, repère de l'heure). Sur un fond clair, avec un contour `ink` : le jaune seul ne s'y voit pas. Jamais un texte jaune sur un fond clair.
 - `accent` : l'action principale, la page en cours, la sélection. Noir en clair, jaune en sombre. Une seule action principale par vue.
