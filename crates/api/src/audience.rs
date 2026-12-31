@@ -179,16 +179,15 @@ impl Audience {
 
     /// Every station where someone may be listening.
     async fn synchronize_all(&self, after_a_gap: bool, confirm: bool) -> laravel::Result<()> {
-        let listened: HashSet<i64> =
-            db::query!(
-                "SELECT DISTINCT station_id FROM listener_sessions INDEXED BY listener_sessions_open_index
+        let listened: HashSet<i64> = db::query!(
+            "SELECT DISTINCT station_id FROM listener_sessions INDEXED BY listener_sessions_open_index
                  WHERE disconnected_at IS NULL"
-            )
-                .select_as::<(i64,)>()
-                .await?
-                .into_iter()
-                .map(|(id,)| id)
-                .collect();
+        )
+        .select_as::<(i64,)>()
+        .await?
+        .into_iter()
+        .map(|(id,)| id)
+        .collect();
         for station in Station::query().get().await? {
             if station.on_air || listened.contains(&station.id) {
                 self.synchronize(&station, after_a_gap, confirm).await?;
