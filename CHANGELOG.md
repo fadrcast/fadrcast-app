@@ -1,6 +1,6 @@
 # Versions de Fadrcast
 
-Ce que chaque version change pour ceux qui s'en servent. L'interface lit ce fichier : voir `_docs/publier.md` avant de le modifier.
+Ce que chaque version change pour ceux qui s'en servent. L'interface lit ce fichier : garder ses titres et sa forme.
 
 ## 0.2.0 - 2026-12-31
 

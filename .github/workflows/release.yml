@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# A tag such as v0.3.0 publishes this version: _docs/publier.md
+# A tag such as v0.3.0 publishes this version
 name: release
 on:
   push:
