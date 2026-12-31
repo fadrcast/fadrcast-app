@@ -72,7 +72,8 @@ services:
     environment:
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
     volumes:
-      - data:/data:ro
+      # `nocopy`: on a new server, `fadrcast` alone fills this volume.
+      - data:/data:ro,nocopy
       - updater:/updater
       # It writes the version in `.env`.
       - .:/project
