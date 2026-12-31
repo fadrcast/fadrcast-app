@@ -2,7 +2,7 @@
 
 Il faut un serveur ou un ordinateur sous Linux (amd64 ou arm64), avec Docker et son module Compose. Prévoir 2 Go d'espace disque, en plus de la musique.
 
-Aucune image n'est encore publiée : la première commande la construit à partir du code. C'est la seule étape longue.
+Aucune image n'est encore publiée : la dernière commande la construit à partir du code. C'est la seule étape longue.
 
 ## 1. Démarrer
 
@@ -10,7 +10,7 @@ Aucune image n'est encore publiée : la première commande la construit à parti
 git clone https://github.com/fadrcast/fadrcast.git
 cd fadrcast/docker
 mkdir media
-docker compose up -d --build
+docker compose -f compose.yml -f compose.build.yml up -d --build
 ```
 
 Fadrcast tourne sous l'utilisateur 1000, celui du premier compte de la plupart des serveurs. Si le vôtre est différent (`id -u`), donnez-lui le dossier : `sudo chown 1000:1000 media`.
@@ -67,6 +67,8 @@ Tous les réglages sont dans la [référence](configuration.md). Ces variables s
 
 | Variable | Défaut | Rôle |
 |---|---|---|
+| `FADRCAST_VERSION` | `latest` | version installée ; écrite par la [mise à jour](mises-a-jour.md) depuis l'interface |
+| `FADRCAST_IMAGE` | `ghcr.io/fadrcast/fadrcast` | image, sans sa version |
 | `MEDIA_FOLDER` | `./media` | dossier de musique |
 | `WEB_PORT` | `127.0.0.1:8080` | adresse et port de l'interface |
 | `STREAM_PORT` | `8000` | port du flux, ouvert à tous |

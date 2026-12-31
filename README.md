@@ -15,7 +15,7 @@ Webradio automation software written in Rust: a light, modern alternative to Azu
 [Documentation](docs/README.md) (in French). With Docker:
 
 ```sh
-cd docker && mkdir media && docker compose up -d --build
+cd docker && mkdir media && docker compose -f compose.yml -f compose.build.yml up -d --build
 ```
 
 ## Architecture
@@ -26,6 +26,7 @@ Rust control plane driving Liquidsoap + Icecast, behind an `Engine` trait so the
 |---|---|
 | `crates/api` | HTTP API and `fadrcast` binary ([Laravel Rust](https://laravel.com/rust), SQLite) |
 | `crates/engine` | Liquidsoap + Icecast control |
+| `crates/updater` | installs new versions, with Docker Compose |
 | `crates/library` | audio files: tags, loudness |
 | `crates/schedule` | schedule and choice of tracks |
 | `crates/stats` | from raw connections to audience figures |

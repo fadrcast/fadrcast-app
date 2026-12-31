@@ -15,7 +15,8 @@ S'en servir :
 - [Figurer dans les annuaires](annuaires.md) de webradios, comme radio-browser.info.
 - [Piloter la station avec un assistant IA](mcp.md) (MCP), comme Claude Code.
 - [Prendre l'antenne en direct](direct.md) avec BUTT, Mixxx ou un autre logiciel.
-- [Exploiter la station](exploitation.md) : sauvegarde, restauration, mise à jour, alertes, pannes courantes.
+- [Exploiter la station](exploitation.md) : sauvegarde, restauration, alertes, pannes courantes.
+- [Mettre à jour](mises-a-jour.md) : depuis l'interface, automatiquement la nuit, ou à la main.
 
 Références :
 
