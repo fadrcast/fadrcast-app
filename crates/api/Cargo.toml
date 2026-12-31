@@ -17,6 +17,7 @@ async-trait.workspace = true
 axum.workspace = true
 rmcp.workspace = true
 tower.workspace = true
+futures-util.workspace = true
 fastrand.workspace = true
 laravel-rust.workspace = true
 lettre.workspace = true

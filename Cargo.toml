@@ -12,6 +12,8 @@ license = "AGPL-3.0-only"
 axum = { version = "0.8", default-features = false }
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
 tower = { version = "0.5", features = ["util"] }
+# Already brought by the framework.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 laravel-rust = { version = "0.5", default-features = false, features = ["database-sqlite"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "rustls-native-certs"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "io-util", "sync", "time"] }

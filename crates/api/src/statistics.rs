@@ -7,6 +7,7 @@ use crate::models::{Clock, Playlist, Slot, Station, Track};
 use fadrcast_stats::figures::{Figures, Hour, RETENTION, Survival, figures, hours};
 use fadrcast_stats::listens::{Connection, Listen, listens};
 use fadrcast_stats::programming::{self, Reaction, reactions, verdict};
+use futures_util::StreamExt;
 use laravel::db::{self, values};
 use laravel::prelude::*;
 use laravel::time::civil::Date;
@@ -14,10 +15,15 @@ use laravel::time::tz::TimeZone;
 use laravel::time::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write;
+use tokio::sync::{Semaphore, SemaphorePermit};
 
 const DAY: i64 = 86_400;
 /// Rows written or deleted at once: the collection of listenings never waits for long.
 const BATCH: usize = 1000;
+/// One large computation at a time. They hold every listening in memory and keep a thread of the server busy:
+/// side by side, they would take what the radio needs.
+static HEAVY: Semaphore = Semaphore::const_new(1);
 /// A silence longer than this between two plays means that the stream was off.
 const OFF_AIR: i64 = 5;
 
@@ -171,6 +177,10 @@ pub struct Report {
     pub country_source: Option<String>,
 }
 
+async fn alone() -> laravel::Result<SemaphorePermit<'static>> {
+    HEAVY.acquire().await.map_err(|_| laravel::Error::msg("statistics are closed"))
+}
+
 /// The listenings of a station, and where to look for older figures.
 struct History {
     station: Station,
@@ -180,7 +190,10 @@ struct History {
     since: i64,
     /// Start of the first play.
     first: Option<i64>,
+    /// By start.
     listens: Vec<Listen>,
+    /// Length of the longest one.
+    longest: i64,
 }
 
 impl History {
@@ -200,42 +213,74 @@ impl History {
         let since = station.audience_since.unwrap_or(0);
         // One day earlier, to know that a listening goes on rather than starts.
         let from = from.max(since) - DAY;
-        let rows = db::query!(
+        // Asked apart, so that each half reads its range of an index rather than every listening ever kept.
+        let mut rows = db::query!(
             "SELECT id, connected_at, disconnected_at, end_estimated, ip_hash, user_agent, country
-             FROM listener_sessions WHERE station_id = {id} AND NOT is_bot
-             AND (disconnected_at IS NULL OR disconnected_at > {from})"
+             FROM listener_sessions WHERE station_id = {id} AND disconnected_at > {from} AND NOT is_bot
+             UNION ALL
+             SELECT id, connected_at, disconnected_at, end_estimated, ip_hash, user_agent, country
+             FROM listener_sessions WHERE station_id = {id} AND disconnected_at IS NULL AND NOT is_bot"
         )
-        .select_as::<Row>()
-        .await?;
-        let connections = rows
-            .into_iter()
-            .map(|row| Connection {
-                // Several people share the address of a home or an office: the player tells them apart a little.
-                listener: match row.ip_hash {
-                    Some(address) => format!("{address} {}", row.user_agent.unwrap_or_default()),
-                    None => format!("#{}", row.id),
-                },
+        .cursor_as::<Row>();
+        // Each person gets a number: their text is kept once, however many times they came.
+        let mut people: HashMap<String, u32> = HashMap::new();
+        let mut name = String::new();
+        let mut connections = Vec::new();
+        while let Some(row) = rows.next().await {
+            let row = row?;
+            name.clear();
+            // Several people share the address of a home or an office: the player tells them apart a little.
+            match &row.ip_hash {
+                Some(address) => _ = write!(name, "{address} {}", row.user_agent.as_deref().unwrap_or_default()),
+                None => _ = write!(name, "#{}", row.id),
+            }
+            let listener = match people.get(&name) {
+                Some(listener) => *listener,
+                None => {
+                    let listener = people.len() as u32;
+                    people.insert(name.clone(), listener);
+                    listener
+                }
+            };
+            connections.push(Connection {
+                listener,
                 country: row.country,
                 start: row.connected_at,
                 end: row.disconnected_at,
                 end_estimated: row.end_estimated,
-            })
-            .collect();
+            });
+        }
+        drop((rows, people));
         let first =
             db::query!("SELECT MIN(started_at) FROM plays WHERE station_id = {id}").scalar::<Option<i64>>().await?;
+        let mut listens = listens(connections, &cuts(id, from).await?, now);
+        listens.sort_by_key(|listen| listen.start);
         Ok(Self {
             calendar: Calendar::of(&station),
             now,
             since,
             first: first.flatten(),
-            listens: listens(connections, &cuts(id, from).await?, now),
+            longest: listens.iter().map(Listen::duration).max().unwrap_or(0),
+            listens,
             station,
         })
     }
 
+    /// Those that may count in this period: the others are not read again for each day of a year.
+    fn around(&self, from: i64, to: i64) -> &[Listen] {
+        let first = self.listens.partition_point(|listen| listen.start < from - self.longest);
+        let end = self.listens.partition_point(|listen| listen.start < to);
+        &self.listens[first..end.max(first)]
+    }
+
+    /// What happened in this period, from all its listenings.
+    fn figures(&self, from: i64, to: i64) -> Figures {
+        figures(self.around(from, to), from, to)
+    }
+
     async fn numbers(&self, from: i64, to: i64) -> laravel::Result<Numbers> {
         if from >= self.since {
-            return Ok(figures(&self.listens, from, to).into());
+            return Ok(self.figures(from, to).into());
         }
         let hours = self.hours(from, to).await?;
         Ok(Numbers {
@@ -338,7 +383,7 @@ impl History {
         if from < self.since {
             return Vec::new();
         }
-        self.listens.iter().filter(|listen| (from..to).contains(&listen.start)).collect()
+        self.around(from, to).iter().filter(|listen| (from..to).contains(&listen.start)).collect()
     }
 }
 
@@ -356,6 +401,7 @@ async fn cuts(station_id: i64, from: i64) -> laravel::Result<Vec<i64>> {
 }
 
 pub async fn report(station: Station, from: Date, to: Date, unit: Unit) -> laravel::Result<Report> {
+    let _alone = alone().await?;
     let calendar = Calendar::of(&station);
     let (start, end) = (calendar.start(from), calendar.start(to + 1.day()));
     let previous = from - (to + 1.day() - from);
@@ -536,6 +582,7 @@ async fn plays(history: &History, from: i64) -> laravel::Result<Vec<(PlayRow, Re
 }
 
 pub async fn programming(station: Station, from: Date, to: Date) -> laravel::Result<Programming> {
+    let _alone = alone().await?;
     let station_id = station.id;
     let calendar = Calendar::of(&station);
     let (start, end) = (calendar.start(from), calendar.start(to + 1.day()));
@@ -657,6 +704,7 @@ pub async fn consolidate() -> laravel::Result<()> {
 }
 
 async fn consolidate_station(station: Station, days: i64) -> laravel::Result<()> {
+    let _alone = alone().await?;
     save_periods(&station).await?;
     let calendar = Calendar::of(&station);
     let limit = calendar.start(calendar.date(now()) - days.days());
@@ -696,7 +744,7 @@ async fn save_periods(station: &Station) -> laravel::Result<()> {
     let Some(from) = missing.iter().map(|(.., start, _)| *start).min() else { return Ok(()) };
     let history = History::load(station.clone(), from).await?;
     for (unit, starts_on, start, end) in missing {
-        let Figures { listeners, listens, seconds, mean, median, peak } = figures(&history.listens, start, end);
+        let Figures { listeners, listens, seconds, mean, median, peak } = history.figures(start, end);
         db::table("audience_periods")
             .insert(values! {
                 station_id: id,
@@ -835,6 +883,22 @@ mod tests {
 
     fn date(text: &str) -> Date {
         text.parse().unwrap()
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    async fn someone_who_stayed_for_days_counts_on_each_of_them(_app: Application) -> laravel::Result<()> {
+        let id = station().await?;
+        play(id, MONDAY - 40 * DAY, 100 * DAY).await?;
+        listen(id, "night", MONDAY - DAY / 2, 5 * DAY).await?;
+        for day in 0..4 {
+            listen(id, "short", MONDAY + day * DAY + HOUR, HOUR).await?;
+        }
+        let station = Station::find_or_fail(id).await?;
+        let report = report(station, date("2026-03-03"), date("2026-03-04"), Unit::Day).await?;
+        for period in &report.periods {
+            assert_eq!((period.numbers.listeners, period.numbers.seconds), (Some(2), DAY + HOUR));
+        }
+        Ok(())
     }
 
     #[laravel::test(app = crate::testing::create)]
