@@ -94,7 +94,7 @@
 	{:else}
 		<p class="empty">La suite s’affiche dès qu’un titre est à l’antenne.</p>
 	{/if}
-	<a class="heard" href={own('/history')}>Voir les titres déjà passés</a>
+	<a class="heard" href={own('/history')}><Icon name="history" /> Voir les titres déjà passés</a>
 </section>
 
 {#if replacing}
@@ -135,7 +135,9 @@
 		font-size: 0.87rem;
 	}
 	.heard {
-		display: inline-block;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
 		margin-top: 0.9rem;
 	}
 	.empty {

@@ -59,8 +59,32 @@
 	import warningIcon from '@material-symbols/svg-500/outlined/warning.svg?raw';
 	import zoomInIcon from '@material-symbols/svg-500/outlined/zoom_in.svg?raw';
 	import zoomOutIcon from '@material-symbols/svg-500/outlined/zoom_out.svg?raw';
+	import barChartIcon from '@material-symbols/svg-500/outlined/bar_chart.svg?raw';
+	import checkCircleIcon from '@material-symbols/svg-500/outlined/check_circle.svg?raw';
+	import cloudOffIcon from '@material-symbols/svg-500/outlined/cloud_off.svg?raw';
+	import dnsIcon from '@material-symbols/svg-500/outlined/dns.svg?raw';
+	import errorIcon from '@material-symbols/svg-500/outlined/error.svg?raw';
+	import groupsIcon from '@material-symbols/svg-500/outlined/groups.svg?raw';
+	import historyIcon from '@material-symbols/svg-500/outlined/history.svg?raw';
+	import moreHorizIcon from '@material-symbols/svg-500/outlined/more_horiz.svg?raw';
+	import podcastsIcon from '@material-symbols/svg-500/outlined/podcasts.svg?raw';
+	import queueMusicIcon from '@material-symbols/svg-500/outlined/queue_music.svg?raw';
+	import scheduleIcon from '@material-symbols/svg-500/outlined/schedule.svg?raw';
+	import settingsIcon from '@material-symbols/svg-500/outlined/settings.svg?raw';
 
 	const ICONS = {
+		bar_chart: barChartIcon,
+		check_circle: checkCircleIcon,
+		cloud_off: cloudOffIcon,
+		dns: dnsIcon,
+		error: errorIcon,
+		groups: groupsIcon,
+		history: historyIcon,
+		more_horiz: moreHorizIcon,
+		podcasts: podcastsIcon,
+		queue_music: queueMusicIcon,
+		schedule: scheduleIcon,
+		settings: settingsIcon,
 		account_circle: accountCircleIcon,
 		add: addIcon,
 		arrow_back: arrowBackIcon,

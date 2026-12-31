@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Report } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
 	import { shift, today } from '#lib/dates.ts';
@@ -52,7 +53,7 @@
 			{listeners < 2 ? 'auditeur' : 'auditeurs'} en ce moment
 		</p>
 		{#if compared}<p class="key">{name}</p>{/if}
-		<a href={own('/statistics')}>Statistiques</a>
+		<a href={own('/statistics')}><Icon name="bar_chart" /> Statistiques</a>
 	</div>
 	<div
 		class="chart"
@@ -98,6 +99,10 @@
 		vertical-align: -0.05em;
 	}
 	a {
+		display: inline-flex;
+		align-items: center;
+		align-self: center;
+		gap: 0.3rem;
 		margin-left: auto;
 	}
 	.chart,

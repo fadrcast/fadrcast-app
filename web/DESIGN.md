@@ -143,7 +143,7 @@ L'alignement passe avant tout le reste.
 - La première et la dernière colonne d'un tableau sont au niveau du titre au-dessus.
 - Des lignes répétées partagent les mêmes colonnes (grille ou `subgrid`), même si une valeur manque.
 - La liste ne bouge pas quand une barre de sélection apparaît.
-- Le menu est en haut, en toutes lettres, sans icône ; il passe sur une deuxième ligne sous 78 rem. Sous 48 rem, il devient une barre en bas : quatre pages et « Plus ». Le lecteur n'apparaît en bas que pendant une écoute. Une page ne défile jamais en largeur ; un tableau ou le planning défile dans son cadre.
+- Le menu est en haut, en toutes lettres, sans icône (les mots suffisent et la ligne est déjà pleine) ; il passe sur une deuxième ligne sous 78 rem. Sous 48 rem, il devient une barre en bas : quatre pages et « Plus », chacune avec son icône au-dessus du mot, comme dans « Plus » et le menu du compte. Le lecteur n'apparaît en bas que pendant une écoute. Une page ne défile jamais en largeur ; un tableau ou le planning défile dans son cadre.
 
 ## Elevation & Depth
 
@@ -159,7 +159,7 @@ Plat. Seuls les dialogues, le menu du compte et les messages passagers sont au-d
 - **Semaine** : `Week`, un jour par ligne, 0 h à gauche et 24 h à droite.
 - **Bouton** : `.button`, puis `--primary`, `--danger` (ouvre une suppression), `--destroy` (la confirme), `--quiet` (secondaire), `--icon` (icône seule, avec `aria-label` et `title` ; pour les actions répétées dans une liste).
 - **Icônes** : Material Symbols « outlined », graisse 500, pleins pour lecture, pause et arrêt. Toujours par `<Icon name="add" />` ; un nouveau dessin s'importe dans `src/lib/components/Icon.svelte`, et aucun autre jeu ni caractère (`✓`, `↑`) n'en tient lieu. Taille `--icon` (1,25 rem). Cachées aux lecteurs d'écran : un mot ou un `aria-label` les accompagne.
-- **Une icône par bouton** : tout ce qui a l'allure d'un bouton en a une, avant le mot, sur téléphone aussi. Le même geste garde le même dessin : `add` créer ou ajouter, `save` enregistrer, `close` annuler ou fermer, `delete` supprimer, `edit` modifier. N'en ont pas : le menu, les onglets, les en-têtes de tri, les jours, les blocs du planning et les liens dans le texte.
+- **Une icône par bouton** : tout ce qui a l'allure d'un bouton en a une, avant le mot, sur téléphone aussi. Le même geste garde le même dessin : `add` créer ou ajouter, `save` enregistrer, `close` annuler ou fermer, `delete` supprimer, `edit` modifier. Ailleurs, une icône seulement si elle aide à repérer ou à comprendre : une destination garde la sienne partout (barre du bas, « Plus », menu du compte, lien isolé), un message passager dit par son dessin s'il a réussi. N'en ont pas : le menu du haut, les onglets, les en-têtes de tri, les jours, les blocs du planning et les liens dans une phrase.
 - **Formulaire** : `Form` et `Field`. L'erreur est sous le champ, qui prend le focus. Dans un dialogue : action principale à droite, « Annuler » à côté, « Supprimer » à gauche. Cette ligne reste visible quand le dialogue défile. Un formulaire long a sa page, comme une clock ou une interruption : « Enregistrer » dans l’en-tête, « Non enregistrée » à côté tant qu’il le faut, une question avant de quitter.
 - **Fichier de la bibliothèque** : `TrackPicker`. Le fichier choisi s’écoute sur place ; `TrackList` ouvre la bibliothèque dans un dialogue, avec recherche, catégories et écoute.
 - **Suppression** : `Confirm`, qui nomme ce qui disparaît et ce qui l'utilise.
@@ -170,7 +170,7 @@ Plat. Seuls les dialogues, le menu du compte et les messages passagers sont au-d
 
 - Faire : essayer à 1280 px et à 360 px, en clair et en sombre, au clavier.
 - Faire : réutiliser une classe d'`app.css` avant d'en écrire une ; y déplacer ce qui sert à deux pages.
-- Ne pas : entourer une partie de page d'un cadre, ni mettre une icône devant chaque mot du menu.
+- Ne pas : entourer une partie de page d'un cadre, ni mettre une icône devant chaque mot du menu du haut.
 - Ne pas : ajouter une ombre, un dégradé ou une animation décorative.
 - Ne pas : cacher une action derrière le survol.
 - Ne pas : laisser un texte long pousser un bouton hors de sa ligne.

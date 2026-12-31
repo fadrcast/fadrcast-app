@@ -3,7 +3,7 @@
 	import '../app.css';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import Icon from '#lib/components/Icon.svelte';
+	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import type { Session } from '#lib/api.ts';
 	import { get } from '#lib/client.ts';
 	import Cover from '#lib/components/Cover.svelte';
@@ -22,21 +22,21 @@
 
 	/** `main`: it has its place in the bar at the bottom of a phone. The others are behind « Plus ». */
 	const pages = [
-		{ href: '', name: 'Antenne', main: true },
-		{ href: '/schedule', name: 'Planning', main: true },
-		{ href: '/clocks', name: 'Clocks' },
-		{ href: '/playlists', name: 'Playlists' },
-		{ href: '/library', name: 'Bibliothèque', main: true },
-		{ href: '/podcasts', name: 'Podcasts' },
-		{ href: '/statistics', name: 'Statistiques', main: true },
-		{ href: '/settings', name: 'Réglages', managed: true }
+		{ href: '', name: 'Antenne', icon: 'cell_tower' as const, main: true },
+		{ href: '/schedule', name: 'Planning', icon: 'calendar_month' as const, main: true },
+		{ href: '/clocks', name: 'Clocks', icon: 'schedule' as const },
+		{ href: '/playlists', name: 'Playlists', icon: 'queue_music' as const },
+		{ href: '/library', name: 'Bibliothèque', icon: 'library_music' as const, main: true },
+		{ href: '/podcasts', name: 'Podcasts', icon: 'podcasts' as const },
+		{ href: '/statistics', name: 'Statistiques', icon: 'bar_chart' as const, main: true },
+		{ href: '/settings', name: 'Réglages', icon: 'settings' as const, managed: true }
 	];
 	const mine = $derived(pages.filter((entry) => current.managed || !entry.managed));
 
 	const everywhere = [
-		{ href: '/teams', name: 'Équipes et stations' },
-		{ href: '/server', name: 'Serveur', server: true },
-		{ href: '/account', name: 'Mon compte' }
+		{ href: '/teams', name: 'Équipes et stations', icon: 'groups' as const },
+		{ href: '/server', name: 'Serveur', icon: 'dns' as const, server: true },
+		{ href: '/account', name: 'Mon compte', icon: 'account_circle' as const }
 	];
 	const around = $derived(everywhere.filter((entry) => session.user?.is_admin || !entry.server));
 
@@ -138,10 +138,11 @@
 			</button>
 			<div class="account" id="account" popover bind:this={account}>
 				<ul>
-					{#each around as { href, name } (href)}{@render entry(
+					{#each around as { href, name, icon } (href)}{@render entry(
 							href,
 							name,
-							page.url.pathname === href
+							page.url.pathname === href,
+							icon
 						)}{/each}
 				</ul>
 			</div>
@@ -150,6 +151,7 @@
 	<main id="content" tabindex="-1">
 		{#if live.stale}
 			<p class="stale" role="status">
+				<Icon name="cloud_off" />
 				Connexion au serveur perdue. Les informations affichées peuvent être périmées.
 			</p>
 		{/if}
@@ -160,8 +162,8 @@
 		<nav class="tabbar" aria-label="Principale">
 			<ul>
 				{#if current.station}
-					{#each mine.filter((entry) => entry.main) as { href, name } (href)}
-						{@render entry(own(href), name, here(href))}
+					{#each mine.filter((entry) => entry.main) as { href, name, icon } (href)}
+						{@render entry(own(href), name, here(href), icon)}
 					{/each}
 					<li>
 						<button
@@ -170,12 +172,13 @@
 							aria-haspopup="dialog"
 							onclick={() => (more = true)}
 						>
+							<Icon name="more_horiz" />
 							Plus
 						</button>
 					</li>
 				{:else}
-					{#each around as { href, name } (href)}
-						{@render entry(href, name, page.url.pathname === href)}
+					{#each around as { href, name, icon } (href)}
+						{@render entry(href, name, page.url.pathname === href, icon)}
 					{/each}
 				{/if}
 			</ul>
@@ -184,26 +187,32 @@
 	{#if more}
 		<Dialog title="Plus" onclose={() => (more = false)}>
 			<ul class="more">
-				{#each mine.filter((entry) => !entry.main) as { href, name } (href)}
-					{@render entry(own(href), name, here(href))}
+				{#each mine.filter((entry) => !entry.main) as { href, name, icon } (href)}
+					{@render entry(own(href), name, here(href), icon)}
 				{/each}
 			</ul>
 			<ul class="more">
-				{#each around as { href, name } (href)}
-					{@render entry(href, name, page.url.pathname === href)}
+				{#each around as { href, name, icon } (href)}
+					{@render entry(href, name, page.url.pathname === href, icon)}
 				{/each}
 			</ul>
 		</Dialog>
 	{/if}
 {/if}
 
-{#snippet entry(href: string, name: string, open: boolean)}
-	<li><a {href} data-name={name} aria-current={open ? 'page' : undefined}>{name}</a></li>
+{#snippet entry(href: string, name: string, open: boolean, icon?: IconName)}
+	<li>
+		<a {href} data-name={name} aria-current={open ? 'page' : undefined}>
+			{#if icon}<Icon name={icon} />{/if}{name}
+		</a>
+	</li>
 {/snippet}
 
 <div class="toasts" aria-live="polite">
 	{#each toasts as { id, text, bad } (id)}
-		<button class={{ bad }} onclick={() => dismiss(id)}>{text}</button>
+		<button class={{ bad }} onclick={() => dismiss(id)}>
+			<Icon name={bad ? 'error' : 'check_circle'} />{text}
+		</button>
 	{/each}
 </div>
 
@@ -296,6 +305,9 @@
 		text-decoration: none;
 		cursor: pointer;
 	}
+	li :global(.icon) {
+		margin-right: 0.6rem;
+	}
 	li :is(a, button):hover {
 		background: var(--sunken);
 		color: var(--ink);
@@ -380,6 +392,9 @@
 		outline: none;
 	}
 	.stale {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 		padding: 0.6rem var(--gutter);
 		background: var(--critical-wash);
 		color: var(--critical);
@@ -401,6 +416,9 @@
 		z-index: 10;
 	}
 	.toasts button {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 		max-width: 26rem;
 		padding: 0.6rem 0.95rem;
 		border: 0;
@@ -480,6 +498,10 @@
 			font-size: 0.87rem;
 			font-stretch: 78%;
 			text-align: center;
+		}
+		.tabbar li :global(.icon) {
+			align-self: center;
+			margin: 0 0 0.15rem;
 		}
 		.tabbar li :is(a[aria-current], .on) {
 			background: none;
