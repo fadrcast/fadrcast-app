@@ -26,6 +26,8 @@ L'administrateur du serveur gère les comptes, dans **Serveur**. Ce rôle ne don
 | Sur invitation | aussi les personnes invitées dans une équipe |
 | Ouvertes | tout le monde, après confirmation de son adresse. Il faut [régler l'envoi d'e-mails](configuration.md#e-mails) |
 
+L'administrateur peut donner un nouveau mot de passe ou une autre adresse à un compte. La personne en est avertie à l'adresse qu'elle avait, si le serveur [envoie des e-mails](configuration.md#e-mails). Le journal du serveur garde, par leurs numéros, quel administrateur a créé, modifié ou supprimé quel compte.
+
 Chacun peut supprimer son compte, dans **Mon compte**. Les équipes où il est seul disparaissent avec lui, stations comprises.
 
 ## Les stations

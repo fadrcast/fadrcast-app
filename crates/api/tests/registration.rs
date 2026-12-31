@@ -126,3 +126,34 @@ async fn someone_deletes_their_account(app: Application) -> laravel::Result<()> 
     app.delete("/api/account").acting_as(&boss).json(&right).await.assert_conflict();
     Ok(())
 }
+
+#[laravel::test(app = create_with_mail)]
+async fn people_learn_that_an_administrator_changed_their_account(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let (boss, someone) = (admin().await?, stranger().await?);
+    let address = format!("/api/users/{}", someone.id);
+    let change = async |body| {
+        app.patch(&address).acting_as(&boss).json(body).await.assert_ok();
+    };
+
+    // What the interface sends when only the name changes.
+    change(json!({ "name": "Zoé", "email": someone.email, "is_admin": false })).await;
+    change(json!({ "password": "another long password" })).await;
+    let text = sent(&mail, &someone.email, "modifié").await;
+    assert!(text.contains(&format!("{}, qui administre le serveur, a changé le mot de passe de", boss.name)), "{text}");
+    assert_eq!(mail.sent::<Message>().len(), 1);
+
+    // The address it had is told, not the new one.
+    change(json!({ "email": "new@example.com" })).await;
+    for _ in 0..200 {
+        if mail.sent::<Message>().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let told = mail.sent::<Message>();
+    assert_eq!(told.len(), 2);
+    assert!(told.iter().all(|email| email.has_to(&someone.email)));
+    assert!(told.iter().any(|email| email.text().is_some_and(|text| text.contains("a changé l'adresse e-mail de"))));
+    Ok(())
+}

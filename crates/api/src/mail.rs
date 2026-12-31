@@ -132,6 +132,22 @@ pub fn new_password(link: &str) -> Message {
     )
 }
 
+/// `by` is the administrator of the server who did it.
+pub fn account_changed(by: &str, password: bool, email: bool) -> Message {
+    let what = match (password, email) {
+        (true, true) => "le mot de passe et l'adresse e-mail",
+        (false, true) => "l'adresse e-mail",
+        _ => "le mot de passe",
+    };
+    write(
+        "Ton compte Fadrcast a été modifié",
+        &format!(
+            "{by}, qui administre le serveur, a changé {what} de ton compte.\n\n\
+             Si tu ne t'y attendais pas, demande-lui pourquoi."
+        ),
+    )
+}
+
 pub fn invitation(from: &str, team: &str, role: Role, link: &str) -> Message {
     let role = match role {
         Role::Owner => "propriétaire",
