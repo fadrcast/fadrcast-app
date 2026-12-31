@@ -2,6 +2,7 @@
 //! Reads audio files: tags, duration, loudness, and what changed in a folder.
 
 mod analysis;
+mod background;
 mod cover;
 mod feed;
 mod tags;

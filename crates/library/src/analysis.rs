@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+use crate::background;
 use ebur128::{EbuR128, Mode};
 use fadrcast_core::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -81,8 +82,12 @@ pub struct Analysis {
     pub waveform: Vec<u8>,
 }
 
-/// Decode the whole file and measure it. Takes about a second for a song.
+/// Decode the whole file and measure it. Takes about a second for a song, when its turn has come.
 pub fn analyse(file: &Path) -> Result<Analysis> {
+    background::run(|| measure(file))
+}
+
+fn measure(file: &Path) -> Result<Analysis> {
     let mut decoder = Decoder::open(file)?;
     let mut meter: Option<EbuR128> = None;
     let mut frames = 0u64;
