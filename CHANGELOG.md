@@ -15,6 +15,7 @@ Ce que chaque version change pour ceux qui s'en servent. L'interface lit ce fich
 - Chaque bouton a une icône, la même pour le même geste sur toutes les pages.
 - Interface et statistiques plus rapides, surtout avec beaucoup d'auditeurs et un long historique : moins de mémoire et de données envoyées.
 - L'analyse des fichiers passe après la radio quand le processeur est chargé.
+- Au démarrage, les stations sont préparées une par une : un serveur à plusieurs stations demande beaucoup moins de mémoire.
 
 ### Sécurité
 - Quand un administrateur du serveur change le mot de passe ou l'adresse d'un compte, la personne reçoit un e-mail, si le serveur en envoie. Le journal garde qui a créé, modifié ou supprimé un compte.

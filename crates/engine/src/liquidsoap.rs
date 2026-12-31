@@ -27,6 +27,10 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(8);
 /// A process that lived this long was healthy: the next failure is retried at once.
 const HEALTHY_AFTER: Duration = Duration::from_secs(60);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
+/// A compilation that takes longer is given up, so that the other engines do not wait for it.
+const COMPILE_TIMEOUT: Duration = Duration::from_secs(120);
+/// A script Liquidsoap has not compiled yet takes it 450 MB for a few seconds, against 100 once on air.
+static COMPILING: Mutex<()> = Mutex::const_new(());
 
 #[derive(Debug, Clone)]
 pub struct LiquidsoapConfig {
@@ -218,26 +222,46 @@ impl Shared {
         });
     }
 
-    fn spawn(&self, control: &Control, live: Option<&OpenDoor>) -> Result<Child> {
+    fn command(&self) -> Result<Command> {
         let (program, arguments) =
             self.config.command.split_first().ok_or_else(|| Error::Config("the Liquidsoap command is empty".into()))?;
-        Command::new(program)
+        let mut command = Command::new(program);
+        command
             .args(arguments)
-            .arg(self.script_path())
-            .env(PASSWORD_VARIABLE, &self.config.icecast.source_password)
-            .env(CONTROL_VARIABLE, &control.url)
-            .env(LIVE_PORT_VARIABLE, live.map(|live| live.port.to_string()).unwrap_or_default())
             // For a command that runs Liquidsoap in a container, like `bin/liquidsoap-docker`.
             .env("FADRCAST_DATA_PATH", &self.config.data)
             .env("FADRCAST_MEDIA_PATH", &self.config.media)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
             // Ctrl+C in a terminal reaches Fadrcast only, which then stops Liquidsoap.
             .process_group(0)
-            .kill_on_drop(true)
+            .kill_on_drop(true);
+        Ok(command)
+    }
+
+    fn spawn(&self, control: &Control, live: Option<&OpenDoor>) -> Result<Child> {
+        self.command()?
+            .arg(self.script_path())
+            .env(PASSWORD_VARIABLE, &self.config.icecast.source_password)
+            .env(CONTROL_VARIABLE, &control.url)
+            .env(LIVE_PORT_VARIABLE, live.map(|live| live.port.to_string()).unwrap_or_default())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| Error::Engine(format!("cannot run `{program}`: {e}")))
+            .map_err(|e| Error::Engine(format!("cannot run `{}`: {e}", self.config.command[0])))
+    }
+
+    /// Leave the script in the cache of Liquidsoap, one engine at a time: after a restart or an update, all the
+    /// stations would otherwise compile at once. A failure is left to the start itself, which says why.
+    async fn compile(&self) {
+        let _turn = COMPILING.lock().await;
+        let Ok(mut command) = self.command() else { return };
+        command.arg("--cache-only").arg(self.script_path()).stdout(Stdio::null()).stderr(Stdio::null());
+        match tokio::time::timeout(COMPILE_TIMEOUT, command.status()).await {
+            Ok(Ok(status)) if status.success() => {}
+            Ok(Ok(status)) => tracing::warn!(%status, "the script was not compiled ahead"),
+            Ok(Err(error)) => tracing::warn!(%error, "the script was not compiled ahead"),
+            Err(_) => tracing::warn!("the script takes too long to compile"),
+        }
     }
 
     /// Why nobody can hear the stream, or `None` when all is well.
@@ -412,6 +436,11 @@ fn forward_lines(output: impl AsyncRead + Unpin + Send + 'static, sender: mpsc::
 
 async fn supervise(shared: Arc<Shared>, stream: Stream, mut stop: oneshot::Receiver<()>) {
     let mut delay = Duration::from_secs(1);
+    // Once for each start: after a crash the script is already in the cache.
+    tokio::select! {
+        () = shared.compile() => {}
+        _ = &mut stop => return,
+    }
     loop {
         let started = Instant::now();
         let Err(reason) = shared.run(&stream, &mut stop).await else { break };
@@ -455,5 +484,36 @@ mod tests {
         };
         assert_eq!(parse_event(line), Some(Report::Event(EngineEvent::Track(expected))));
         assert_eq!(parse_event("{\"event\":"), None);
+    }
+
+    struct Silent;
+
+    #[async_trait]
+    impl Program for Silent {
+        async fn next(&self, _after: Option<u64>, _cut: bool) -> Option<crate::Item> {
+            None
+        }
+
+        async fn authorize_live(&self, _user: &str, _password: &str) -> bool {
+            false
+        }
+    }
+
+    #[tokio::test]
+    async fn scripts_are_compiled_one_at_a_time() {
+        let folder = std::env::temp_dir().join(format!("fadrcast-compile-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        // Says so if it finds another one at work.
+        let liquidsoap = "cd \"$0\"; mkdir turn || echo >> overlap; sleep 0.2; rmdir turn; echo >> compiled";
+        let engine = || {
+            let mut config = LiquidsoapConfig::for_tests();
+            config.command = vec!["sh".into(), "-c".into(), liquidsoap.into(), folder.display().to_string()];
+            LiquidsoapEngine::new(config, Arc::new(Silent))
+        };
+        let (first, second, third) = (engine(), engine(), engine());
+        tokio::join!(first.shared.compile(), second.shared.compile(), third.shared.compile());
+        assert_eq!(std::fs::read_to_string(folder.join("compiled")).unwrap().lines().count(), 3);
+        assert!(!folder.join("overlap").exists());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }
