@@ -16,7 +16,7 @@ Webradio automation software written in Rust: a light, modern alternative to Azu
 
 ```sh
 git clone https://github.com/fadrcast/fadrcast-app.git
-cd fadrcast-app/docker && mkdir media && docker compose up -d
+cd fadrcast-app/docker && mkdir media && sudo chown 1000:1000 media && docker compose up -d
 ```
 
 ## Architecture

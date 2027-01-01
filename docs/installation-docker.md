@@ -21,13 +21,13 @@ Ces chiffres ont été mesurés sur un serveur amd64. Ils concernent la radio en
 ```sh
 git clone https://github.com/fadrcast/fadrcast-app.git
 cd fadrcast-app/docker
-mkdir media
+mkdir media && sudo chown 1000:1000 media
 docker compose up -d
 ```
 
 La dernière commande télécharge la dernière version publiée. Pour construire l'image à partir du code, ce qui est bien plus long : `docker compose -f compose.yml -f compose.build.yml up -d --build`.
 
-Fadrcast tourne sous l'utilisateur 1000, celui du premier compte de la plupart des serveurs. Si le vôtre est différent (`id -u`), donnez-lui le dossier : `sudo chown 1000:1000 media`.
+Fadrcast tourne sous l'utilisateur 1000 : le dossier `media` doit lui appartenir, sinon la création du compte échoue avec `Permission denied`.
 
 Les mots de passe internes sont tirés au sort au premier démarrage et gardés avec les données. Il n'y en a aucun à choisir.
 
@@ -38,6 +38,8 @@ Le serveur affiche un code dans son journal :
 ```sh
 docker compose logs fadrcast | grep code=
 ```
+
+Les guillemets autour du code n'en font pas partie.
 
 Ouvrez <http://localhost:8080> et entrez ce code avec votre adresse et un mot de passe. Ce premier compte est administrateur.
 
