@@ -2,7 +2,7 @@
 
 Ce que chaque version change pour ceux qui s'en servent. L'interface lit ce fichier : garder ses titres et sa forme.
 
-## 0.2.0 - 2026-12-31
+## 0.2.0 - 2027-01-01
 
 ### Nouveautés
 - Les administrateurs du serveur installent les nouvelles versions depuis la page Serveur, en un clic. Si la nouvelle version ne marche pas, la précédente revient avec sa base.

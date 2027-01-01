@@ -16,16 +16,16 @@ Il faut un serveur ou un ordinateur sous Linux (amd64 ou arm64), avec Docker et 
 
 Ces chiffres ont été mesurés sur un serveur amd64. Ils concernent la radio en marche, pas la construction de l'image.
 
-Aucune image n'est encore publiée : la dernière commande la construit à partir du code. C'est la seule étape longue.
-
 ## 1. Démarrer
 
 ```sh
 git clone https://github.com/fadrcast/fadrcast-app.git
 cd fadrcast-app/docker
 mkdir media
-docker compose -f compose.yml -f compose.build.yml up -d --build
+docker compose up -d
 ```
+
+La dernière commande télécharge la dernière version publiée. Pour construire l'image à partir du code, ce qui est bien plus long : `docker compose -f compose.yml -f compose.build.yml up -d --build`.
 
 Fadrcast tourne sous l'utilisateur 1000, celui du premier compte de la plupart des serveurs. Si le vôtre est différent (`id -u`), donnez-lui le dossier : `sudo chown 1000:1000 media`.
 

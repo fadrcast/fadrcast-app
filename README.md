@@ -2,7 +2,7 @@
 
 Webradio automation software written in Rust: a light, modern alternative to AzuraCast with clear audience statistics.
 
-**Status:** early development (v0.1). The whole chain works, but it has not run for long on a public station yet. The interface and the documentation are in French.
+**Status:** early development (v0.2). The whole chain works, but it has not run for long on a public station yet. The interface and the documentation are in French.
 
 - Media library, playlists, clocks, weekly schedule, crossfade and loudness normalisation
 - Live shows from BUTT, Mixxx or any Icecast source client
@@ -15,7 +15,8 @@ Webradio automation software written in Rust: a light, modern alternative to Azu
 [Documentation](docs/README.md) (in French). With Docker:
 
 ```sh
-cd docker && mkdir media && docker compose -f compose.yml -f compose.build.yml up -d --build
+git clone https://github.com/fadrcast/fadrcast-app.git
+cd fadrcast-app/docker && mkdir media && docker compose up -d
 ```
 
 ## Architecture
