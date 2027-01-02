@@ -206,7 +206,6 @@ fn undecodable(reason: &dyn std::fmt::Display) -> Error {
     Error::Storage(format!("cannot decode: {reason}"))
 }
 
-/// Reads the sound of a file, bit by bit.
 /// A file without the ID3 tags it starts with. Text in UTF-16 starts with `FF FE`, which looks like the first frame of an
 /// MP3: the decoder would take the tags for sound, and give up on the rest.
 struct Sound {
@@ -267,6 +266,7 @@ impl MediaSource for Sound {
     }
 }
 
+/// Reads the sound of a file, bit by bit.
 struct Decoder {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
