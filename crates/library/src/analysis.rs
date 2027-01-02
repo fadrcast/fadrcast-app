@@ -3,12 +3,14 @@ use crate::background;
 use ebur128::{EbuR128, Mode};
 use fadrcast_core::{Error, Result};
 use serde::{Deserialize, Serialize};
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error as DecodeError;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{Time, TimeBase};
 
@@ -205,6 +207,66 @@ fn undecodable(reason: &dyn std::fmt::Display) -> Error {
 }
 
 /// Reads the sound of a file, bit by bit.
+/// A file without the ID3 tags it starts with. Text in UTF-16 starts with `FF FE`, which looks like the first frame of an
+/// MP3: the decoder would take the tags for sound, and give up on the rest.
+struct Sound {
+    file: File,
+    start: u64,
+    length: u64,
+}
+
+impl Sound {
+    fn open(path: &Path) -> io::Result<Self> {
+        let mut file = File::open(path)?;
+        let size = file.metadata()?.len();
+        let mut start = 0;
+        loop {
+            let mut header = [0; 10];
+            file.seek(SeekFrom::Start(start))?;
+            let is_tag = file.read_exact(&mut header).is_ok()
+                && header.starts_with(b"ID3")
+                && header[6..].iter().all(|byte| *byte < 0x80);
+            let length = header[6..].iter().fold(0, |length, byte| length << 7 | u64::from(*byte));
+            let footer = if header[5] & 0x10 == 0 { 0 } else { 10 };
+            let end = start + 10 + length + footer;
+            // A tag that says it is longer than the file hides nothing worth skipping.
+            if !is_tag || end >= size {
+                break;
+            }
+            start = end;
+        }
+        file.seek(SeekFrom::Start(start))?;
+        Ok(Self { file, start, length: size - start })
+    }
+}
+
+impl Read for Sound {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.file.read(buffer)
+    }
+}
+
+impl Seek for Sound {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let to = match to {
+            SeekFrom::Start(place) => SeekFrom::Start(self.start + place),
+            other => other,
+        };
+        let place = self.file.seek(to)?;
+        place.checked_sub(self.start).ok_or_else(|| io::ErrorKind::InvalidInput.into())
+    }
+}
+
+impl MediaSource for Sound {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.length)
+    }
+}
+
 struct Decoder {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
@@ -218,7 +280,7 @@ struct Decoder {
 
 impl Decoder {
     fn open(file: &Path) -> Result<Self> {
-        let source = std::fs::File::open(file).map_err(|e| undecodable(&e))?;
+        let source = Sound::open(file).map_err(|e| undecodable(&e))?;
         let mut hint = Hint::new();
         if let Some(extension) = file.extension().and_then(|extension| extension.to_str()) {
             hint.with_extension(extension);
@@ -372,6 +434,25 @@ mod tests {
         assert!(part[44..] == whole[44 + 4 * 120_000..][..4 * 48_000]);
         assert_eq!(excerpt(&file, 3500, 1000, 0.).unwrap().len(), 44 + 4 * 24_000, "nothing after the end");
         std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn tags_are_not_taken_for_sound() {
+        let file = tone("tagged", 0.1);
+        let sound = std::fs::read(&file).unwrap();
+        // Two tags, the first one with a footer. 300 bytes of `FF FE`: 2 * 128 + 44.
+        let tag = |flags: u8| [b"ID3\x03\0", &[flags, 0, 0, 2, 44][..], &[0xFF, 0xFE].repeat(150)].concat();
+        let tagged = [&tag(0x10)[..], &[0; 10], &tag(0), &sound].concat();
+        std::fs::write(&file, tagged).unwrap();
+        let mut decoder = Sound::open(&file).unwrap();
+        let mut read = Vec::new();
+        decoder.read_to_end(&mut read).unwrap();
+        assert!(read == sound);
+        assert_eq!(decoder.seek(SeekFrom::Start(4)).unwrap(), 4);
+        assert_eq!(decoder.seek(SeekFrom::End(0)).unwrap(), sound.len() as u64);
+        let found = analyse(&file).unwrap();
+        std::fs::remove_file(file).unwrap();
+        assert_eq!(found.loudness.duration_ms, 4000);
     }
 
     #[test]
