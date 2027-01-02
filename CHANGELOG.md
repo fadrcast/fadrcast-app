@@ -2,6 +2,13 @@
 
 Ce que chaque version change pour ceux qui s'en servent. L'interface lit ce fichier : garder ses titres et sa forme.
 
+## 0.2.1 - 2027-01-02
+
+### Corrections
+- Un titre ou un flash pouvait passer deux fois de suite, surtout avec une image dans le fichier. Il ne passe plus qu'une fois.
+- La page Antenne ne plante plus quand deux titres identiques se suivent.
+- Certains MP3 étaient mesurés à quelques millisecondes, ce qui faussait les heures annoncées et la simulation. Ils sont mesurés à nouveau tout seuls après la mise à jour.
+
 ## 0.2.0 - 2027-01-01
 
 ### Nouveautés

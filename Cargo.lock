@@ -909,7 +909,7 @@ checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
 
 [[package]]
 name = "fadrcast-api"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -939,14 +939,14 @@ dependencies = [
 
 [[package]]
 name = "fadrcast-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "fadrcast-engine"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "base64",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "fadrcast-library"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ebur128",
  "encoding_rs",
@@ -982,7 +982,7 @@ dependencies = [
 
 [[package]]
 name = "fadrcast-schedule"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "jiff",
  "serde",
@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "fadrcast-stats"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "fadrcast-core",
  "fastrand",
@@ -1003,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "fadrcast-updater"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "reqwest",
  "rustix",
