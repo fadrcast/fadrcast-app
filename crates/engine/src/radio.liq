@@ -55,20 +55,59 @@ end
 def choose(~what="next", after) =
   opened(what, 5, after)
 end
-# The number of the track that plays, which the program source only knows once it exists.
-number_on_air = ref(fun () -> "")
-program = request.dynamic(id="program", prefetch=1, retry_delay=3., fun () -> begin
-  number = number_on_air()
-  choose(number())
-end)
-number_on_air := fun () -> begin
+def number_of(chosen) =
+  m = request.metadata(chosen)
+  m["fadrcast_number"]
+end
+# The number of the last track that was put in the queue. What follows it is asked for once it left the queue: it plays,
+# even while its file is being opened, when the program source still says that nothing does.
+queued = ref("")
+replacing = ref(false)
+# What the program source only knows once it exists.
+queue_is_empty = ref(fun () -> true)
+# Something else took the place meanwhile: see again soon.
+too_late = ref(false)
+def next_track() =
+  is_empty = queue_is_empty()
+  after = queued()
+  too_late := replacing() or not is_empty()
+  if too_late() then
+    null
+  else
+    ready = choose(after)
+    if null.defined(ready) then
+      if replacing() or queued() != after then
+        too_late := true
+        request.destroy(null.get(ready))
+        null
+      else
+        queued := number_of(null.get(ready))
+        ready
+      end
+    else
+      null
+    end
+  end
+end
+program = request.dynamic(id="program", prefetch=1, retry_delay={too_late() ? 0.1 : 3.}, next_track)
+queue_is_empty := fun () -> program.queue() == []
+# The number of the track that plays.
+def number_on_air() =
   playing = program.current()
   if null.defined(playing) then
-    m = request.metadata(null.get(playing))
-    m["fadrcast_number"]
+    number_of(null.get(playing))
+  elsif program.queue() == [] then
+    queued()
   else
     ""
   end
+end
+# Put this track in the queue instead of the one that is there. Without any, what follows `after` is asked for again.
+def replace(ready, after) =
+  replacing := true
+  queued := null.defined(ready) ? number_of(null.get(ready)) : after
+  program.set_queue(null.defined(ready) ? [null.get(ready)] : [])
+  replacing := false
 end
 
 # Replace the track that is ready. When there is none, Fadrcast may be choosing it from before the change: wait.
@@ -76,13 +115,12 @@ outdated = ref(false)
 def renew() =
   if outdated() and program.queue() != [] then
     outdated := false
-    number = number_on_air()
-    after = number()
+    after = number_on_air()
     # Opening the file takes longer than the rest: it is done while the old one is still there.
     ready = choose(after)
     # Otherwise the old one just started, and what follows it was asked for since.
-    if number() == after then
-      program.set_queue(null.defined(ready) ? [null.get(ready)] : [])
+    if number_on_air() == after then
+      replace(ready, after)
     elsif null.defined(ready) then
       request.destroy(null.get(ready))
     end
@@ -94,7 +132,8 @@ backup = metadata.map(fun (m) -> m["title"] == "" ? [("title", title_from_path(m
 # which would play to its end.
 ready_at = ref(time())
 def watch_program() =
-  if program.is_ready() then ready_at := time() end
+  # Not `is_ready`, which starts the next track by itself, or asks for one.
+  if null.defined(program.current()) or program.queue() != [] then ready_at := time() end
 end
 thread.run(every=0.05, watch_program)
 backup = source.available(backup, {nothing_chosen() or time() - ready_at() > 5.})
@@ -203,8 +242,7 @@ end
 # Go to the next track at this time, or at once. The end of the one on air is already on its way, as long as the
 # next one could play over it: what this one does not cover is heard, so leave earlier.
 def rec cut(~fade, at) =
-  number = number_on_air()
-  after = number()
+  after = number_on_air()
   leaving = program.current()
   tail = null.defined(leaving) ? seconds_in(request.metadata(null.get(leaving)), "liq_cross_end_duration") : 0.
   left = source.remaining(program)
@@ -220,8 +258,8 @@ def rec cut(~fade, at) =
     thread.run(delay=max(0., at - time()) + 2., {hurry := -1.})
   end
   def leave() =
-    if number() == after then
-      if null.defined(ready) then program.set_queue([null.get(ready)]) end
+    if number_on_air() == after then
+      if null.defined(ready) then replace(ready, after) end
       hurry := fade
       automation.skip()
       forget()
@@ -236,9 +274,9 @@ def rec cut(~fade, at) =
     # until then, and the one after it never starts.
     request.destroy(null.get(ready))
     ready = choose(what="cut", "#{after}/#{ends_at + tail - at}")
-    if null.defined(ready) and number() == after then
+    if null.defined(ready) and number_on_air() == after then
       hurry := fade
-      program.set_queue([null.get(ready)])
+      replace(ready, after)
       forget()
     end
   else

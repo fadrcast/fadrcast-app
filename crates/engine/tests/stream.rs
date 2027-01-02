@@ -85,6 +85,25 @@ impl Program for Counted {
     }
 }
 
+/// Remembers after what each track was asked for.
+struct Asked {
+    path: PathBuf,
+    asked: Mutex<Vec<Option<u64>>>,
+}
+
+#[async_trait]
+impl Program for Asked {
+    async fn next(&self, after: Option<u64>, _: bool) -> Option<Item> {
+        let mut asked = self.asked.lock().unwrap();
+        asked.push(after);
+        let number = asked.len() as u64;
+        Some(Item { path: self.path.clone(), number, track_id: number as i64, ..Item::default() })
+    }
+    async fn authorize_live(&self, _: &str, _: &str) -> bool {
+        false
+    }
+}
+
 /// Long tracks that the next one may play over for their last four seconds, and something short when they are cut.
 struct Punctual {
     media: PathBuf,
@@ -636,6 +655,33 @@ async fn the_program_knows_what_went_on_air_despite_refreshes() {
     assert!(count > 40, "the refreshes had no effect");
     // The one that just started may not be counted yet.
     assert!(*aired == heard || *aired == heard[..5], "believed {aired:?}, heard {heard:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Docker"]
+async fn what_just_started_is_never_asked_for_again() {
+    let lab = Lab::new("again", 18118);
+    lab.start_icecast();
+    // Short, to start many of them, and slow to open because of its cover.
+    let path = lab.config.media.join("short.mp3");
+    let cover = "-f lavfi -i testsrc=s=1400x1400";
+    sh(&format!(
+        "ffmpeg -v error -f lavfi -i sine=500 {cover} -map 0 -map 1 -t 1.2 -frames:v 1 -c:v png -write_xing 0 '{}'",
+        path.display()
+    ));
+    let program = Arc::new(Asked { path, asked: Mutex::default() });
+    let engine = LiquidsoapEngine::new(lab.config.clone(), program.clone());
+    let mut events = engine.events();
+    engine.start(lab.stream()).await.unwrap();
+    let mut heard = Vec::new();
+    while heard.len() < 40 {
+        heard.extend(next_track(&mut events).await.track_id);
+    }
+    engine.stop().await.unwrap();
+    let asked = program.asked.lock().unwrap();
+    // One number after the other: the first time, nothing was on air.
+    let expected: Vec<_> = std::iter::once(None).chain((1..asked.len() as u64).map(Some)).collect();
+    assert_eq!(*asked, expected);
 }
 
 #[tokio::test(flavor = "multi_thread")]
