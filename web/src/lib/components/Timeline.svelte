@@ -115,7 +115,7 @@
 		{#each hours as mark (mark)}<span class="hour" style:left="{x(mark)}px">{text(mark)}</span>{/each}
 		<div class="needle" style:left="{x(time)}px"><b>{text(time)}</b></div>
 		<div class="strip">
-			{#each segments as { from, to, title, whole, length, is } (`${from} ${title}`)}
+			{#each segments as { from, to, title, whole, length, is }, index (index)}
 				{const left = $derived(Math.max(x(from), 0) + 1.5)}
 				{const wide = $derived(Math.min(x(to), width) - left - 1.5)}
 				<div
